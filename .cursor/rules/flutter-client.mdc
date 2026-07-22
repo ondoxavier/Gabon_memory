@@ -1,0 +1,16 @@
+---
+description: Conventions Flutter client Moov Assist
+globs: client/**/*.{dart,yaml}
+alwaysApply: false
+---
+
+# Flutter (`client/`)
+
+- Structure : `lib/screens/`, `lib/widgets/`, `lib/services/`, `lib/state/`, `lib/theme/`.
+- Typo : famille **Outfit** bundlée (`assets/fonts/`) via `MoovFonts` — pas de `google_fonts` runtime.
+- Couleurs : `MoovColors` (orange Moov + navy) — pas de thème purple/cream générique.
+- API : `ApiService` + `--dart-define=API_BASE_URL=...` ; WS via `wsOrigin`.
+- Voix : Live (`LiveVoiceService` → `/ws/live`) ou turn (`VoiceService` + `/api/voice/turn/`).
+- macOS : deployment target ≥ 11.0 ; entitlements `network.client` + `device.audio-input`.
+- Après crash « Lost connection » : tuer les instances `moov_assist` puis `./scripts/run_client.sh`.
+- Préférer `flutter analyze` sur les fichiers touchés ; ne pas élargir le scope UI sans besoin.

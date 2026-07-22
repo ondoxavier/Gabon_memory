@@ -1,0 +1,21 @@
+# Moov Assist — Agents
+
+## Structure monorepo
+
+| Projet | Stack | Rôle |
+|--------|-------|------|
+| `web/` | Next.js (template GabonT) | UI produit — Live bidirectionnel + texte |
+| `api/` | FastAPI + LangGraph | `/ws/live` Gemini Live · tour Whisper→ReAct→TTS |
+| `poc-flutter-django/` | Flutter + Django | POC vocal de référence (ne pas mélanger) |
+
+## Documentation
+
+- Architecture assistant (réutilisable) : [`docs/ARCHITECTURE_ASSISTANT.md`](docs/ARCHITECTURE_ASSISTANT.md)
+
+## Règles
+
+- Ne **pas** servir le frontend React depuis FastAPI — deux services séparés.
+- Branding Gabon Telecom / Moov Africa (orange + bleu).
+- Pages non branchées → `ComingSoonBarrier`.
+- Auth démo : `06123456` / `06123457` / `06123458` + OTP `123456`.
+- Skills : `.cursor/skills/moov-assist-dev`, `moov-cdc-scope`, etc. (à relire après déplacement des chemins).

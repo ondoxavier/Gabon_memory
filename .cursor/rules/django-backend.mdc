@@ -1,0 +1,16 @@
+---
+description: Conventions Django backend Moov Assist
+globs: backend/**/*.{py,txt,json}
+alwaysApply: false
+---
+
+# Django (`backend/`)
+
+- App principale : `assistant` (models, views DRF, services, live_ws).
+- Lancer avec **uvicorn** ASGI (`config.asgi:application`) pour le WebSocket Live — pas seulement `runserver` sync.
+- Script : `./scripts/run_backend.sh` (migrate + seed + port libre).
+- Connaissances : `KnowledgeDocument` + `seed_knowledge` + scrape `MOOV_SITE_URL`.
+- LLM : rotation via `llm_router` / env `LLM_ROTATION` ; fallback FAQ si providers absents.
+- Ne jamais hardcoder de clés API ; lire `.env` racine / `backend/.env` via dotenv.
+- Réponses usagers : FR par défaut ; contenus EN dans `content_en` quand pertinent.
+- Endpoints clés : `/api/health/`, `/api/chat/`, `/api/voice/turn/`, `/ws/live`, `/api/knowledge/sync/`.

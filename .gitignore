@@ -1,0 +1,44 @@
+# Secrets & local env
+.env
+.env.*
+!.env.example
+!**/.env.example
+web/.env.local
+.backend_port
+
+# Python
+api/.venv/
+backend/.venv/
+poc-flutter-django/backend/.venv/
+poc-flutter-django/backend/db.sqlite3/
+**/__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Node / Next
+web/node_modules/
+web/.next/
+web/.vercel/
+web/tsconfig.tsbuildinfo
+**/node_modules/
+
+# Flutter
+client/.dart_tool/
+client/.flutter-plugins
+client/.flutter-plugins-dependencies
+client/.packages
+client/build/
+client/.pub-cache/
+client/.pub/
+client/**/GeneratedPluginRegistrant.*
+*.iml
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

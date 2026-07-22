@@ -1,0 +1,15 @@
+---
+description: Contexte produit Moov Assist (Gabon Telecom / Moov Africa, POC CDC)
+alwaysApply: true
+---
+
+# Moov Assist — règles produit
+
+- Marque : **Gabon Telecom — Moov Africa**. Ne pas remplacer par une marque générique.
+- Produit : **Moov Assist** (vocal par défaut, texte en option). UX bulle type Google Assistant.
+- Langue UI / réponses : **français par défaut** ; anglais supporté ; Fang & Myene = « bientôt ».
+- Référence CDC : `cdc-assistant-moov.pdf` / `CDC-MM-BOT-2026-03` (Kimba Connect).
+- POC = support client + connaissances Moov ; transactions Money / escalade / Huawei = **si POC retenu**.
+- Secrets : jamais logger, committer ni coller le contenu de `.env` dans le chat ou le code.
+- Ports : éviter 8000 s’il est pris (Docker) ; défaut API client `http://127.0.0.1:8010/api`.
+- Commits : conventional (`feat`, `fix`, `chore`, …) ; ne committer que si l’utilisateur le demande.
