@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { IntegrationError } from "../../../lib/server/http";
 import { clientKey, rateLimit } from "../../../lib/server/rate-limit";
 import { moovApiVoiceTurn } from "../../../lib/server/moov-api";
+import { authenticatedUser, authenticationStatus } from "../../../lib/server/auth";
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,9 +15,13 @@ export async function POST(request: NextRequest) {
     }
 
     const incoming = await request.formData();
+    const user = await authenticatedUser(request);
     const file = incoming.get("file");
     if (!(file instanceof Blob) || file.size === 0) {
       return NextResponse.json({ error: "Audio manquant" }, { status: 400 });
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      return NextResponse.json({ error: "L’audio dépasse 12 Mo" }, { status: 413 });
     }
 
     const form = new FormData();
@@ -25,12 +30,18 @@ export async function POST(request: NextRequest) {
     if (incoming.get("conversationId")) {
       form.append("conversationId", String(incoming.get("conversationId")));
     }
+    form.append("userId", user.id);
     form.append("includeAudio", String(incoming.get("includeAudio") ?? "true"));
 
     const result = await moovApiVoiceTurn(form);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const status = error instanceof IntegrationError ? error.status : 502;
+    const status =
+      error instanceof IntegrationError
+        ? error.status
+        : authenticationStatus(error) === 401
+          ? 401
+          : 502;
     return NextResponse.json(
       {
         error:

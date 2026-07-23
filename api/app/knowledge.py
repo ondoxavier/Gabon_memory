@@ -7,6 +7,7 @@ import json
 import os
 import re
 import unicodedata
+from difflib import get_close_matches
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,6 +64,10 @@ PROCEDURE_HINTS = {
     "*555",
     "555",
 }
+INCIDENT_HINTS = {
+    "echoue", "echoué", "echec", "échec", "erreur", "refuse", "refusé",
+    "bloque", "bloqué", "impossible", "remis", "recu", "reçu", "arrive",
+}
 
 
 def _normalize(text: str) -> str:
@@ -101,6 +106,10 @@ class Doc:
     layer: str = "seed"
     doc_id: str = ""
     confidence: float = 0.5
+    index_text: str = ""
+    index_tokens: set[str] = field(default_factory=set)
+    normalized_title: str = ""
+    title_tokens: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -400,19 +409,44 @@ def load_corpus() -> tuple[list[Doc], list[IntentNode]]:
     if DATA_DIR.is_dir():
         intents = _load_intents(DATA_DIR)
         docs.extend(_load_dataset_docs(DATA_DIR))
+    for doc in docs:
+        doc.index_text = (
+            f"{doc.title} {doc.content} {doc.content_en} {doc.tags} "
+            f"{doc.intent} {doc.category}"
+        )
+        doc.index_tokens = _tokens(doc.index_text)
+        doc.normalized_title = _normalize(doc.title)
+        doc.title_tokens = _tokens(doc.title)
     return docs, intents
 
 
 DOCS: list[Doc]
 INTENTS: list[IntentNode]
 DOCS, INTENTS = load_corpus()
+VOCABULARY: set[str] = {
+    token for doc in DOCS for token in doc.index_tokens if len(token) >= 4
+}
 
 
 def reload_docs() -> int:
     """Recharge seed + scraped + corpus data/ en mémoire."""
-    global DOCS, INTENTS
+    global DOCS, INTENTS, VOCABULARY
     DOCS, INTENTS = load_corpus()
+    VOCABULARY = {
+        token for doc in DOCS for token in doc.index_tokens if len(token) >= 4
+    }
     return len(DOCS)
+
+
+def _expand_query_tokens(tokens: set[str]) -> set[str]:
+    """Ajoute au plus une correction proche par terme, une seule fois par requête."""
+    expanded = set(tokens)
+    vocabulary = list(VOCABULARY)
+    for token in tokens:
+        if len(token) < 5 or token in VOCABULARY:
+            continue
+        expanded.update(get_close_matches(token, vocabulary, n=1, cutoff=0.86))
+    return expanded
 
 
 def corpus_stats() -> dict:
@@ -431,10 +465,15 @@ def corpus_stats() -> dict:
     }
 
 
-def _score_overlap(q: set[str], text: str, tags: str = "") -> float:
+def _score_overlap(
+    q: set[str],
+    text: str,
+    tags: str = "",
+    indexed_tokens: set[str] | None = None,
+) -> float:
     if not q:
         return 0.0
-    hay_tokens = _tokens(text)
+    hay_tokens = indexed_tokens if indexed_tokens is not None else _tokens(text)
     tag_tokens = _tokens(tags)
     overlap = q & hay_tokens
     if not overlap:
@@ -453,7 +492,7 @@ def _score_overlap(q: set[str], text: str, tags: str = "") -> float:
 
 def route_intents(query: str, limit: int = 3) -> list[tuple[IntentNode, float]]:
     """Niveau 1 — routage d’intention."""
-    q = _tokens(query)
+    q = _expand_query_tokens(_tokens(query))
     qn = _normalize(query)
     if not q and not qn:
         return []
@@ -487,6 +526,8 @@ def _layer_boost(query: str, layer: str) -> float:
             return 0.05  # préfère la grille tarifaire structurée
     if q & PROCEDURE_HINTS and layer == "procedure":
         return 0.28
+    if q & INCIDENT_HINTS and layer == "support":
+        return 0.9
     if layer == "faq":
         return 0.12
     if {"pin", "fraude", "bloque", "bloqué", "vol"} & q or "code pin" in qn:
@@ -502,7 +543,7 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
     Retrieval hiérarchique :
       1) intents → 2) filtrage catégorie/intent → 3) ranking documents multi-couches.
     """
-    q = _tokens(query)
+    q = _expand_query_tokens(_tokens(query))
     if not q:
         return []
 
@@ -510,20 +551,40 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
     top_intents = {n.name for n, _ in intent_hits}
     top_categories = {_normalize(n.category) for n, _ in intent_hits if n.category}
     intent_scores = {n.name: s for n, s in intent_hits}
+    intent_rank = {node.name: rank for rank, (node, _) in enumerate(intent_hits)}
+    normalized_query = _normalize(query)
 
     scored: list[tuple[Doc, float]] = []
     for doc in DOCS:
-        hay = f"{doc.title} {doc.content} {doc.content_en} {doc.tags} {doc.intent} {doc.category}"
-        base = _score_overlap(q, hay, doc.tags)
+        hay = doc.index_text
+        base = _score_overlap(q, hay, doc.tags, doc.index_tokens)
         if base <= 0:
             continue
 
         score = base
+        # Les questions FAQ exactes et quasi exactes priment sur les boosts
+        # d'intention génériques. Cela évite qu'une page large « revendeur »
+        # masque « point de vente le plus proche ».
+        if normalized_query == doc.normalized_title:
+            score += 2.55
+        elif (
+            len(normalized_query) >= 8
+            and (
+                normalized_query in doc.normalized_title
+                or doc.normalized_title in normalized_query
+            )
+        ):
+            score += 1.25
+        elif q and q <= doc.title_tokens:
+            score += 0.35
         # Niveau 2 — boost si même intent / catégorie que le routage.
         if doc.intent and doc.intent in top_intents:
-            score += 0.4 + 0.15 * intent_scores.get(doc.intent, 0)
+            rank_boost = (1.35, 0.28, 0.12)[intent_rank.get(doc.intent, 2)]
+            score += rank_boost + 0.12 * intent_scores.get(doc.intent, 0)
         elif doc.category and _normalize(doc.category) in top_categories:
             score += 0.2
+        elif intent_hits and intent_hits[0][1] >= 0.7 and doc.intent:
+            score -= 0.28
 
         score += _layer_boost(query, doc.layer)
         # Si un montant est cité, privilégier la tranche tarifaire correspondante.

@@ -5,6 +5,9 @@ import { audit } from "./audit";
 export type TicketInput = { customerId: string; category: string; description: string; conversationId?: string; summary?: string };
 
 export async function createTicket(input: TicketInput) {
+  if (!process.env.TICKETING_API_URL && process.env.NODE_ENV === "production") {
+    throw new Error("Le service de ticketing n’est pas configuré.");
+  }
   const reference = `MV-2026-${Math.floor(10000 + Math.random() * 89999)}`;
   const external = process.env.TICKETING_API_URL ? await apiFetch<{ id?: string; status?: string }>("Ticketing", `${process.env.TICKETING_API_URL}/tickets`, { method: "POST", headers: bearerHeaders(process.env.TICKETING_API_KEY), body: JSON.stringify(input) }) : undefined;
   if (hasDatabase()) {
@@ -16,6 +19,9 @@ export async function createTicket(input: TicketInput) {
 }
 
 export async function getTicket(ticketId: string, customerId?: string) {
+  if (!process.env.TICKETING_API_URL && process.env.NODE_ENV === "production") {
+    throw new Error("Le service de ticketing n’est pas configuré.");
+  }
   if (hasDatabase() && customerId) {
     const ticket = await db().ticket.findFirst({ where: { OR: [{ id: ticketId }, { reference: ticketId }], user: { phone: customerId } } });
     if (!ticket) throw new Error("Réclamation introuvable pour ce compte.");

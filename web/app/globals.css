@@ -169,6 +169,12 @@ nav a:hover{transform:translateX(2px)}
 .logout-btn{display:flex;align-items:center;gap:10px;margin:10px 4px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,106,0,.35);background:rgba(255,106,0,.08);color:var(--accent);font:700 14px Outfit;cursor:pointer;width:calc(100% - 8px)}
 .logout-btn:hover{background:rgba(255,106,0,.16)}
 .logout-btn:disabled{opacity:.6;cursor:wait}
+.answer-sources{margin-top:10px;padding-top:8px;border-top:1px solid rgba(0,87,184,.16);font-size:12px}
+.answer-sources summary{cursor:pointer;color:var(--blue,#0057b8);font-weight:700}
+.answer-sources ul{margin:8px 0 0;padding-left:18px;display:grid;gap:5px}
+.answer-sources li{line-height:1.35}
+.answer-sources a{color:var(--blue,#0057b8)}
+.answer-sources small{margin-left:6px;color:var(--muted)}
 .sidebar-backdrop{position:fixed;inset:0;z-index:15;border:0;background:rgba(11,31,51,.45);backdrop-filter:blur(2px)}
 @media(min-width:1181px){.sidebar-backdrop{display:none}.menu{display:none}}
 @media(max-width:480px){
