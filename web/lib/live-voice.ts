@@ -14,6 +14,7 @@ export type LiveVoiceHandlers = {
 };
 
 const DEFAULT_DEPLOYED_API = "https://api-production-c0fd.up.railway.app";
+const MAX_WS_BUFFERED_BYTES = 1024 * 1024;
 
 function moovWsOrigin(apiBase?: string): string {
   const http = (
@@ -146,9 +147,11 @@ export class LiveVoiceSession {
   private chunksSent = 0;
   private generation = 0;
   private readonly apiBase?: string;
+  private readonly accessToken?: string;
 
-  constructor(apiBase?: string) {
+  constructor(apiBase?: string, accessToken?: string) {
     this.apiBase = apiBase?.replace(/\/$/, "") || undefined;
+    this.accessToken = accessToken || undefined;
   }
 
   get isActive() {
@@ -166,7 +169,9 @@ export class LiveVoiceSession {
     this.assistantSpeaking = false;
     this.chunksSent = 0;
 
-    const url = `${moovWsOrigin(this.apiBase)}/ws/live?language=${language}`;
+    const params = new URLSearchParams({ language });
+    if (this.accessToken) params.set("access_token", this.accessToken);
+    const url = `${moovWsOrigin(this.apiBase)}/ws/live?${params.toString()}`;
     handlers.onDebug?.(`WS → ${url}`);
     const ws = new WebSocket(url);
     this.ws = ws;
@@ -283,6 +288,10 @@ export class LiveVoiceSession {
     processor.onaudioprocess = (event) => {
       if (gen !== this.generation) return;
       if (!this.active || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      if (this.ws.bufferedAmount > MAX_WS_BUFFERED_BYTES) {
+        handlers.onDebug?.("Audio Live ralenti : file réseau saturée");
+        return;
+      }
       const input = event.inputBuffer.getChannelData(0);
       const peak = peakLevel(input);
       handlers.onLevel?.(peak);

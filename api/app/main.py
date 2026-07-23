@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 import base64
+import asyncio
 import os
 import re
 import uuid
+import logging
+import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.agent_graph import run_agent
+from app.conversation import append_turn, get_history
 from app.knowledge import reload_docs
 from app.live_ws import live_voice_session, resolve_voice_mode
 from app.llm_router import available_providers
 from app.scraper import sync_website
+from app.security import authenticate_websocket, require_admin_key, require_service_key
 from app.users import DEMO_OTP, lookup_user, normalize_phone
 from app.voice import maybe_tts_b64, synthesize_speech, transcribe_audio
 
@@ -25,7 +31,43 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-app = FastAPI(title="Moov Assist API", version="0.2.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    reload_docs()
+    yield
+
+
+app = FastAPI(title="Moov Assist API", version="0.2.0", lifespan=lifespan)
+logger = logging.getLogger("moov_assist.http")
+
+
+@app.middleware("http")
+async def request_observability(request, call_next):  # noqa: ANN001
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception(
+            "request_failed method=%s path=%s request_id=%s",
+            request.method,
+            request.url.path,
+            request_id,
+        )
+        raise
+    duration_ms = round((time.perf_counter() - started) * 1000, 1)
+    response.headers["X-Request-Id"] = request_id
+    response.headers["Server-Timing"] = f"app;dur={duration_ms}"
+    logger.info(
+        "request method=%s path=%s status=%s duration_ms=%s request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+        request_id,
+    )
+    return response
 
 origins = [
     o.strip()
@@ -39,13 +81,14 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins or ["*"],
     # Previews Vercel (teste / PR) + domaines personnalisés éventuels
-    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_origin_regex=os.getenv("CORS_ORIGIN_REGEX") or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 SESSIONS: dict[str, dict] = {}
+MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", str(12 * 1024 * 1024)))
 
 INTRO_FR = (
     "Bonjour, je suis Moov Assist, l'assistant de Gabon Telecom — Moov Africa. "
@@ -118,7 +161,7 @@ def health():
             "gemini-2.5-flash-native-audio-preview-12-2025",
         ),
         "llm_providers": available_providers(),
-        "provisional_users": [
+        "provisional_users": [] if os.getenv("APP_ENV") == "production" else [
             {"phone": u["phoneE164"], "name": u["displayName"]}
             for u in PROVISIONAL_USERS.values()
         ],
@@ -128,11 +171,15 @@ def health():
 @app.websocket("/ws/live")
 async def ws_live(websocket: WebSocket, language: str = "fr"):
     """Conversation audio bidirectionnelle (Gemini Live)."""
-    await live_voice_session(websocket, language=language)
+    identity = await authenticate_websocket(websocket)
+    if identity is not None:
+        await live_voice_session(websocket, language=language, user_id=str(identity["sub"]))
 
 
 @app.post("/api/auth/otp")
 def auth_otp(body: OtpIn):
+    if os.getenv("APP_ENV") == "production":
+        raise HTTPException(status_code=404, detail="Route de démonstration désactivée")
     phone = normalize_phone(body.phone)
     user = lookup_user(phone)
     if not user:
@@ -174,7 +221,7 @@ def auth_otp(body: OtpIn):
 
 
 @app.get("/api/auth/me")
-def auth_me(authorization: str | None = None):
+def auth_me(authorization: str | None = Header(default=None)):
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Non authentifié")
     token = authorization.split(" ", 1)[1].strip()
@@ -184,7 +231,7 @@ def auth_me(authorization: str | None = None):
     return {"user": user}
 
 
-@app.post("/api/chat", response_model=ChatOut)
+@app.post("/api/chat", response_model=ChatOut, dependencies=[Depends(require_service_key)])
 def chat(body: ChatIn):
     text = (body.message or "").strip()
     lang = "en" if body.language == "en" else "fr"
@@ -202,8 +249,10 @@ def chat(body: ChatIn):
             **audio,
         )
 
-    result = run_agent(text, language=lang)
+    history = get_history(cid, body.userId)
+    result = run_agent(text, language=lang, history=history)
     spoken = result.get("spoken") or result.get("message") or ""
+    append_turn(cid, text, spoken, body.userId)
     audio = maybe_tts_b64(spoken, lang, enabled=_want_audio(body.includeAudio))
     return ChatOut(
         message=result["message"],
@@ -219,26 +268,41 @@ def chat(body: ChatIn):
     )
 
 
-@app.post("/api/stt")
+async def _read_upload_limited(file: UploadFile) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="Audio trop volumineux")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@app.post("/api/stt", dependencies=[Depends(require_service_key)])
 async def stt(
     file: UploadFile = File(...),
     language: str = Form("fr"),
 ):
-    raw = await file.read()
+    raw = await _read_upload_limited(file)
     if not raw:
         raise HTTPException(status_code=400, detail="Audio vide")
     try:
-        transcript, engine = transcribe_audio(
+        transcript, engine = await asyncio.to_thread(
+            transcribe_audio,
             raw,
-            filename=file.filename or "audio.webm",
-            language=language,
+            file.filename or "audio.webm",
+            language,
         )
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"STT indisponible: {exc}") from exc
     return {"transcript": transcript, "engine": engine, "language": language}
 
 
-@app.post("/api/tts")
+@app.post("/api/tts", dependencies=[Depends(require_service_key)])
 def tts(body: TtsIn):
     text = (body.text or "").strip()
     if not text:
@@ -256,25 +320,27 @@ def tts(body: TtsIn):
     }
 
 
-@app.post("/api/voice/turn")
+@app.post("/api/voice/turn", dependencies=[Depends(require_service_key)])
 async def voice_turn(
     file: UploadFile = File(...),
     language: str = Form("fr"),
     conversationId: str | None = Form(None),
+    userId: str | None = Form(None),
     includeAudio: bool = Form(True),
 ):
     """Tour vocal : Whisper → LangGraph (contrôle) → TTS Gemini."""
-    raw = await file.read()
+    raw = await _read_upload_limited(file)
     if not raw:
         raise HTTPException(status_code=400, detail="Audio vide")
     lang = "en" if language == "en" else "fr"
     cid = conversationId or uuid.uuid4().hex
 
     try:
-        transcript, stt_engine = transcribe_audio(
+        transcript, stt_engine = await asyncio.to_thread(
+            transcribe_audio,
             raw,
-            filename=file.filename or "audio.webm",
-            language=lang,
+            file.filename or "audio.webm",
+            lang,
         )
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"STT indisponible: {exc}") from exc
@@ -301,9 +367,16 @@ async def voice_turn(
             **audio,
         }
 
-    result = run_agent(transcript, language=lang)
+    history = get_history(cid, userId)
+    result = await asyncio.to_thread(run_agent, transcript, lang, history)
     spoken = result.get("spoken") or result.get("message") or ""
-    audio = maybe_tts_b64(spoken, lang, enabled=_want_audio(includeAudio))
+    append_turn(cid, transcript, spoken, userId)
+    audio = await asyncio.to_thread(
+        maybe_tts_b64,
+        spoken,
+        lang,
+        enabled=_want_audio(includeAudio),
+    )
     return {
         "conversationId": cid,
         "language": lang,
@@ -320,7 +393,7 @@ async def voice_turn(
     }
 
 
-@app.post("/api/knowledge/sync")
+@app.post("/api/knowledge/sync", dependencies=[Depends(require_admin_key)])
 def knowledge_sync():
     result = sync_website()
     count = reload_docs()
@@ -332,11 +405,6 @@ def knowledge_stats():
     from app.knowledge import corpus_stats
 
     return corpus_stats()
-
-
-@app.on_event("startup")
-def _startup_load_scraped():
-    reload_docs()
 
 
 @app.get("/")

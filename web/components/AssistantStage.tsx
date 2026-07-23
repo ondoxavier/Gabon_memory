@@ -5,7 +5,13 @@ import { Keyboard, Mic, Radio, Send, Sparkles, Square } from "lucide-react";
 import MoovLogo from "./MoovLogo";
 import { LiveVoiceSession } from "../lib/live-voice";
 
-type Msg = { role: "user" | "assistant"; text: string; mode?: "live" | "voice" | "text" };
+type Source = { title?: string; source_url?: string; layer?: string };
+type Msg = {
+  role: "user" | "assistant";
+  text: string;
+  mode?: "live" | "voice" | "text";
+  sources?: Source[];
+};
 
 const SUGGESTIONS = [
   "Forfaits Heures Liberté",
@@ -64,6 +70,7 @@ export default function AssistantStage({ notify }: Props) {
   const liveAssistantPartial = useRef("");
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
+  const liveTokenRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     textModeRef.current = textMode;
@@ -112,7 +119,7 @@ export default function AssistantStage({ notify }: Props) {
 
   const startLive = useCallback(async () => {
     if (liveRef.current?.isActive || textModeRef.current) return;
-    const session = new LiveVoiceSession(apiBaseRef.current);
+    const session = new LiveVoiceSession(apiBaseRef.current, liveTokenRef.current);
     liveRef.current = session;
     setLiveActive(true);
     setListening(true);
@@ -214,9 +221,11 @@ export default function AssistantStage({ notify }: Props) {
           online?: boolean;
           voice_mode?: string;
           api_url?: string;
+          live_token?: string;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
+        if (data.live_token) liveTokenRef.current = data.live_token;
         setBackendOnline(Boolean(data.online));
         const mode: VoiceMode = data.voice_mode === "live" ? "live" : "turn";
         setVoiceMode(mode);
@@ -295,12 +304,21 @@ export default function AssistantStage({ notify }: Props) {
     conversationId?: string;
     audio_base64?: string;
     audio_mime?: string;
+    sources?: Source[];
+    approved?: boolean;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
-    setMessages((old) => [...old, { role: "assistant", text: reply, mode: "voice" }]);
-    if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
+    const safeReply =
+      payload.approved === false
+        ? "Je ne peux pas confirmer cette réponse. Composez le 222 pour une vérification officielle."
+        : reply;
+    setMessages((old) => [
+      ...old,
+      { role: "assistant", text: safeReply, mode: "voice", sources: payload.sources?.slice(0, 3) },
+    ]);
+    if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", safeReply || spoken);
     else setStatus("Écrivez votre question");
   };
 
@@ -697,7 +715,26 @@ export default function AssistantStage({ notify }: Props) {
         )}
         {messages.map((m, i) => (
           <div className={m.role === "user" ? "user-bubble" : "ai-bubble"} key={`${m.role}-${i}`}>
-            {m.text}
+            <span>{m.text}</span>
+            {m.role === "assistant" && m.sources?.length ? (
+              <details className="answer-sources">
+                <summary>Sources consultées ({m.sources.length})</summary>
+                <ul>
+                  {m.sources.map((source, sourceIndex) => (
+                    <li key={`${source.title || "source"}-${sourceIndex}`}>
+                      {source.source_url?.startsWith("https://") ? (
+                        <a href={source.source_url} target="_blank" rel="noreferrer">
+                          {source.title || "Source Moov"}
+                        </a>
+                      ) : (
+                        <span>{source.title || "Base de connaissances Moov"}</span>
+                      )}
+                      {source.layer ? <small>{source.layer}</small> : null}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </div>
         ))}
         {loading && (
