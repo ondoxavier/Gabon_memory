@@ -40,6 +40,10 @@ Ouvrir http://127.0.0.1:3000/auth puis l’assistant http://127.0.0.1:3000/assis
 | +241 **06123457** | Christian BEYEME |
 | +241 **06123458** | Xavier Ondo |
 
+L’OTP fixe et les routes FastAPI de démonstration sont désactivés lorsque
+`APP_ENV=production`. En production, configurez les secrets partagés, Redis et les
+fournisseurs réels décrits dans `api/.env.example` et `web/.env.example`.
+
 ### Écrans
 
 | Route | Statut |

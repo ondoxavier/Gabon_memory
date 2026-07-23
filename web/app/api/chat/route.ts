@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { IntegrationError } from "../../../lib/server/http";
 import { clientKey, rateLimit } from "../../../lib/server/rate-limit";
-import { authenticatedUser } from "../../../lib/server/auth";
+import { authenticatedUser, authenticationStatus } from "../../../lib/server/auth";
 import { moovApiChat } from "../../../lib/server/moov-api";
 import { PROVISIONAL_USERS } from "../../../lib/provisional-users";
 
@@ -20,16 +20,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Message invalide" }, { status: 400 });
     }
 
-    const user = await authenticatedUser(request).catch(() => undefined);
+    const user = await authenticatedUser(request);
     const provisional =
-      user &&
       Object.values(PROVISIONAL_USERS).find((u) => u.id === user.id);
 
     const result = await moovApiChat({
       message,
       conversationId: body.conversationId,
       language: body.language || "fr",
-      userId: user?.id || provisional?.id || body.userId,
+      userId: user.id || provisional?.id,
       includeAudio: body.includeAudio !== false,
     });
 
@@ -50,7 +49,12 @@ export async function POST(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    const status = error instanceof IntegrationError ? error.status : 502;
+    const status =
+      error instanceof IntegrationError
+        ? error.status
+        : authenticationStatus(error) === 401
+          ? 401
+          : 502;
     return NextResponse.json(
       {
         error:

@@ -13,6 +13,16 @@ export async function createSessionToken(userId: string) {
   return new SignJWT({ sub: userId, scope: "customer" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("24h").setIssuer("moov-assist").setAudience("moov-money").sign(secret());
 }
 
+export async function createLiveToken(userId: string) {
+  return new SignJWT({ sub: userId, scope: "assistant:live" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .setIssuer("moov-assist")
+    .setAudience("moov-money")
+    .sign(secret());
+}
+
 export async function verifySessionToken(token: string) {
   const result = await jwtVerify(token, secret(), { issuer: "moov-assist", audience: "moov-money" });
   return result.payload.sub;

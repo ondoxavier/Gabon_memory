@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import logging
 import os
-import threading
 from dataclasses import dataclass
 
 import httpx
 
 logger = logging.getLogger(__name__)
-_lock = threading.Lock()
-_rr = 0
 
 
 @dataclass
@@ -135,15 +132,15 @@ def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> 
 
 
 def generate_text(system: str, user: str) -> LlmResult | None:
-    timeout = float(_env("LLM_TIMEOUT_SECONDS", "25") or "25")
+    timeout = min(float(_env("LLM_TIMEOUT_SECONDS", "12") or "12"), 30.0)
     specs = providers()
     if not specs:
         return None
-    global _rr
-    with _lock:
-        start = _rr % len(specs)
-        _rr += 1
-    ordered = specs[start:] + specs[:start]
+    max_attempts = max(
+        1,
+        min(int(_env("LLM_MAX_PROVIDER_ATTEMPTS", "2") or "2"), len(specs)),
+    )
+    ordered = specs[:max_attempts]
     last_err: Exception | None = None
     for spec in ordered:
         try:

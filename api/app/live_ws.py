@@ -23,6 +23,10 @@ GEMINI_LIVE_WS = (
 def resolve_voice_mode() -> str:
     mode = (os.getenv("VOICE_MODE", "auto") or "auto").strip().lower()
     if mode == "auto":
+        if (os.getenv("APP_ENV") or "").strip().lower() == "production":
+            # Le mode tour passe par les garde-fous déterministes LangGraph.
+            # Le Live natif doit être activé explicitement après validation métier.
+            return "turn"
         return "live" if (os.getenv("GEMINI_API_KEY") or "").strip() else "turn"
     if mode in ("live", "turn"):
         return mode
@@ -75,9 +79,15 @@ async def _send(ws: WebSocket, payload: dict[str, Any]) -> None:
     await ws.send_text(json.dumps(payload, ensure_ascii=False))
 
 
-async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None:
+async def live_voice_session(
+    websocket: WebSocket,
+    language: str = "fr",
+    user_id: str | None = None,
+) -> None:
     """Session Live : PCM client ↔ proxy ↔ Gemini BidiGenerateContent."""
     await websocket.accept()
+    max_message_bytes = int(os.getenv("MAX_LIVE_MESSAGE_BYTES", "262144"))
+    max_session_seconds = int(os.getenv("MAX_LIVE_SESSION_SECONDS", "1800"))
 
     key = (os.getenv("GEMINI_API_KEY") or "").strip()
     if not key:
@@ -201,6 +211,12 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         text = await websocket.receive_text()
                     except WebSocketDisconnect:
                         break
+                    if len(text.encode("utf-8")) > max_message_bytes:
+                        await _send(
+                            websocket,
+                            {"type": "error", "message": "Message Live trop volumineux"},
+                        )
+                        break
                     try:
                         msg = json.loads(text)
                     except json.JSONDecodeError:
@@ -278,7 +294,15 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             websocket,
                             {"type": "transcript", "role": "user", "text": user_tx},
                         )
-                        if len(user_tx) >= 12:
+                        # L'injection sur transcription partielle peut créer un faux tour
+                        # utilisateur et arriver après le début de la réponse. Elle reste
+                        # désactivée par défaut ; le contexte initial et les tours texte
+                        # explicites restent groundés.
+                        live_dynamic_rag = (
+                            os.getenv("LIVE_DYNAMIC_RAG", "0").strip().lower()
+                            in {"1", "true", "yes"}
+                        )
+                        if live_dynamic_rag and len(user_tx) >= 12:
 
                             async def _inject_rag(q: str) -> None:
                                 nonlocal last_rag_query
@@ -366,7 +390,13 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     asyncio.create_task(gemini_to_client()),
                 ],
                 return_when=asyncio.FIRST_COMPLETED,
+                timeout=max_session_seconds,
             )
+            if not done:
+                await _send(
+                    websocket,
+                    {"type": "error", "message": "Durée maximale de session atteinte"},
+                )
             for task in pending:
                 task.cancel()
             for task in done:

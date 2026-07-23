@@ -416,6 +416,18 @@ sequenceDiagram
 | Console nav `[Moov Live]` | URL WS, état AudioContext, chunks envoyés |
 | `sources[]` dans `/api/chat` | Qualité du retrieve |
 
+### Sécurité et état conversationnel
+
+- Les appels HTTP Next.js → FastAPI portent `X-Assistant-Api-Key`.
+- Le navigateur reçoit un JWT Live de cinq minutes après authentification.
+- FastAPI vérifie signature, audience, expiration et origine du WebSocket.
+- La mémoire est isolée par utilisateur et conversation, bornée en taille et en durée.
+- `REDIS_URL` rend cette mémoire partageable entre plusieurs instances.
+- Les uploads et messages Live ont des limites strictes.
+- Les contenus documentaires sont traités comme des données non fiables.
+- Les nombres absents des sources sont bloqués après reformulation.
+- Les conflits documentaires sur les tarifs déclenchent une orientation vers le 222.
+
 ---
 
 ## 9. Hors POC (ne pas implémenter sans accord CDC)

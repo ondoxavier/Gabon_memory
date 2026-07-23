@@ -11,6 +11,11 @@ export function moovApiBase(): string {
   return DEFAULT_LOCAL;
 }
 
+function serviceHeaders(): Record<string, string> {
+  const key = (process.env.ASSISTANT_API_KEY || "").trim();
+  return key ? { "X-Assistant-Api-Key": key } : {};
+}
+
 export type MoovChatResult = {
   message: string;
   spoken?: string;
@@ -37,7 +42,7 @@ export async function moovApiChat(input: {
 }): Promise<MoovChatResult> {
   const res = await fetch(`${moovApiBase()}/api/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...serviceHeaders() },
     body: JSON.stringify(input),
     cache: "no-store",
   });
@@ -51,6 +56,7 @@ export async function moovApiChat(input: {
 export async function moovApiVoiceTurn(form: FormData): Promise<MoovChatResult> {
   const res = await fetch(`${moovApiBase()}/api/voice/turn`, {
     method: "POST",
+    headers: serviceHeaders(),
     body: form,
     cache: "no-store",
   });

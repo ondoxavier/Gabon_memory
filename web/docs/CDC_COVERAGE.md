@@ -1,31 +1,43 @@
-# Couverture du cahier des charges CDC-MM-BOT-2026-03
+# Couverture réelle du CDC-MM-BOT-2026-03
 
-| Priorité | Exigence CDC | Interface | Backend | État |
-| --- | --- | --- | --- | --- |
-| P1 | FAQ 200+ et RAG | Assistant, Assistance | `POST /api/chat` → Chatbase v2 | Branchable |
-| P1 | Diagnostic solde/PIN/SIM | Diagnostic interactif | `POST /api/diagnostics` + adaptateur Moov | Implémenté |
-| P1 | Escalade humaine avec résumé | Assistance, suivi ticket | Ticket interne + adaptateur externe | Implémenté |
-| P1 | Réclamations avec ticket | Formulaire et chronologie | `GET|POST /api/tickets` | Implémenté |
-| P1 | Envoi d’argent | Bénéficiaire → montant → biométrie → reçu | Idempotence + contexte signé | Implémenté |
-| P1 | Achat airtime/factures | Workflows complets | Adaptateurs Airtime et factures | Implémenté |
-| P1 | Solde et historique | Dashboard, Assistant | Routes authentifiées | Implémenté |
-| P1 | PIN ou biométrie | Passkey de l’appareil | WebAuthn avec vérification utilisateur obligatoire | Implémenté |
-| P2 | Inscription guidée | Téléphone, OTP, passkey | OTP HMAC + sessions Web/mobile | Implémenté |
-| P2 | KYC + OCR + suivi | Workflow KYC 4 étapes | OCR réel + S3 privé + PostgreSQL | Implémenté |
-| P2 | Budget et épargne | Dashboard, Profil, Assistant | `GET /api/financial-insights` sur opérations réelles | Implémenté |
-| P2 | Alertes inhabituelles | Sécurité, Notifications | Webhook HMAC + persistance | Implémenté |
-| P3 | Promotions personnalisées | Offres dynamiques | `GET /api/offers` + adaptateur CRM | Implémenté |
-| Transverse | Quick replies, voix, cartes | Assistant | Chatbase + dictée navigateur | Implémenté |
-| Transverse | FR/Fang/Myene/EN | Assistant | Corpus/configuration Chatbase | À configurer |
-| Pilotage | KPIs opérationnels | Administration | `GET /api/admin/metrics` protégé | Implémenté |
-| NLU | Précision/rappel/F1 | Administration | Export Chatbase | À connecter |
+Ce tableau décrit ce qui est effectivement accessible dans l’interface. La présence
+d’un adaptateur ou d’un écran sous `ComingSoonBarrier` ne vaut pas mise en production.
 
-## Cibles affichées au pilotage
+| Exigence | État vérifiable | Limite actuelle |
+| --- | --- | --- |
+| Assistant texte RAG | POC fonctionnel | Corpus métier à valider humainement |
+| Voix par tour | POC fonctionnel si STT/TTS configurés | Dépend de fournisseurs externes |
+| Gemini Live | POC authentifié, activation explicite | `auto` reste en mode tour en production |
+| Mémoire multi-tour | Implémentée | Redis requis pour plusieurs instances |
+| Sources de réponse | Affichées dans l’assistant | Certaines entrées n’ont pas d’URL |
+| FAQ 200+ | Corpus chargé | Volume différent d’une validation de qualité |
+| FR | Fonctionnel | Évaluation métier requise |
+| EN | Partiel | Corpus anglais incomplet |
+| Fang / Myene | Non implémenté | Collecte et modèles linguistiques nécessaires |
+| Diagnostic / tickets | Adaptateurs présents | Écrans encore bloqués |
+| Paiements / airtime / factures | Adaptateurs présents | Écrans bloqués, API opérateur requise |
+| KYC / OCR / passkeys | Adaptateurs présents | Écrans bloqués, intégrations requises |
+| Administration / KPI | Partiel | Pas encore de télémétrie conversationnelle complète |
+| NLU précision/rappel/F1 | Évaluation retrieval disponible | Jeu de test généré, non validé humainement |
 
-- réponse moyenne < 2 s ; résolution automatique > 75 % ; précision NLU > 92 % ;
-- disponibilité 99,9 % ; 5 000 sessions simultanées ; CSAT > 80 % ;
-- 5 000 transactions/mois à M+6 ; 20 000 MAU en année 1.
+## Règles de production
 
-Les codes PIN et données biométriques ne sont jamais stockés. L’empreinte/Face ID reste sur l’appareil ; le serveur vérifie une assertion WebAuthn et émet une confirmation éphémère liée à l’opération exacte.
+- Aucun mock sensible n’est accepté lorsque `NODE_ENV=production`.
+- FastAPI exige `ASSISTANT_API_KEY`; le WebSocket exige un JWT utilisateur court.
+- `SESSION_SECRET` doit être identique dans Next.js et FastAPI.
+- `REDIS_URL` est obligatoire dès qu’il existe plusieurs instances.
+- La synchronisation du corpus est protégée par une clé admin et publiée atomiquement.
+- Une réponse rejetée par le contrôleur n’est jamais envoyée telle quelle.
 
-« Implémenté » signifie que l’interface, la validation, la persistance et l’adaptateur sont codés. « Branchable » ou « à connecter » signifie qu’un contrat ou des identifiants externes restent à fournir par Moov Money/Chatbase ou le prestataire concerné.
+## Validation
+
+```bash
+cd api
+python -m compileall -q app
+python -c "from app.knowledge import corpus_stats; print(corpus_stats())"
+
+cd ../web
+npm test
+npm run typecheck
+npm run build
+```

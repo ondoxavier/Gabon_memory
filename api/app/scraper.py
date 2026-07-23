@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
@@ -137,8 +138,26 @@ def sync_website(paths: list[str] | None = None, base: str | None = None) -> dic
             }
         )
 
+    if created == 0:
+        raise RuntimeError(
+            "Synchronisation refusée : aucune page officielle valide n’a été récupérée"
+        )
+    if any(not item.get("title") or len(item.get("content", "")) < 40 for item in docs):
+        raise RuntimeError("Synchronisation refusée : corpus invalide")
+
     KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)
-    SCRAPED.write_text(json.dumps(docs, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Publication atomique : une collecte interrompue ne remplace jamais le corpus actif.
+    fd, temp_name = tempfile.mkstemp(
+        prefix="scraped-", suffix=".json", dir=KNOWLEDGE_DIR
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as temp:
+            json.dump(docs, temp, ensure_ascii=False, indent=2)
+            temp.flush()
+            os.fsync(temp.fileno())
+        Path(temp_name).replace(SCRAPED)
+    finally:
+        Path(temp_name).unlink(missing_ok=True)
     return {
         "base": base_url,
         "website_pages": created,

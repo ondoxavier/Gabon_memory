@@ -1,8 +1,20 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { moovApiBase } from "../../../../lib/server/moov-api";
+import { authenticatedUser, authenticationStatus } from "../../../../lib/server/auth";
+import { createLiveToken } from "../../../../lib/server/session";
 
 /** Santé FastAPI + URL WebSocket Live pour le client navigateur. */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  let liveToken = "";
+  try {
+    const user = await authenticatedUser(request);
+    liveToken = await createLiveToken(user.id);
+  } catch (error) {
+    return NextResponse.json(
+      { online: false, error: "Authentification requise" },
+      { status: authenticationStatus(error) },
+    );
+  }
   const base = moovApiBase();
   const wsOrigin = base.replace(/^http/, "ws");
   try {
@@ -28,6 +40,7 @@ export async function GET() {
       live_model: data.live_model,
       llm_providers: data.llm_providers,
       service: data.service,
+      live_token: liveToken,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "API indisponible";

@@ -11,6 +11,10 @@ function hash(code: string) {
   return createHmac("sha256", secret).update(code).digest("hex");
 }
 
+function demoAuthAllowed() {
+  return process.env.NODE_ENV !== "production" || process.env.ALLOW_DEMO_AUTH === "true";
+}
+
 async function provisionalSession(userId: string, request: NextRequest, extra: Record<string, unknown>) {
   // SESSION_SECRET optionnel en démo : injecter une valeur de développement
   if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
@@ -37,6 +41,12 @@ export async function POST(request: NextRequest) {
   const body = await request.json();
   const phone = normalizeGabonPhone(String(body.phone || ""));
   const provisional = lookupProvisional(phone);
+  if (provisional && !demoAuthAllowed()) {
+    return NextResponse.json(
+      { error: "Les comptes de démonstration sont désactivés." },
+      { status: 403 },
+    );
+  }
 
   // Format local POC : 0 + indicatif 1–7 + 6 ou 7 chiffres (ex. 06123456)
   if (!/^0[1-7]\d{6,7}$/.test(phone)) {
