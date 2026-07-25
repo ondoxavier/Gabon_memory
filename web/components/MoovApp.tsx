@@ -71,8 +71,14 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   };
 
   const refreshSession = useCallback(async () => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch("/api/auth/me", { credentials: "include", cache: "no-store" });
+      const res = await fetch("/api/auth/me", {
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!res.ok) {
         setUser(null);
         return false;
@@ -93,6 +99,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
     } catch {
       setUser(null);
       return false;
+    } finally {
+      window.clearTimeout(timeout);
     }
   }, []);
 
@@ -106,15 +114,18 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const ok = await refreshSession();
-      if (cancelled) return;
-      setAuthReady(true);
-      if (!ok && !PUBLIC_SCREENS.has(initialScreen)) {
-        router.replace(`/auth?next=/${initialScreen}`);
-        return;
-      }
-      if (ok && initialScreen === "auth") {
-        router.replace("/assistant");
+      try {
+        const ok = await refreshSession();
+        if (cancelled) return;
+        if (!ok && !PUBLIC_SCREENS.has(initialScreen)) {
+          router.replace(`/auth?next=/${initialScreen}`);
+          return;
+        }
+        if (ok && initialScreen === "auth") {
+          router.replace("/assistant");
+        }
+      } finally {
+        if (!cancelled) setAuthReady(true);
       }
     })();
     return () => {
