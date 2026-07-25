@@ -1,5 +1,5 @@
 /* Moov Assist PWA — cache shell minimale */
-const CACHE = "moov-assist-v1";
+const CACHE = "moov-assist-v2";
 const PRECACHE = ["/", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -26,7 +26,7 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => {
-      const network = fetch(request)
+      return fetch(request)
         .then((response) => {
           if (response.ok && request.destination === "document") {
             const copy = response.clone();
@@ -34,8 +34,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => cached);
-      return cached || network;
+        .catch(() => cached || Response.error());
     }),
   );
 });

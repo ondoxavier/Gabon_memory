@@ -55,12 +55,13 @@ export async function POST(request: NextRequest) {
         : authenticationStatus(error) === 401
           ? 401
           : 502;
+    const rawMessage = error instanceof Error ? error.message : "";
+    const publicMessage = /fetch failed|failed to fetch/i.test(rawMessage)
+      ? "API Moov Assist indisponible. Vérifiez que le service FastAPI est démarré sur le port 8020."
+      : rawMessage || "API FastAPI Moov Assist indisponible.";
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "API FastAPI Moov Assist indisponible. Lancez : cd api && uvicorn app.main:app --port 8020",
+        error: publicMessage,
         requestId: error instanceof IntegrationError ? error.requestId : undefined,
       },
       { status },

@@ -10,7 +10,11 @@ from __future__ import annotations
 import re
 from typing import Any, TypedDict
 
-from langgraph.graph import END, StateGraph
+try:
+    from langgraph.graph import END, StateGraph
+except ImportError:  # Le mode local reste utilisable sans télécharger LangGraph.
+    END = None
+    StateGraph = None
 
 from app.knowledge import answer as knowledge_fallback
 from app.knowledge import search
@@ -288,6 +292,18 @@ def _sanitize_spoken(text: str) -> str:
 
 
 def build_graph():
+    if StateGraph is None:
+        class SequentialGraph:
+            """Fallback déterministe conservant le même pipeline de nœuds."""
+
+            def invoke(self, initial: AgentState) -> AgentState:
+                state: AgentState = dict(initial)
+                for node in (node_retrieve, node_draft, node_critique, node_reformulate):
+                    state.update(node(state))
+                return state
+
+        return SequentialGraph()
+
     g = StateGraph(AgentState)
     g.add_node("retrieve", node_retrieve)
     g.add_node("draft", node_draft)
