@@ -50,6 +50,7 @@ export default function AssistantStage({ notify }: Props) {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [textMode, setTextMode] = useState(false);
+  const [conversationStarted, setConversationStarted] = useState(false);
   const [useWhisper, setUseWhisper] = useState(true);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("turn");
   const [liveActive, setLiveActive] = useState(false);
@@ -64,6 +65,7 @@ export default function AssistantStage({ notify }: Props) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  const discardRecordingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
@@ -359,7 +361,10 @@ export default function AssistantStage({ notify }: Props) {
       if (!response.ok) throw new Error(payload.error || "Service indisponible.");
       applyReply(payload);
     } catch (error) {
-      const err = error instanceof Error ? error.message : "Une erreur est survenue.";
+      const rawError = error instanceof Error ? error.message : "";
+      const err = /fetch failed|failed to fetch|api.*indisponible/i.test(rawError)
+        ? "Moov Assist est momentanément indisponible. Veuillez réessayer dans un instant."
+        : rawError || "Une erreur est survenue.";
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
     } finally {
@@ -438,6 +443,7 @@ export default function AssistantStage({ notify }: Props) {
         : "audio/webm";
       const recorder = new MediaRecorder(stream, { mimeType: mime });
       mediaRecorderRef.current = recorder;
+      discardRecordingRef.current = false;
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
@@ -447,6 +453,10 @@ export default function AssistantStage({ notify }: Props) {
         mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
         setListening(false);
+        if (discardRecordingRef.current) {
+          discardRecordingRef.current = false;
+          return;
+        }
         if (blob.size > 800) void sendVoiceBlob(blob);
         else {
           setStatus("Trop court. Retouchez la bulle.");
@@ -533,6 +543,8 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const onOrbTap = () => {
+    if (!conversationStarted) return;
+
     if (textMode) {
       setTextMode(false);
       if (voiceMode === "live") {
@@ -585,6 +597,41 @@ export default function AssistantStage({ notify }: Props) {
           ? "Connecté · voix tour"
           : "API hors ligne";
 
+  const startConversation = () => {
+    setConversationStarted(true);
+    if (textMode) {
+      setStatus("Écrivez votre question");
+      window.setTimeout(() => {
+        document.querySelector<HTMLInputElement>(".assist-composer input")?.focus();
+      }, 0);
+      return;
+    }
+    if (voiceMode === "live") void startLive();
+    else startVoice();
+  };
+
+  const stopConversation = () => {
+    discardRecordingRef.current = true;
+    clearSilence();
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    stopRecording();
+    stopAudio();
+    void stopLive();
+    setListening(false);
+    setSpeaking(false);
+    setConversationStarted(false);
+    setStatus("Conversation arrêtée");
+  };
+
+  const experienceTitle = loading
+    ? "Analyse de votre demande…"
+    : listening
+      ? "Je vous écoute…"
+      : speaking
+        ? "Moov Assist vous répond"
+        : "Moov Assist";
+
   return (
     <div className="assist-stage">
       <div className="assist-brand">
@@ -614,7 +661,7 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       </div>
 
-      <h2 className="assist-title">Moov Assist</h2>
+      <h2 className="assist-title">{experienceTitle}</h2>
       <p className="assist-status" key={status}>
         {status}
       </p>
@@ -660,8 +707,12 @@ export default function AssistantStage({ notify }: Props) {
           className={!textMode ? "active" : ""}
           onClick={() => {
             setTextMode(false);
-            if (voiceMode === "live" && !liveActive) void startLive();
-            else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
+            if (conversationStarted) {
+              if (voiceMode === "live" && !liveActive) void startLive();
+              else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
+            } else {
+              setStatus("Mode vocal sélectionné");
+            }
           }}
         >
           <Mic size={16} /> Vocal
@@ -676,7 +727,7 @@ export default function AssistantStage({ notify }: Props) {
             setListening(false);
             void stopLive();
             setTextMode(true);
-            setStatus("Écrivez votre question");
+            setStatus(conversationStarted ? "Écrivez votre question" : "Mode texte sélectionné");
           }}
         >
           <Keyboard size={16} /> Texte
@@ -696,6 +747,20 @@ export default function AssistantStage({ notify }: Props) {
         )}
       </div>
 
+      {!conversationStarted && (
+        <button type="button" className="assist-start" onClick={startConversation}>
+          {textMode ? <Keyboard size={19} /> : <Mic size={19} />}
+          Démarrer la conversation
+        </button>
+      )}
+
+      {conversationStarted && !textMode && (
+        <button type="button" className="assist-stop" onClick={stopConversation}>
+          <Square size={17} fill="currentColor" />
+          Stop
+        </button>
+      )}
+
       {listening && voiceMode === "turn" && (
         <button
           type="button"
@@ -706,7 +771,11 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       )}
 
-      <div className="assist-chat" aria-live="polite">
+      {conversationStarted && (
+      <div
+        className={`assist-chat ${messages.length === 0 && !loading ? "assist-chat-empty" : ""}`}
+        aria-live="polite"
+      >
         {messages.length === 0 && (
           <div className="ai-bubble">
             Bonjour, je suis Moov Assist. En Live, parlez naturellement — je vous écoute en continu.
@@ -747,16 +816,17 @@ export default function AssistantStage({ notify }: Props) {
         )}
         <div ref={chatEnd} />
       </div>
+      )}
 
-      <div className="suggestions">
+      {conversationStarted && <div className="suggestions">
         {SUGGESTIONS.map((x) => (
           <button key={x} type="button" onClick={() => void send(x)}>
             {x}
           </button>
         ))}
-      </div>
+      </div>}
 
-      {textMode && (
+      {conversationStarted && textMode && (
         <div className="composer assist-composer">
           <input
             aria-label="Votre message"
