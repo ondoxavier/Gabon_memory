@@ -1,86 +1,162 @@
 "use client";
 
 import Link from "next/link";
-import { Smartphone, Sparkles, MonitorSmartphone, Share } from "lucide-react";
-import InstallPrompt from "./InstallPrompt";
+import {
+  ArrowRight,
+  Headphones,
+  Lock,
+  Mic,
+  Shield,
+  Wallet,
+} from "lucide-react";
 import MoovLogo from "./MoovLogo";
+import InstallPrompt from "./InstallPrompt";
 
-/** Écran de présentation — entrée produit avant auth. */
+const JOURNEY = [
+  { n: "01", title: "Parlez", text: "Exprimez-vous librement." },
+  { n: "02", title: "Comprenez", text: "Le système analyse et comprend." },
+  { n: "03", title: "Agissez", text: "Réalisez vos opérations sans effort." },
+  { n: "04", title: "Suivez", text: "Gardez un œil sur vos services." },
+] as const;
+
+const STATS = [
+  { value: "1,2 s", label: "Réponse moyenne", accent: true },
+  { value: "12/12", label: "Services connectés" },
+  { value: "99,98 %", label: "Disponibilité" },
+  { value: "24/7", label: "Assistance active" },
+] as const;
+
+/** Landing Moov Pulse — alignée maquettes Gabon Telecom / Moov Africa. */
 export default function WelcomeScreen() {
   return (
-    <div className="welcome-page">
-      <div className="welcome-aurora" aria-hidden />
-      <header className="welcome-top">
-        <MoovLogo height={52} priority plate />
+    <div className="pulse-page">
+      <div className="pulse-bg" aria-hidden>
+        <div className="pulse-bg-curve" />
+      </div>
+
+      <header className="pulse-nav">
+        <MoovLogo height={44} priority />
+        <div className="pulse-nav-right">
+          <span className="pulse-live">
+            <i />
+            Écosystème en direct
+          </span>
+          <Link className="pulse-nav-login" href="/auth?mode=login">
+            Se connecter <ArrowRight size={16} />
+          </Link>
+        </div>
       </header>
 
-      <main className="welcome-main">
-        <div className="welcome-hero-logo">
-          <MoovLogo height={120} priority />
-        </div>
-
-        <p className="welcome-kicker">Gabon Telecom · Moov Africa</p>
-        <h1 className="welcome-title">Moov Assist</h1>
-        <p className="welcome-lead">
-          Votre assistant conversationnel vocal pour les forfaits, Moov Money et
-          l’assistance client. Installez l’application, connectez-vous, puis
-          parlez naturellement.
-        </p>
-
-        <div className="welcome-actions">
-          <Link className="primary" href="/auth?mode=login">
-            Connexion
-          </Link>
-          <Link className="secondary welcome-cta" href="/auth?mode=register">
-            Créer un compte
-          </Link>
-          <a className="secondary welcome-cta welcome-install-link" href="#installer">
-            Installer l’app
-          </a>
-        </div>
-
-        <InstallPrompt />
-
-        <section className="welcome-platforms glass">
-          <h2>
-            <Sparkles size={18} /> Installation PWA
-          </h2>
-          <p>Disponible sur desktop, iPhone, Android et webviews SuperApp.</p>
-          <ul>
+      <section className="pulse-hero">
+        <div className="pulse-hero-copy">
+          <span className="pulse-badge">
+            <Lock size={13} strokeWidth={2.4} />
+            Mode démonstration sécurisé
+          </span>
+          <p className="pulse-eyebrow">Gabon Telecom présente</p>
+          <h1 className="pulse-title">
+            <span>Tout Moov.</span>
+            <span className="pulse-title-accent">En un battement.</span>
+          </h1>
+          <p className="pulse-lead">
+            Votre voix devient une action. Envoyez, vérifiez, comprenez et
+            résolvez — avec une intelligence conçue pour le Gabon.
+          </p>
+          <div className="pulse-actions">
+            <Link className="pulse-btn-primary" href="/auth?mode=login">
+              Entrer dans Moov Assist <ArrowRight size={18} />
+            </Link>
+            <Link className="pulse-btn-secondary" href="/auth?mode=register">
+              Créer mon espace
+            </Link>
+          </div>
+          <ul className="pulse-trust">
             <li>
-              <MonitorSmartphone size={18} />
-              <span>
-                <b>Desktop</b> — Chrome / Edge : icône Installer dans la barre
-                d’adresse, ou le bouton ci-dessus.
-              </span>
+              <Shield size={15} /> Données protégées
             </li>
             <li>
-              <Share size={18} />
-              <span>
-                <b>iOS</b> — Safari → Partager → Sur l’écran d’accueil.
-              </span>
+              <Mic size={15} /> Biométrie vocale
             </li>
             <li>
-              <Smartphone size={18} />
-              <span>
-                <b>Android</b> — Chrome → Ajouter à l’écran d’accueil / Installer.
-              </span>
-            </li>
-            <li>
-              <Sparkles size={18} />
-              <span>
-                <b>SuperApp</b> — ouverture en mode standalone (PWA / WebView).
-              </span>
+              <Headphones size={15} /> Assistance 24/7
             </li>
           </ul>
-        </section>
+        </div>
 
-        <p className="welcome-demo">
+        <div className="pulse-visual" aria-hidden>
+          <div className="pulse-orbit pulse-orbit-a" />
+          <div className="pulse-orbit pulse-orbit-b" />
+          <div className="pulse-orbit pulse-orbit-c" />
+          <div className="pulse-orb">
+            <span>IA Pulse</span>
+          </div>
+          <div className="pulse-chip pulse-chip-wallet">
+            <Wallet size={16} />
+            <div>
+              <strong>75 000 FCFA</strong>
+              <small>Forfait Moov</small>
+            </div>
+          </div>
+          <div className="pulse-chip pulse-chip-safe">
+            <Shield size={16} />
+            <div>
+              <strong>Compte protégé</strong>
+              <small>Entièrement sécurisé</small>
+            </div>
+          </div>
+          <span className="pulse-tag pulse-tag-id">Identité</span>
+          <span className="pulse-tag pulse-tag-pay">Paiements</span>
+        </div>
+      </section>
+
+      <section className="pulse-stats" aria-label="Indicateurs">
+        {STATS.map((s) => (
+          <div key={s.label} className="pulse-stat">
+            <strong className={s.accent ? "accent" : undefined}>{s.value}</strong>
+            <span>{s.label}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="pulse-journey">
+        <div className="pulse-journey-copy">
+          <p className="pulse-journey-kicker">Une expérience continue</p>
+          <h2>De votre intention à la solution.</h2>
+          <p>
+            Plus qu’un simple assistant, Moov Assist traite chaque service avec
+            un seul interlocuteur.
+          </p>
+        </div>
+        <div className="pulse-journey-grid">
+          {JOURNEY.map((step) => (
+            <article key={step.n} className="pulse-step">
+              <span>{step.n}</span>
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="pulse-cta-banner">
+        <div className="pulse-cta-mark" aria-hidden />
+        <div className="pulse-cta-text">
+          <p>Prêt à vous lancer</p>
+          <h2>Le futur des services Moov commence par votre voix.</h2>
+        </div>
+        <Link className="pulse-cta-btn" href="/auth?mode=login">
+          Démarrer <ArrowRight size={18} />
+        </Link>
+      </section>
+
+      <footer className="pulse-foot">
+        <InstallPrompt compact />
+        <p>
           Démo POC : <code>06123456</code> · <code>06123457</code> ·{" "}
           <code>06123458</code> — OTP <code>123456</code>
         </p>
         <p className="assist-cdc">POC Kimba Connect · CDC-MM-BOT-2026-03</p>
-      </main>
+      </footer>
     </div>
   );
 }
