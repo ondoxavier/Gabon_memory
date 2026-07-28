@@ -355,8 +355,32 @@ nav a:hover{transform:translateX(2px)}
 .answer-sources li{line-height:1.35}
 .answer-sources a{color:var(--blue,#0057b8)}
 .answer-sources small{margin-left:6px;color:var(--muted)}
-.sidebar-backdrop{position:fixed;inset:0;z-index:15;border:0;background:rgba(11,31,51,.45);backdrop-filter:blur(2px)}
-@media(min-width:1181px){.sidebar-backdrop{display:none}.menu{display:none}}
+.sidebar-backdrop{position:fixed;inset:0;z-index:35;border:0;background:rgba(11,31,51,.45);backdrop-filter:blur(2px)}
+.app-shell .app-header{position:sticky;top:0;z-index:30}
+.app-shell .sidebar{z-index:40}
+.app-shell .menu,.app-shell .close{
+  display:none;align-items:center;justify-content:center;
+  min-width:44px;min-height:44px;padding:8px;cursor:pointer;
+  color:var(--text);background:transparent;border:0;border-radius:12px;
+}
+.app-shell .menu:hover,.app-shell .close:hover{background:rgba(255,106,0,.1)}
+@media(max-width:1180px){
+  .app-shell .menu,.app-shell .close{display:inline-flex!important}
+  .app-shell .sidebar{
+    transform:translateX(-102%);
+    transition:transform .25s ease;
+    box-shadow:0 0 40px rgba(11,31,51,.18);
+  }
+  .app-shell .sidebar.open{transform:translateX(0)!important}
+  .app-shell main{margin-left:0}
+}
+@media(min-width:1181px){
+  .sidebar-backdrop{display:none!important}
+  .app-shell .menu{display:none!important}
+  .app-shell .close{display:none!important}
+  .app-shell .sidebar{transform:none!important}
+}
+
 @media(max-width:480px){
   .theme-label{display:none}
   .assist-chat{max-height:min(42vh,380px)}

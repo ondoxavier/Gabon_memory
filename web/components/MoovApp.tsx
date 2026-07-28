@@ -251,8 +251,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
     <div className={`app-shell ${assistFocus ? "shell-assist" : ""}`}>
       <PwaRegister />
       {menu && <button type="button" className="sidebar-backdrop" aria-label="Fermer le menu" onClick={() => setMenu(false)} />}
-      <aside className={`sidebar ${menu ? "open" : ""}`}>
-        <button className="close" onClick={() => setMenu(false)} type="button">
+      <aside id="app-sidebar" className={`sidebar ${menu ? "open" : ""}`}>
+        <button className="close" onClick={() => setMenu(false)} type="button" aria-label="Fermer le menu">
           <X />
         </button>
         <div className="brand">
@@ -295,9 +295,16 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
       </aside>
       <main>
         {showShell && (
-          <header>
-            <button className="menu" onClick={() => setMenu(true)} type="button">
-              <Menu />
+          <header className="app-header">
+            <button
+              className="menu"
+              onClick={() => setMenu((open) => !open)}
+              type="button"
+              aria-label={menu ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-expanded={menu}
+              aria-controls="app-sidebar"
+            >
+              {menu ? <X /> : <Menu />}
             </button>
             <div>
               <span className="eyebrow">MOOV ASSIST · GABON TELECOM</span>

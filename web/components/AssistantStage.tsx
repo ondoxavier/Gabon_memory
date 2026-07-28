@@ -327,6 +327,7 @@ export default function AssistantStage({ notify }: Props) {
   const send = async (promptRaw?: string) => {
     const prompt = (promptRaw ?? message).trim();
     if (!prompt || loading || sendingRef.current) return;
+    if (!conversationStarted) setConversationStarted(true);
 
     if (liveActive && liveRef.current?.isActive && !textMode) {
       setMessages((old) => [...old, { role: "user", text: prompt, mode: "live" }]);
@@ -543,7 +544,10 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const onOrbTap = () => {
-    if (!conversationStarted) return;
+    if (!conversationStarted) {
+      startConversation();
+      return;
+    }
 
     if (textMode) {
       setTextMode(false);
@@ -707,12 +711,9 @@ export default function AssistantStage({ notify }: Props) {
           className={!textMode ? "active" : ""}
           onClick={() => {
             setTextMode(false);
-            if (conversationStarted) {
-              if (voiceMode === "live" && !liveActive) void startLive();
-              else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
-            } else {
-              setStatus("Mode vocal sélectionné");
-            }
+            if (!conversationStarted) setConversationStarted(true);
+            if (voiceMode === "live" && !liveActive) void startLive();
+            else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
           }}
         >
           <Mic size={16} /> Vocal
@@ -727,18 +728,24 @@ export default function AssistantStage({ notify }: Props) {
             setListening(false);
             void stopLive();
             setTextMode(true);
-            setStatus(conversationStarted ? "Écrivez votre question" : "Mode texte sélectionné");
+            if (!conversationStarted) setConversationStarted(true);
+            setStatus("Écrivez votre question");
           }}
         >
           <Keyboard size={16} /> Texte
         </button>
-        {(speaking || liveActive) && (
+        {(speaking || liveActive || listening) && (
           <button
             type="button"
             className="active"
             onClick={() => {
-              if (liveActive) void stopLive().then(() => setStatus("Live arrêté"));
-              else stopAudio();
+              if (liveActive || listening) {
+                stopConversation();
+                setStatus("Conversation arrêtée");
+              } else {
+                stopAudio();
+                setStatus("Audio arrêté");
+              }
             }}
             aria-label="Stop"
           >
@@ -754,13 +761,6 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       )}
 
-      {conversationStarted && !textMode && (
-        <button type="button" className="assist-stop" onClick={stopConversation}>
-          <Square size={17} fill="currentColor" />
-          Stop
-        </button>
-      )}
-
       {listening && voiceMode === "turn" && (
         <button
           type="button"
@@ -771,7 +771,6 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       )}
 
-      {conversationStarted && (
       <div
         className={`assist-chat ${messages.length === 0 && !loading ? "assist-chat-empty" : ""}`}
         aria-live="polite"
@@ -816,17 +815,16 @@ export default function AssistantStage({ notify }: Props) {
         )}
         <div ref={chatEnd} />
       </div>
-      )}
 
-      {conversationStarted && <div className="suggestions">
+      <div className="suggestions">
         {SUGGESTIONS.map((x) => (
           <button key={x} type="button" onClick={() => void send(x)}>
             {x}
           </button>
         ))}
-      </div>}
+      </div>
 
-      {conversationStarted && textMode && (
+      {textMode && (
         <div className="composer assist-composer">
           <input
             aria-label="Votre message"
