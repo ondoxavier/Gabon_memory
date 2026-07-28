@@ -162,7 +162,7 @@ Réponse (extrait) :
   "spoken": "…",
   "conversationId": "…",
   "sources": [{ "title": "…", "layer": "pricing", "intent": "retrait_argent", "score": 2.4 }],
-  "steps": ["retrieve_hierarchical", "draft_llm", "critique_llm", "reformulate_llm"],
+  "steps": ["web_search", "retrieve_hierarchical", "confront_hybrid", "draft_llm", "critique_llm", "reformulate_llm"],
   "audio_base64": "…",
   "audio_mime": "audio/wav"
 }
@@ -223,13 +223,15 @@ Formats audio attendus :
 ### 4.4 Pipeline agent (LangGraph)
 
 ```text
-retrieve_hierarchical → draft_llm → critique_llm → reformulate_llm → (TTS si includeAudio)
+web_search → retrieve_hierarchical → confront → draft_llm → critique_llm → reformulate_llm → (TTS)
 ```
 
-1. **Retrieve** — RAG hiérarchique (voir §4.5)  
-2. **Draft** — réponse factuelle grounded  
-3. **Critique** — contrôle hallucinations / tarifs inventés  
-4. **Reformulate** — version courte pour la voix  
+1. **Web search** — agent internet prioritaire (sites officiels Moov / Gabon Telecom ; Tavily ou DuckDuckGo)  
+2. **Retrieve** — RAG hiérarchique local (seed + scrape + CSV)  
+3. **Confront** — compare WEB vs RAG, choisit `web_only` / `rag_only` / `hybrid` (tarifs → RAG)  
+4. **Draft** — réponse factuelle grounded sur les preuves retenues  
+5. **Critique** — contrôle hallucinations / tarifs inventés / ancrage numériques  
+6. **Reformulate** — version courte pour la voix  
 
 Fallback FAQ déterministe si aucun LLM disponible.
 

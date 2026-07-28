@@ -127,6 +127,8 @@ class ChatOut(BaseModel):
     sources: list[dict] = Field(default_factory=list)
     engine: str = "langgraph-react"
     approved: bool = True
+    preferred: str = ""
+    selection: str = ""
     steps: list[str] = Field(default_factory=list)
     providers_used: list[str] = Field(default_factory=list)
     audio_base64: str = ""
@@ -264,6 +266,8 @@ def chat(body: ChatIn):
         sources=result.get("sources") or [],
         engine=result.get("engine") or "langgraph-react",
         approved=bool(result.get("approved", True)),
+        preferred=result.get("preferred") or "",
+        selection=result.get("selection") or "",
         steps=result.get("steps") or [],
         providers_used=result.get("providers_used") or [],
         **audio,
@@ -388,6 +392,8 @@ async def voice_turn(
         "sources": result.get("sources") or [],
         "engine": result.get("engine") or "langgraph-react",
         "approved": bool(result.get("approved", True)),
+        "preferred": result.get("preferred") or "",
+        "selection": result.get("selection") or "",
         "steps": ["stt", *(result.get("steps") or [])],
         "providers_used": result.get("providers_used") or [],
         "stt_engine": stt_engine,
