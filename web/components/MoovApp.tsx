@@ -270,6 +270,15 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
         <div className="sidebar-install">
           <InstallPrompt compact />
         </div>
+        <button
+          type="button"
+          className="theme-toggle sidebar-theme"
+          onClick={toggleTheme}
+          aria-label={theme === "light" ? "Passer en mode sombre" : "Passer en mode clair"}
+        >
+          {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
+          <span>{theme === "light" ? "Mode sombre" : "Mode clair"}</span>
+        </button>
         <button type="button" className="logout-btn" disabled={loggingOut} onClick={() => void logout()}>
           <LogOut size={18} />
           {loggingOut ? "Déconnexion…" : "Déconnexion"}
@@ -283,8 +292,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
         </div>
       </aside>
       <main>
-        {showShell && (
-          <header className={assistFocus ? "assist-topbar" : undefined}>
+        {showShell && !assistFocus && (
+          <header>
             <button className="menu" onClick={() => setMenu(true)} type="button">
               <Menu />
             </button>
@@ -304,6 +313,28 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               </button>
               <button className="avatar" type="button" title={user.displayName}>
                 {user.initials}
+              </button>
+            </div>
+          </header>
+        )}
+        {showShell && assistFocus && (
+          <header className="assist-topbar assist-topbar--desk">
+            <button className="menu" onClick={() => setMenu(true)} type="button">
+              <Menu />
+            </button>
+            <div>
+              <span className="eyebrow">GABON TELECOM · MOOV AFRICA</span>
+              <h1>Moov Assist</h1>
+            </div>
+            <div className="header-actions">
+              <button
+                type="button"
+                className="theme-toggle"
+                onClick={toggleTheme}
+                aria-label={theme === "light" ? "Passer en mode sombre" : "Passer en mode clair"}
+              >
+                {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
+                <span className="theme-label">{theme === "light" ? " Sombre" : " Clair"}</span>
               </button>
             </div>
           </header>

@@ -5,7 +5,6 @@ import {
   Headphones,
   History,
   Keyboard,
-  MessageSquareText,
   Mic,
   MoreHorizontal,
   Radio,
@@ -17,7 +16,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import MoovLogo from "./MoovLogo";
 import { LiveVoiceSession } from "../lib/live-voice";
 import { appendLiveTranscript } from "../lib/live-transcript";
 
@@ -110,6 +108,7 @@ export default function AssistantStage({ notify }: Props) {
   const [pendingEscalate, setPendingEscalate] = useState<{ reason?: string } | null>(null);
   const [quickReplies, setQuickReplies] = useState<string[]>(SUGGESTIONS);
   const chatEnd = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<Recognition | null>(null);
   const silenceTimer = useRef<number | null>(null);
   const transcriptBuf = useRef("");
@@ -703,17 +702,7 @@ export default function AssistantStage({ notify }: Props) {
         ? "speaking"
         : "idle";
 
-  const modeLabel = textMode
-    ? "Connecté · mode texte"
-    : liveActive
-      ? "Live · conversation ouverte"
-      : voiceMode === "live"
-        ? "Connecté · voix Live"
-        : backendOnline
-          ? "Connecté · voix tour"
-          : "API hors ligne";
-
-  const chatStart = textMode ? 0 : Math.max(0, messages.length - 2);
+  const chatStart = textMode ? 0 : Math.max(0, messages.length - 4);
   const visibleMessages = messages.slice(chatStart);
   const lastAssistantIdx = (() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -737,91 +726,110 @@ export default function AssistantStage({ notify }: Props) {
     notify(value === "up" ? "Merci pour votre retour positif." : "Merci — nous améliorerons cette réponse.");
   };
 
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const syncKb = () => {
+      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty("--assist-kb", `${inset}px`);
+    };
+    syncKb();
+    vv.addEventListener("resize", syncKb);
+    vv.addEventListener("scroll", syncKb);
+    return () => {
+      vv.removeEventListener("resize", syncKb);
+      vv.removeEventListener("scroll", syncKb);
+      document.documentElement.style.removeProperty("--assist-kb");
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el || !textMode) return;
+    el.style.height = "0px";
+    el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
+  }, [message, textMode]);
+
   return (
     <div
       className={`assist-stage ${textMode ? "assist-stage--text" : "assist-stage--live"}${liveActive ? " assist-stage--active" : ""}`}
     >
       <div className="assist-hero">
-        <div className="assist-brand">
-          <MoovLogo height={textMode ? 48 : 56} priority plate />
-          <p className="assist-brand-tag">Gabon Telecom · Africa</p>
-        </div>
-
-        <div className="assist-orb-wrap">
-          <span className="assist-orb-halo" aria-hidden />
-          <button
-            type="button"
-            className={`assist-orb moov-orb ${orbState}`}
-            onClick={onOrbTap}
-            aria-label={
-              voiceMode === "live"
-                ? liveActive
-                  ? "Arrêter la conversation Live"
-                  : "Démarrer la conversation Live"
-                : speaking
-                  ? "Arrêter l’audio"
-                  : listening
-                    ? "Envoyer la dictée"
-                    : "Parler à Moov Assist"
-            }
-          >
-            <Sparkles size={40} strokeWidth={1.6} />
-          </button>
-        </div>
-
-        <h2 className="assist-title">Moov Assist</h2>
-        <p className="assist-status" key={status}>
-          {status}
-        </p>
-        <p className="assist-sub">
-          {liveActive ? (
-            <>
-              <Radio size={14} style={{ display: "inline", verticalAlign: "-2px" }} /> Live
-              continu · micro {Math.round(micLevel * 100)} %
-            </>
-          ) : (
-            "Vocal Live · touchez la bulle · texte en option"
-          )}
-        </p>
-        <p className="assist-sub assist-sub-mode">{modeLabel}</p>
-        {liveActive && (
-          <div className="assist-level" aria-hidden>
-            <div style={{ width: `${Math.min(100, Math.round(micLevel * 100))}%` }} />
+        <div className="assist-hero-core">
+          <div className="assist-orb-wrap">
+            <span className="assist-orb-halo" aria-hidden />
+            <button
+              type="button"
+              className={`assist-orb moov-orb ${orbState}`}
+              onClick={onOrbTap}
+              aria-label={
+                voiceMode === "live"
+                  ? liveActive
+                    ? "Arrêter la conversation Live"
+                    : "Démarrer la conversation Live"
+                  : speaking
+                    ? "Arrêter l’audio"
+                    : listening
+                      ? "Envoyer la dictée"
+                      : "Parler à Moov Assist"
+              }
+            >
+              <Sparkles className="assist-orb-icon" size={40} strokeWidth={1.6} />
+            </button>
           </div>
-        )}
+
+          <div className="assist-hero-copy">
+            <p className="assist-status" key={status}>
+              {status}
+            </p>
+            {liveActive && (
+              <p className="assist-sub">
+                <Radio size={14} style={{ display: "inline", verticalAlign: "-2px" }} /> Live · micro{" "}
+                {Math.round(micLevel * 100)} %
+              </p>
+            )}
+            {liveActive && (
+              <div className="assist-level" aria-hidden>
+                <div style={{ width: `${Math.min(100, Math.round(micLevel * 100))}%` }} />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="assist-toolbar" role="toolbar" aria-label="Mode de saisie">
+        <div className="assist-mode-switch" role="group" aria-label="Vocal ou texte">
+          <button
+            type="button"
+            className={!textMode ? "active" : ""}
+            onClick={() => {
+              setTextMode(false);
+              setChatMenuOpen(false);
+              if (voiceMode === "live" && !liveActive) void startLive();
+              else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
+            }}
+          >
+            <Mic size={16} /> Vocal
+          </button>
+          <button
+            type="button"
+            className={textMode ? "active" : ""}
+            onClick={() => {
+              recognitionRef.current?.stop();
+              stopRecording();
+              clearSilence();
+              setListening(false);
+              void stopLive();
+              setTextMode(true);
+              setStatus("Écrivez votre question");
+            }}
+          >
+            <Keyboard size={16} /> Texte
+          </button>
+        </div>
         <button
           type="button"
-          className={!textMode ? "active" : ""}
-          onClick={() => {
-            setTextMode(false);
-            setChatMenuOpen(false);
-            if (voiceMode === "live" && !liveActive) void startLive();
-            else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
-          }}
-        >
-          <Mic size={16} /> Vocal
-        </button>
-        <button
-          type="button"
-          className={textMode ? "active" : ""}
-          onClick={() => {
-            recognitionRef.current?.stop();
-            stopRecording();
-            clearSilence();
-            setListening(false);
-            void stopLive();
-            setTextMode(true);
-            setStatus("Écrivez votre question");
-          }}
-        >
-          <Keyboard size={16} /> Texte
-        </button>
-        <button
-          type="button"
-          className={chatMenuOpen ? "active" : ""}
+          className={`assist-tool-btn ${chatMenuOpen ? "active" : ""}`}
           onClick={() => setChatMenuOpen((v) => !v)}
           aria-expanded={chatMenuOpen}
           aria-label="Options du chat"
@@ -831,7 +839,7 @@ export default function AssistantStage({ notify }: Props) {
         {(speaking || liveActive) && (
           <button
             type="button"
-            className="active"
+            className="assist-tool-btn active"
             onClick={() => {
               if (liveActive) void stopLive().then(() => setStatus("Live arrêté"));
               else stopAudio();
@@ -863,25 +871,11 @@ export default function AssistantStage({ notify }: Props) {
             type="button"
             role="menuitem"
             onClick={() => {
-              setTextMode(true);
-              setChatMenuOpen(false);
-              setStatus("Mode texte — saisie ouverte");
-            }}
-          >
-            <MessageSquareText size={16} /> Ouvrir le chat texte
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
               setChatMenuOpen(false);
               void requestAgent("Demande manuelle");
             }}
           >
             <Headphones size={16} /> Parler à un agent
-          </button>
-          <button type="button" role="menuitem" onClick={() => setChatMenuOpen(false)}>
-            <X size={16} /> Fermer
           </button>
         </div>
       )}
@@ -1021,28 +1015,38 @@ export default function AssistantStage({ notify }: Props) {
         <div ref={chatEnd} />
       </div>
 
-      <div className="suggestions">
-        {(quickReplies.length ? quickReplies : SUGGESTIONS).map((x) => (
-          <button key={x} type="button" onClick={() => void send(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-
-      {textMode && (
-        <div className="composer assist-composer">
-          <input
-            aria-label="Votre message"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void send()}
-            placeholder="Demandez à Moov Assist…"
-          />
-          <button type="button" aria-label="Envoyer" disabled={loading} onClick={() => void send()}>
-            <Send size={18} />
-          </button>
+      <div className="assist-dock">
+        <div className="suggestions">
+          {(quickReplies.length ? quickReplies : SUGGESTIONS).map((x) => (
+            <button key={x} type="button" onClick={() => void send(x)}>
+              {x}
+            </button>
+          ))}
         </div>
-      )}
+
+        {textMode && (
+          <div className="composer assist-composer">
+            <textarea
+              ref={composerRef}
+              aria-label="Votre message"
+              rows={1}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder="Écrivez à Moov Assist…"
+              enterKeyHint="send"
+            />
+            <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
+              <Send size={18} />
+            </button>
+          </div>
+        )}
+      </div>
 
       <p className="assist-cdc">POC Kimba Connect · CDC-MM-BOT-2026-03</p>
     </div>
