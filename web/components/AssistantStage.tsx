@@ -109,6 +109,7 @@ export default function AssistantStage({ notify }: Props) {
   const [quickReplies, setQuickReplies] = useState<string[]>(SUGGESTIONS);
   const chatEnd = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<Recognition | null>(null);
   const silenceTimer = useRef<number | null>(null);
   const transcriptBuf = useRef("");
@@ -730,7 +731,8 @@ export default function AssistantStage({ notify }: Props) {
     const vv = window.visualViewport;
     if (!vv) return;
     const syncKb = () => {
-      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      // Espace masqué par le clavier / barre iOS (ne pas ajouter le footer ici).
+      const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       document.documentElement.style.setProperty("--assist-kb", `${inset}px`);
     };
     syncKb();
@@ -744,11 +746,40 @@ export default function AssistantStage({ notify }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!textMode) return;
+    const t = window.setTimeout(() => {
+      const el = composerRef.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [textMode]);
+
+  useEffect(() => {
     const el = composerRef.current;
     if (!el || !textMode) return;
-    el.style.height = "0px";
+    el.style.height = "auto";
     el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
   }, [message, textMode]);
+
+  useEffect(() => {
+    if (!textMode) {
+      document.documentElement.style.removeProperty("--assist-dock-h");
+      return;
+    }
+    const dock = dockRef.current;
+    if (!dock) return;
+    const sync = () => {
+      document.documentElement.style.setProperty("--assist-dock-h", `${Math.ceil(dock.getBoundingClientRect().height)}px`);
+    };
+    sync();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    ro?.observe(dock);
+    return () => {
+      ro?.disconnect();
+      document.documentElement.style.removeProperty("--assist-dock-h");
+    };
+  }, [textMode, message]);
 
   return (
     <div
@@ -1015,7 +1046,7 @@ export default function AssistantStage({ notify }: Props) {
         <div ref={chatEnd} />
       </div>
 
-      <div className="assist-dock">
+      <div className="assist-dock" ref={dockRef}>
         <div className="suggestions">
           {(quickReplies.length ? quickReplies : SUGGESTIONS).map((x) => (
             <button key={x} type="button" onClick={() => void send(x)}>
@@ -1031,6 +1062,11 @@ export default function AssistantStage({ notify }: Props) {
               aria-label="Votre message"
               rows={1}
               value={message}
+              inputMode="text"
+              enterKeyHint="send"
+              autoComplete="off"
+              autoCorrect="on"
+              spellCheck
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
@@ -1039,7 +1075,6 @@ export default function AssistantStage({ notify }: Props) {
                 }
               }}
               placeholder="Écrivez à Moov Assist…"
-              enterKeyHint="send"
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

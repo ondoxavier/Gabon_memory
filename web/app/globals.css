@@ -208,10 +208,15 @@ nav a:hover{transform:translateX(2px)}
   .shell-assist header.assist-topbar .avatar{width:32px;height:32px;font-size:11px}
   .shell-assist header.assist-topbar .menu{padding:6px}
   .shell-assist .content.assist-focus{
-    --assist-footer-space:calc(58px + env(safe-area-inset-bottom) + var(--assist-kb,0px));
+    --assist-footer-space:calc(58px + env(safe-area-inset-bottom));
     flex:1;min-height:0;max-width:none;width:100%;
     padding:4px 10px var(--assist-footer-space);
     overflow:hidden;display:flex;flex-direction:column;
+  }
+  /* Mode texte : footer masqué (il bloquait les taps) + dock fixe au-dessus du clavier */
+  .shell-assist:has(.assist-stage--text) .mobile-footer{display:none!important}
+  .shell-assist:has(.assist-stage--text) .content.assist-focus{
+    --assist-footer-space:calc(12px + env(safe-area-inset-bottom) + var(--assist-dock-h,120px) + var(--assist-kb,0px));
   }
   .shell-assist .assist-stage{
     flex:1;min-height:0;height:100%;max-width:none;margin:0;padding:0;
@@ -219,11 +224,11 @@ nav a:hover{transform:translateX(2px)}
   }
   .shell-assist .assist-cdc,
   .shell-assist .assist-sub-mode{display:none!important}
-  .shell-assist .assist-toolbar{flex-shrink:0;margin:0;gap:6px;width:100%}
+  .shell-assist .assist-toolbar{flex-shrink:0;margin:0;gap:6px;width:100%;position:relative;z-index:2}
   .shell-assist .assist-mode-switch{flex:1;justify-content:stretch}
   .shell-assist .assist-mode-switch button{flex:1;justify-content:center;padding:8px 10px;font-size:13px}
   .shell-assist .assist-tool-btn{padding:8px 10px;min-width:40px;justify-content:center}
-  .shell-assist .assist-dock{gap:6px;padding-bottom:2px}
+  .shell-assist .assist-dock{gap:6px;padding-bottom:2px;position:relative;z-index:5;pointer-events:auto}
   header .menu{display:none}
   .shell-assist .suggestions{
     flex-shrink:0;max-width:100%;overflow-x:auto;flex-wrap:nowrap;width:100%;
@@ -316,21 +321,34 @@ nav a:hover{transform:translateX(2px)}
   .shell-assist .assist-stage--text .assist-chat{
     flex:1 1 auto;max-height:none;
   }
+  .shell-assist .assist-stage--text .assist-dock{
+    position:fixed;left:0;right:0;z-index:40;
+    bottom:var(--assist-kb,0px);
+    display:flex;flex-direction:column;gap:6px;
+    padding:8px 10px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--body-grad) 35%,#f3f7fb) 28%);
+    pointer-events:auto;-webkit-transform:translateZ(0);transform:translateZ(0);
+  }
+  :root[data-theme="dark"] .shell-assist .assist-stage--text .assist-dock{
+    background:linear-gradient(180deg,transparent,rgba(11,31,51,.92) 32%);
+  }
   .shell-assist .assist-stage--text .assist-composer{
-    margin:0;position:static;padding:6px 6px 6px 12px;border-radius:20px;
-    gap:8px;align-items:flex-end;
-    background:color-mix(in srgb,var(--panel) 94%,#0057b8 6%);
-    border:1px solid rgba(0,87,184,.18);
-    box-shadow:0 12px 32px rgba(11,31,51,.1),inset 0 1px 0 rgba(255,255,255,.4);
+    margin:0;position:relative;z-index:1;padding:6px 6px 6px 12px;border-radius:20px;
+    gap:8px;align-items:flex-end;pointer-events:auto;
+    background:color-mix(in srgb,var(--panel) 96%,#0057b8 4%);
+    border:1px solid rgba(0,87,184,.22);
+    box-shadow:0 12px 32px rgba(11,31,51,.14),inset 0 1px 0 rgba(255,255,255,.4);
   }
   .shell-assist .assist-stage--text .assist-composer textarea{
-    padding:10px 4px;font-size:16px;line-height:1.35;min-height:40px;
+    padding:10px 4px;font-size:16px;line-height:1.35;min-height:44px;
+    pointer-events:auto;-webkit-user-select:text;user-select:text;
+    touch-action:manipulation;caret-color:var(--accent);
   }
   .shell-assist .assist-stage--text .assist-composer button{
     width:44px;height:44px;border-radius:14px;flex-shrink:0;
     background:linear-gradient(145deg,#ff6a00,#e85d04)!important;
     box-shadow:0 8px 20px rgba(255,106,0,.28);
-    transition:transform .15s,opacity .15s;
+    transition:transform .15s,opacity .15s;pointer-events:auto;
   }
   .shell-assist .assist-stage--text .assist-composer button:disabled{opacity:.45;box-shadow:none}
   .shell-assist .assist-stage--text .assist-composer button:not(:disabled):active{transform:scale(.94)}
