@@ -71,14 +71,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   };
 
   const refreshSession = useCallback(async () => {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch("/api/auth/me", {
-        credentials: "include",
-        cache: "no-store",
-        signal: controller.signal,
-      });
+      const res = await fetch("/api/auth/me", { credentials: "include", cache: "no-store" });
       if (!res.ok) {
         setUser(null);
         return false;
@@ -99,8 +93,6 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
     } catch {
       setUser(null);
       return false;
-    } finally {
-      window.clearTimeout(timeout);
     }
   }, []);
 
@@ -114,18 +106,15 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        const ok = await refreshSession();
-        if (cancelled) return;
-        if (!ok && !PUBLIC_SCREENS.has(initialScreen)) {
-          router.replace(`/auth?next=/${initialScreen}`);
-          return;
-        }
-        if (ok && initialScreen === "auth") {
-          router.replace("/assistant");
-        }
-      } finally {
-        if (!cancelled) setAuthReady(true);
+      const ok = await refreshSession();
+      if (cancelled) return;
+      setAuthReady(true);
+      if (!ok && !PUBLIC_SCREENS.has(initialScreen)) {
+        router.replace(`/auth?next=/${initialScreen}`);
+        return;
+      }
+      if (ok && initialScreen === "auth") {
+        router.replace("/assistant");
       }
     })();
     return () => {
@@ -295,7 +284,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
       </aside>
       <main>
         {showShell && (
-          <header>
+          <header className={assistFocus ? "assist-topbar" : undefined}>
             <button className="menu" onClick={() => setMenu(true)} type="button">
               <Menu />
             </button>
@@ -333,6 +322,26 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           )}
         </div>
       </main>
+      {showShell && (
+        <nav className="mobile-footer" aria-label="Navigation mobile">
+          <Link href="/dashboard" className={initialScreen === "dashboard" ? "active" : ""}>
+            <Home size={20} />
+            <span>Accueil</span>
+          </Link>
+          <Link href="/assistant" className={initialScreen === "assistant" ? "active" : ""}>
+            <Bot size={20} />
+            <span>Assistant</span>
+          </Link>
+          <Link href="/support" className={initialScreen === "support" ? "active" : ""}>
+            <Headphones size={20} />
+            <span>Aide</span>
+          </Link>
+          <button type="button" onClick={() => setMenu(true)} aria-label="Ouvrir le menu">
+            <Menu size={20} />
+            <span>Menu</span>
+          </button>
+        </nav>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

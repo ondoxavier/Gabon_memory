@@ -1,14 +1,19 @@
-"""Rotation multi-provider LLM — lit les clés du .env racine."""
+"""Rotation multi-provider LLM — sticky par tour, timeouts courts, async-ready."""
 
 from __future__ import annotations
 
 import logging
 import os
+import threading
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 import httpx
 
 logger = logging.getLogger(__name__)
+_lock = threading.Lock()
+_rr = 0
+_sticky_provider: ContextVar[str | None] = ContextVar("sticky_provider", default=None)
 
 
 @dataclass
@@ -40,12 +45,15 @@ def providers() -> list[ProviderSpec]:
         ("anthropic", _env("ANTHROPIC_API_KEY"), _env("ANTHROPIC_MODEL", "claude-sonnet-4-5"), "anthropic"),
         ("openai", _env("OPENAI_API_KEY"), _env("OPENAI_MODEL", "gpt-4o-mini"), "openai_compat"),
     ]
-    by_name = {
-        n: ProviderSpec(n, k, m, kind)
-        for n, k, m, kind in mapping
-        if k
-    }
-    order = [p.strip().lower() for p in _env("LLM_ROTATION", "groq,cerebras,mistral,gemini,openrouter,anthropic,openai").split(",") if p.strip()]
+    by_name = {n: ProviderSpec(n, k, m, kind) for n, k, m, kind in mapping if k}
+    order = [
+        p.strip().lower()
+        for p in _env(
+            "LLM_ROTATION",
+            "groq,cerebras,mistral,gemini,openrouter,anthropic,openai",
+        ).split(",")
+        if p.strip()
+    ]
     premium = _env("PREMIUM_LLM_PROVIDER").lower()
     if premium and premium in by_name:
         order = [premium] + [p for p in order if p != premium]
@@ -59,6 +67,25 @@ def providers() -> list[ProviderSpec]:
 
 def available_providers() -> list[str]:
     return [p.name for p in providers()]
+
+
+def begin_turn(preferred: str | None = None) -> None:
+    specs = providers()
+    if not specs:
+        _sticky_provider.set(None)
+        return
+    if preferred and any(s.name == preferred for s in specs):
+        _sticky_provider.set(preferred)
+        return
+    global _rr
+    with _lock:
+        pick = specs[_rr % len(specs)].name
+        _rr += 1
+    _sticky_provider.set(pick)
+
+
+def end_turn() -> None:
+    _sticky_provider.set(None)
 
 
 def _openai_base(name: str) -> str:
@@ -83,8 +110,8 @@ def _call_openai_compat(spec: ProviderSpec, system: str, user: str, timeout: flo
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
-        "temperature": 0.35,
-        "max_tokens": 700,
+        "temperature": 0.25,
+        "max_tokens": 500,
     }
     with httpx.Client(timeout=timeout) as client:
         res = client.post(url, headers=headers, json=payload)
@@ -101,7 +128,7 @@ def _call_anthropic(spec: ProviderSpec, system: str, user: str, timeout: float) 
     }
     payload = {
         "model": spec.model,
-        "max_tokens": 700,
+        "max_tokens": 500,
         "system": system,
         "messages": [{"role": "user", "content": user}],
     }
@@ -120,7 +147,7 @@ def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> 
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
-        "generationConfig": {"temperature": 0.35, "maxOutputTokens": 700},
+        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 500},
     }
     with httpx.Client(timeout=timeout) as client:
         res = client.post(url, params={"key": spec.api_key}, json=payload)
@@ -131,16 +158,23 @@ def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> 
         return "".join(p.get("text", "") for p in parts).strip()
 
 
-def generate_text(system: str, user: str) -> LlmResult | None:
-    timeout = min(float(_env("LLM_TIMEOUT_SECONDS", "12") or "12"), 30.0)
+def _ordered_specs() -> list[ProviderSpec]:
     specs = providers()
     if not specs:
+        return []
+    sticky = _sticky_provider.get()
+    if sticky:
+        primary = [s for s in specs if s.name == sticky]
+        rest = [s for s in specs if s.name != sticky]
+        return primary + rest
+    return specs
+
+
+def generate_text(system: str, user: str) -> LlmResult | None:
+    timeout = float(_env("LLM_TIMEOUT_SECONDS", "12") or "12")
+    ordered = _ordered_specs()
+    if not ordered:
         return None
-    max_attempts = max(
-        1,
-        min(int(_env("LLM_MAX_PROVIDER_ATTEMPTS", "2") or "2"), len(specs)),
-    )
-    ordered = specs[:max_attempts]
     last_err: Exception | None = None
     for spec in ordered:
         try:
@@ -151,6 +185,8 @@ def generate_text(system: str, user: str) -> LlmResult | None:
             else:
                 text = _call_openai_compat(spec, system, user, timeout)
             if text:
+                if not _sticky_provider.get():
+                    _sticky_provider.set(spec.name)
                 return LlmResult(text=text, provider=spec.name, model=spec.model)
         except Exception as exc:  # noqa: BLE001
             last_err = exc

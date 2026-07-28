@@ -27,16 +27,45 @@ def _pcm_to_wav(pcm: bytes, sample_rate: int = 24000, channels: int = 1) -> byte
     return buf.getvalue()
 
 
+def max_audio_bytes() -> int:
+    try:
+        return max(64_000, int(_env("MAX_AUDIO_BYTES", str(3 * 1024 * 1024)) or "3145728"))
+    except ValueError:
+        return 3 * 1024 * 1024
+
+
+def assert_audio_size(audio_bytes: bytes) -> None:
+    limit = max_audio_bytes()
+    if len(audio_bytes) > limit:
+        raise ValueError(f"Audio trop volumineux (max {limit} octets)")
+
+
+def _guess_mime(filename: str) -> str:
+    name = (filename or "audio.webm").lower()
+    if name.endswith(".wav"):
+        return "audio/wav"
+    if name.endswith(".mp3"):
+        return "audio/mpeg"
+    if name.endswith(".ogg") or name.endswith(".opus"):
+        return "audio/ogg"
+    if name.endswith(".m4a") or name.endswith(".mp4"):
+        return "audio/mp4"
+    return "audio/webm"
+
+
 def transcribe_audio(
     audio_bytes: bytes,
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
     """Whisper large-v3-turbo via Groq (ou OpenAI en secours)."""
+    assert_audio_size(audio_bytes)
     lang = "en" if language == "en" else "fr"
     groq_key = _env("GROQ_API_KEY")
     openai_key = _env("OPENAI_API_KEY")
     model = _env("GROQ_STT_MODEL", "whisper-large-v3-turbo")
+    fname = filename or "audio.webm"
+    mime = _guess_mime(fname)
 
     if groq_key:
         url = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -50,11 +79,12 @@ def transcribe_audio(
     else:
         raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
 
-    with httpx.Client(timeout=45.0) as client:
+    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
+    with httpx.Client(timeout=timeout) as client:
         res = client.post(
             url,
             headers={"Authorization": f"Bearer {key}"},
-            files={"file": (filename or "audio.webm", audio_bytes)},
+            files={"file": (fname, audio_bytes, mime)},
             data={
                 "model": model,
                 "language": lang,
@@ -93,7 +123,7 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
             },
         },
     }
-    with httpx.Client(timeout=60.0) as client:
+    with httpx.Client(timeout=25.0) as client:
         res = client.post(url, params={"key": key}, json=payload)
         res.raise_for_status()
         data = res.json()

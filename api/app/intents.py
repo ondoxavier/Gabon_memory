@@ -1,0 +1,272 @@
+"""Intents compte / escalade / offres — réponses structurées pour le chat UI."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from app import mock_accounts as accounts
+
+_ESC = re.compile(
+    r"(?i)\b(agent|conseiller|humain|opérateur|operateur|parler (à|a) quelqu|escalade|plainte|réclamation|reclamation)\b",
+)
+_BAL = re.compile(r"(?i)\b(solde|balance|combien (j.?ai|il me reste)|argent (sur|disponible)|available)\b")
+_TX = re.compile(
+    r"(?i)\b(transaction|opérations?|operations?|historique (des )?paiements?|mes (achats|envois)|périodicité|periodicite|en moyenne|moyenne|fréquence|frequence)\b",
+)
+_PIN = re.compile(r"(?i)\b(pin|code secret|code moov money|mot de passe moov)\b")
+_PUK = re.compile(r"(?i)\b(puk|sim (bloqu|lock)|code puk|débloquer (la )?sim|debloquer (la )?sim)\b")
+_OFFER = re.compile(r"(?i)\b(offre|forfaits?|pass data|heures? liberté|heures? liberte|promo|promotion)\b")
+
+
+def classify(message: str) -> str | None:
+    t = message or ""
+    if _ESC.search(t):
+        return "escalate"
+    if _PUK.search(t):
+        return "puk"
+    if _PIN.search(t):
+        return "pin"
+    if _BAL.search(t):
+        return "balance"
+    if _TX.search(t):
+        return "transactions"
+    if _OFFER.search(t):
+        return "offers"
+    return None
+
+
+def _quick_fr(*items: str) -> list[str]:
+    return list(items)
+
+
+def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dict[str, Any]:
+    en = language == "en"
+    summary = accounts.account_summary(user_id)
+    cards: list[dict[str, Any]] = []
+    escalate = False
+    escalate_reason = ""
+
+    if intent == "escalate":
+        escalate = True
+        escalate_reason = "Demande explicite d’un conseiller"
+        msg = (
+            "I can connect you with a Moov Africa advisor. Tap “Talk to an agent” or dial 222."
+            if en
+            else "Je peux vous orienter vers un conseiller Moov Africa. Touchez « Parler à un agent » ou composez le 222."
+        )
+        return {
+            "message": msg,
+            "spoken": msg,
+            "escalate": True,
+            "escalateReason": escalate_reason,
+            "quickReplies": _quick_fr("Parler à un agent", "Mon solde", "Voir mes offres")
+            if not en
+            else ["Talk to an agent", "My balance", "See offers"],
+            "cards": [],
+            "engine": "account-escalate",
+        }
+
+    if intent == "puk":
+        escalate = True
+        escalate_reason = "Demande PUK / SIM — sécurité"
+        name = summary["displayName"] if summary else ("Customer" if en else "Client")
+        msg = (
+            f"{name}, for security Moov Assist never shares a PUK code. "
+            "An agent must verify your identity. Tap “Talk to an agent” or dial 222."
+            if en
+            else f"{name}, pour votre sécurité Moov Assist ne communique jamais un code PUK. "
+            "Un conseiller doit vérifier votre identité. Touchez « Parler à un agent » ou le 222."
+        )
+        return {
+            "message": msg,
+            "spoken": msg,
+            "escalate": True,
+            "escalateReason": escalate_reason,
+            "quickReplies": ["Parler à un agent", "Statut de ma SIM", "Aide PIN"]
+            if not en
+            else ["Talk to an agent", "SIM status", "PIN help"],
+            "cards": [
+                {
+                    "type": "security",
+                    "title": "PUK & SIM" if en else "PUK & SIM",
+                    "text": "Identity check required · 222" if en else "Vérification d’identité requise · 222",
+                    "color": "orange",
+                }
+            ],
+            "engine": "account-puk",
+        }
+
+    if intent == "pin":
+        if not summary:
+            msg = (
+                "Sign in with a demo account to see your simulated PIN status."
+                if en
+                else "Connectez-vous avec un compte démo pour voir le statut PIN simulé."
+            )
+            return {
+                "message": msg,
+                "spoken": msg,
+                "escalate": False,
+                "quickReplies": ["Mon solde", "Parler à un agent"],
+                "cards": [],
+                "engine": "account-pin",
+            }
+        locked = summary["pinStatus"] == "locked"
+        if locked:
+            escalate = True
+            escalate_reason = "PIN Moov Money verrouillé"
+            msg = (
+                f"Your Moov Money PIN appears locked (simulation). "
+                f"Attempts left: {summary['pinAttemptsLeft']}. An agent can guide the unlock — we never ask for your PIN here."
+                if en
+                else f"Votre code PIN Moov Money semble verrouillé (simulation). "
+                f"Tentatives restantes : {summary['pinAttemptsLeft']}. "
+                "Un conseiller peut vous guider — nous ne demandons jamais votre PIN ici."
+            )
+        else:
+            msg = (
+                f"PIN status: OK · {summary['pinAttemptsLeft']} attempts left (simulation). "
+                "Never share your PIN in chat. If locked, ask for an agent."
+                if en
+                else f"Statut PIN : OK · {summary['pinAttemptsLeft']} tentative(s) restante(s) (simulation). "
+                "Ne communiquez jamais votre PIN dans le chat. S’il est bloqué, demandez un agent."
+            )
+        cards.append(
+            {
+                "type": "security",
+                "title": "PIN Moov Money",
+                "text": f"Status: {summary['pinStatus']} · left: {summary['pinAttemptsLeft']}",
+                "color": "orange" if locked else "teal",
+            }
+        )
+        return {
+            "message": msg,
+            "spoken": msg,
+            "escalate": escalate,
+            "escalateReason": escalate_reason,
+            "quickReplies": (
+                ["Parler à un agent", "Mon solde", "PUK / SIM"]
+                if not en
+                else ["Talk to an agent", "My balance", "PUK / SIM"]
+            ),
+            "cards": cards,
+            "engine": "account-pin",
+        }
+
+    if intent == "balance":
+        if not summary:
+            msg = (
+                "No simulated wallet linked. Use a demo login first."
+                if en
+                else "Aucun portefeuille simulé lié. Connectez-vous d’abord avec un compte démo."
+            )
+            return {"message": msg, "spoken": msg, "escalate": False, "quickReplies": [], "cards": [], "engine": "account-balance"}
+        msg = (
+            f"{summary['displayName']}, your Moov Money balance is {summary['balanceLabel']} "
+            f"(POC simulation). Average monthly spend: {summary['avgMonthlySpendLabel']} · "
+            f"about {summary['txPerWeek']} transactions per week."
+            if en
+            else f"{summary['displayName']}, votre solde Moov Money est de {summary['balanceLabel']} "
+            f"(simulation POC). Dépenses moyennes : {summary['avgMonthlySpendLabel']} · "
+            f"environ {summary['txPerWeek']} opérations par semaine."
+        )
+        cards.append(
+            {
+                "type": "balance",
+                "title": "Solde Moov Money" if not en else "Moov Money balance",
+                "text": summary["balanceLabel"],
+                "meta": f"Moy. {summary['avgMonthlySpendLabel']}/mois · {summary['txPerWeek']}/sem.",
+                "color": "orange",
+            }
+        )
+        return {
+            "message": msg,
+            "spoken": msg,
+            "escalate": False,
+            "quickReplies": (
+                ["Mes transactions", "Voir mes offres", "Parler à un agent"]
+                if not en
+                else ["My transactions", "See offers", "Talk to an agent"]
+            ),
+            "cards": cards,
+            "engine": "account-balance",
+        }
+
+    if intent == "transactions":
+        if not summary:
+            msg = "Connectez-vous pour voir l’historique simulé." if not en else "Sign in to see simulated history."
+            return {"message": msg, "spoken": msg, "escalate": False, "quickReplies": [], "cards": [], "engine": "account-tx"}
+        txs = accounts.list_transactions(user_id, 5)
+        lines = []
+        for t in txs:
+            sign = "+" if t["amount"] > 0 else ""
+            lines.append(f"• {t['createdAt'][:10]} — {t['label']} : {sign}{accounts.format_xaf(t['amount'])}")
+            cards.append(
+                {
+                    "type": "transaction",
+                    "title": t["label"],
+                    "text": f"{sign}{accounts.format_xaf(t['amount'])}",
+                    "meta": t["createdAt"][:10],
+                    "color": "blue" if t["amount"] > 0 else "orange",
+                }
+            )
+        msg = (
+            f"Here is your recent activity (simulation). Average outflow ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
+            f"Cadence ≈ {summary['txPerWeek']}/week.\n" + "\n".join(lines)
+            if en
+            else f"Voici vos opérations récentes (simulation). Sortie moyenne ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
+            f"Rythme ≈ {summary['txPerWeek']}/semaine.\n" + "\n".join(lines)
+        )
+        return {
+            "message": msg,
+            "spoken": msg.split("\n")[0],
+            "escalate": False,
+            "quickReplies": (
+                ["Mon solde", "Voir mes offres", "Parler à un agent"]
+                if not en
+                else ["My balance", "See offers", "Talk to an agent"]
+            ),
+            "cards": cards,
+            "engine": "account-tx",
+        }
+
+    if intent == "offers":
+        offers = accounts.list_offers(user_id)
+        for o in offers:
+            cards.append(
+                {
+                    "type": "offer",
+                    "id": o["id"],
+                    "title": o["title"],
+                    "text": o["text"],
+                    "price": o.get("price", ""),
+                    "color": o.get("color", "orange"),
+                }
+            )
+        msg = (
+            "Here are personalized offers for you (POC carousel)."
+            if en
+            else "Voici des offres personnalisées pour vous (carrousel POC)."
+        )
+        return {
+            "message": msg,
+            "spoken": msg,
+            "escalate": False,
+            "quickReplies": (
+                ["Heures Liberté", "Pass Data", "Mon solde"]
+                if not en
+                else ["Call plans", "Data pass", "My balance"]
+            ),
+            "cards": cards,
+            "engine": "account-offers",
+        }
+
+    return {
+        "message": "",
+        "spoken": "",
+        "escalate": False,
+        "quickReplies": [],
+        "cards": [],
+        "engine": "none",
+    }

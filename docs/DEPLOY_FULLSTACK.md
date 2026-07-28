@@ -16,6 +16,16 @@ Navigateur ──WSS───► Railway /ws/live   (NEXT_PUBLIC_MOOV_API_URL)
 
 ## Variables
 
+### Sécurité service (obligatoire en prod)
+
+Voir le guide détaillé : [`docs/SECRETS_ASSISTANT_API.md`](SECRETS_ASSISTANT_API.md)
+
+| Variable | Où | Notes |
+|----------|----|-------|
+| `ASSISTANT_API_KEY` | Railway **et** Vercel | **identique** ; **jamais** `NEXT_PUBLIC_` |
+| `SESSION_SECRET` | Railway | JWT API (≥ 32 chars) |
+| `WS_REQUIRE_API_KEY` | Railway | `0` pour garder Live navigateur |
+
 ### Railway (`api`)
 
 - Clés LLM / voix (voir `api/.env.example`)
@@ -35,19 +45,23 @@ railway up -y
 |----------|-------|--------|
 | `MOOV_API_URL` | Preview / Production | URL publique Railway (ex. `https://api-….up.railway.app`) |
 | `NEXT_PUBLIC_MOOV_API_URL` | Preview / Production | **même URL** (WebSocket Live côté navigateur) |
+| `ASSISTANT_API_KEY` | Preview / Production / Development | même clé que Railway (serveur only) |
 
-Après changement d’env Vercel : **redeploy** obligatoire (les `NEXT_PUBLIC_*` sont baked au build).
+Après changement d’env Vercel : **redeploy** obligatoire (les `NEXT_PUBLIC_*` sont baked au build ; la clé service est lue au runtime).
 
 ## Smoke test
 
 ```bash
 # API
-curl -s https://api-….up.railway.app/api/health
+curl -s https://api-….up.railway.app/api/health | jq '.auth'
+# attendu : api_key_required: true
 
 # Front → proxy santé
 curl -s https://….vercel.app/api/assistant/status
 # attendu : "online": true
 ```
+
+Guide secrets : [`SECRETS_ASSISTANT_API.md`](SECRETS_ASSISTANT_API.md)
 
 ## Pipeline GitHub Actions
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { IntegrationError } from "../../../lib/server/http";
 import { clientKey, rateLimit } from "../../../lib/server/rate-limit";
-import { authenticatedUser, authenticationStatus } from "../../../lib/server/auth";
+import { authenticatedUser } from "../../../lib/server/auth";
 import { moovApiChat } from "../../../lib/server/moov-api";
 import { PROVISIONAL_USERS } from "../../../lib/provisional-users";
 
@@ -20,15 +20,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Message invalide" }, { status: 400 });
     }
 
-    const user = await authenticatedUser(request);
+    const user = await authenticatedUser(request).catch(() => undefined);
     const provisional =
+      user &&
       Object.values(PROVISIONAL_USERS).find((u) => u.id === user.id);
 
     const result = await moovApiChat({
       message,
       conversationId: body.conversationId,
-      language: body.language || "fr",
-      userId: user.id || provisional?.id,
+      language: body.language || "auto",
+      userId: user?.id || provisional?.id || body.userId,
       includeAudio: body.includeAudio !== false,
     });
 
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest) {
         message: result.message,
         spoken: result.spoken || result.message,
         conversationId: result.conversationId,
+        language: result.language,
+        detectedLanguage: result.detectedLanguage,
         sources: result.sources,
         engine: result.engine || "langgraph-react",
         approved: result.approved,
@@ -45,23 +48,22 @@ export async function POST(request: NextRequest) {
         audio_base64: result.audio_base64 || "",
         audio_mime: result.audio_mime || "",
         tts_engine: result.tts_engine || "",
+        quickReplies: result.quickReplies || [],
+        cards: result.cards || [],
+        escalate: Boolean(result.escalate),
+        escalateReason: result.escalateReason || "",
+        mock: result.mock,
       },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    const status =
-      error instanceof IntegrationError
-        ? error.status
-        : authenticationStatus(error) === 401
-          ? 401
-          : 502;
-    const rawMessage = error instanceof Error ? error.message : "";
-    const publicMessage = /fetch failed|failed to fetch/i.test(rawMessage)
-      ? "API Moov Assist indisponible. Vérifiez que le service FastAPI est démarré sur le port 8020."
-      : rawMessage || "API FastAPI Moov Assist indisponible.";
+    const status = error instanceof IntegrationError ? error.status : 502;
     return NextResponse.json(
       {
-        error: publicMessage,
+        error:
+          error instanceof Error
+            ? error.message
+            : "API FastAPI Moov Assist indisponible. Lancez : cd api && uvicorn app.main:app --port 8020",
         requestId: error instanceof IntegrationError ? error.requestId : undefined,
       },
       { status },

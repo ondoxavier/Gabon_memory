@@ -1,23 +1,70 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, Mic, Radio, Send, Sparkles, Square } from "lucide-react";
+import {
+  Headphones,
+  History,
+  Keyboard,
+  MessageSquareText,
+  Mic,
+  MoreHorizontal,
+  Radio,
+  Send,
+  Sparkles,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  X,
+} from "lucide-react";
 import MoovLogo from "./MoovLogo";
 import { LiveVoiceSession } from "../lib/live-voice";
+import { appendLiveTranscript } from "../lib/live-transcript";
 
-type Source = { title?: string; source_url?: string; layer?: string };
+type ChatCard = {
+  type?: string;
+  id?: string;
+  title?: string;
+  text?: string;
+  meta?: string;
+  price?: string;
+  color?: string;
+};
+
+type ChatSource = {
+  title?: string;
+  source_type?: string;
+  source_url?: string;
+  layer?: string;
+  score?: number;
+};
+
 type Msg = {
   role: "user" | "assistant";
   text: string;
   mode?: "live" | "voice" | "text";
-  sources?: Source[];
+  cards?: ChatCard[];
+  sources?: ChatSource[];
+  quickReplies?: string[];
+  escalate?: boolean;
+  escalateReason?: string;
+};
+
+type HistoryItem = {
+  id: string;
+  title: string;
+  updatedAt: number;
+  preview: string;
+  messageCount: number;
 };
 
 const SUGGESTIONS = [
+  "Mon solde",
+  "Mes transactions",
+  "Voir mes offres",
+  "Parler à un agent",
   "Forfaits Heures Liberté",
   "Contacter le 222",
-  "Qu’est-ce que Moov Money ?",
-  "Couverture réseau",
 ];
 
 const SILENCE_MS = 3000;
@@ -50,13 +97,18 @@ export default function AssistantStage({ notify }: Props) {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [textMode, setTextMode] = useState(false);
-  const [conversationStarted, setConversationStarted] = useState(false);
   const [useWhisper, setUseWhisper] = useState(true);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("turn");
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [status, setStatus] = useState("Connexion à Moov Assist…");
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [feedback, setFeedback] = useState<Record<number, "up" | "down">>({});
+  const [pendingEscalate, setPendingEscalate] = useState<{ reason?: string } | null>(null);
+  const [quickReplies, setQuickReplies] = useState<string[]>(SUGGESTIONS);
   const chatEnd = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<Recognition | null>(null);
   const silenceTimer = useRef<number | null>(null);
@@ -65,22 +117,21 @@ export default function AssistantStage({ notify }: Props) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
-  const discardRecordingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
-  const liveTokenRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
 
   useEffect(() => {
-    chatEnd.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    if (!textMode) return;
+    chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, loading, textMode]);
 
   const clearSilence = () => {
     if (silenceTimer.current) {
@@ -121,7 +172,7 @@ export default function AssistantStage({ notify }: Props) {
 
   const startLive = useCallback(async () => {
     if (liveRef.current?.isActive || textModeRef.current) return;
-    const session = new LiveVoiceSession(apiBaseRef.current, liveTokenRef.current);
+    const session = new LiveVoiceSession(apiBaseRef.current);
     liveRef.current = session;
     setLiveActive(true);
     setListening(true);
@@ -164,10 +215,13 @@ export default function AssistantStage({ notify }: Props) {
         onTranscript: (role: "user" | "assistant", text: string) => {
           if (!text.trim()) return;
           if (role === "user") {
-            liveUserPartial.current += text;
+            liveUserPartial.current = appendLiveTranscript(liveUserPartial.current, text);
             setStatus(`Vous : ${liveUserPartial.current.trim().slice(0, 80)}`);
           } else {
-            liveAssistantPartial.current += text;
+            liveAssistantPartial.current = appendLiveTranscript(
+              liveAssistantPartial.current,
+              text,
+            );
             setStatus(`Moov : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
@@ -223,11 +277,9 @@ export default function AssistantStage({ notify }: Props) {
           online?: boolean;
           voice_mode?: string;
           api_url?: string;
-          live_token?: string;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
-        if (data.live_token) liveTokenRef.current = data.live_token;
         setBackendOnline(Boolean(data.online));
         const mode: VoiceMode = data.voice_mode === "live" ? "live" : "turn";
         setVoiceMode(mode);
@@ -306,22 +358,96 @@ export default function AssistantStage({ notify }: Props) {
     conversationId?: string;
     audio_base64?: string;
     audio_mime?: string;
-    sources?: Source[];
-    approved?: boolean;
+    cards?: ChatCard[];
+    sources?: ChatSource[];
+    quickReplies?: string[];
+    escalate?: boolean;
+    escalateReason?: string;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
-    const safeReply =
-      payload.approved === false
-        ? "Je ne peux pas confirmer cette réponse. Composez le 222 pour une vérification officielle."
-        : reply;
+    if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
+    if (payload.escalate) setPendingEscalate({ reason: payload.escalateReason });
     setMessages((old) => [
       ...old,
-      { role: "assistant", text: safeReply, mode: "voice", sources: payload.sources?.slice(0, 3) },
+      {
+        role: "assistant",
+        text: reply,
+        mode: textMode ? "text" : "voice",
+        cards: payload.cards || [],
+        sources: payload.sources || [],
+        quickReplies: payload.quickReplies || [],
+        escalate: Boolean(payload.escalate),
+        escalateReason: payload.escalateReason,
+      },
     ]);
-    if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", safeReply || spoken);
+    if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
     else setStatus("Écrivez votre question");
+  };
+
+  const loadHistory = async () => {
+    try {
+      const res = await fetch("/api/conversations", { credentials: "include", cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) setHistoryItems(data.items || []);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const openHistoryConversation = async (id: string) => {
+    try {
+      const res = await fetch(`/api/conversations?id=${encodeURIComponent(id)}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Impossible d’ouvrir l’historique");
+      setConversationId(id);
+      setMessages(
+        (data.messages || []).map((m: { role: string; text: string }) => ({
+          role: m.role === "user" ? "user" : "assistant",
+          text: m.text,
+          mode: "text" as const,
+        })),
+      );
+      setHistoryOpen(false);
+      setTextMode(true);
+      setStatus("Historique chargé — mode texte");
+      notify("Conversation restaurée.");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Historique indisponible");
+    }
+  };
+
+  const requestAgent = async (reason?: string) => {
+    try {
+      const res = await fetch("/api/escalate", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId,
+          reason: reason || pendingEscalate?.reason || "Demande conseiller",
+          summary: messages.filter((m) => m.role === "user").slice(-1)[0]?.text || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Escalade impossible");
+      setPendingEscalate(null);
+      setMessages((old) => [
+        ...old,
+        {
+          role: "assistant",
+          text: `Escalade ${data.id} enregistrée. ${data.nextStep || "Composez le 222."}`,
+          mode: "text",
+        },
+      ]);
+      notify("Un conseiller va prendre le relais.");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Escalade impossible");
+    }
   };
 
   const send = async (promptRaw?: string) => {
@@ -353,7 +479,7 @@ export default function AssistantStage({ notify }: Props) {
         body: JSON.stringify({
           message: prompt,
           conversationId,
-          language: "fr",
+          language: "auto",
           includeAudio: !textMode,
         }),
       });
@@ -361,10 +487,7 @@ export default function AssistantStage({ notify }: Props) {
       if (!response.ok) throw new Error(payload.error || "Service indisponible.");
       applyReply(payload);
     } catch (error) {
-      const rawError = error instanceof Error ? error.message : "";
-      const err = /fetch failed|failed to fetch|api.*indisponible/i.test(rawError)
-        ? "Moov Assist est momentanément indisponible. Veuillez réessayer dans un instant."
-        : rawError || "Une erreur est survenue.";
+      const err = error instanceof Error ? error.message : "Une erreur est survenue.";
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
     } finally {
@@ -443,7 +566,6 @@ export default function AssistantStage({ notify }: Props) {
         : "audio/webm";
       const recorder = new MediaRecorder(stream, { mimeType: mime });
       mediaRecorderRef.current = recorder;
-      discardRecordingRef.current = false;
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
@@ -453,10 +575,6 @@ export default function AssistantStage({ notify }: Props) {
         mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
         setListening(false);
-        if (discardRecordingRef.current) {
-          discardRecordingRef.current = false;
-          return;
-        }
         if (blob.size > 800) void sendVoiceBlob(blob);
         else {
           setStatus("Trop court. Retouchez la bulle.");
@@ -543,8 +661,6 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const onOrbTap = () => {
-    if (!conversationStarted) return;
-
     if (textMode) {
       setTextMode(false);
       if (voiceMode === "live") {
@@ -597,122 +713,93 @@ export default function AssistantStage({ notify }: Props) {
           ? "Connecté · voix tour"
           : "API hors ligne";
 
-  const startConversation = () => {
-    setConversationStarted(true);
-    if (textMode) {
-      setStatus("Écrivez votre question");
-      window.setTimeout(() => {
-        document.querySelector<HTMLInputElement>(".assist-composer input")?.focus();
-      }, 0);
-      return;
+  const chatStart = textMode ? 0 : Math.max(0, messages.length - 2);
+  const visibleMessages = messages.slice(chatStart);
+  const lastAssistantIdx = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === "assistant") return i;
     }
-    if (voiceMode === "live") void startLive();
-    else startVoice();
+    return -1;
+  })();
+
+  const clearChat = () => {
+    setMessages([]);
+    setConversationId(undefined);
+    setFeedback({});
+    setPendingEscalate(null);
+    setQuickReplies(SUGGESTIONS);
+    setChatMenuOpen(false);
+    notify("Conversation effacée.");
   };
 
-  const stopConversation = () => {
-    discardRecordingRef.current = true;
-    clearSilence();
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
-    stopRecording();
-    stopAudio();
-    void stopLive();
-    setListening(false);
-    setSpeaking(false);
-    setConversationStarted(false);
-    setStatus("Conversation arrêtée");
+  const sendFeedback = (index: number, value: "up" | "down") => {
+    setFeedback((prev) => ({ ...prev, [index]: value }));
+    notify(value === "up" ? "Merci pour votre retour positif." : "Merci — nous améliorerons cette réponse.");
   };
-
-  const experienceTitle = loading
-    ? "Analyse de votre demande…"
-    : listening
-      ? "Je vous écoute…"
-      : speaking
-        ? "Moov Assist vous répond"
-        : "Moov Assist";
 
   return (
-    <div className="assist-stage">
-      <div className="assist-brand">
-        <MoovLogo height={72} priority plate />
-        <p className="assist-brand-tag">Gabon Telecom · Africa</p>
-      </div>
-
-      <div className="assist-orb-wrap">
-        <span className="assist-orb-halo" aria-hidden />
-        <button
-          type="button"
-          className={`assist-orb moov-orb ${orbState}`}
-          onClick={onOrbTap}
-          aria-label={
-            voiceMode === "live"
-              ? liveActive
-                ? "Arrêter la conversation Live"
-                : "Démarrer la conversation Live"
-              : speaking
-                ? "Arrêter l’audio"
-                : listening
-                  ? "Envoyer la dictée"
-                  : "Parler à Moov Assist"
-          }
-        >
-          <Sparkles size={40} strokeWidth={1.6} />
-        </button>
-      </div>
-
-      <h2 className="assist-title">{experienceTitle}</h2>
-      <p className="assist-status" key={status}>
-        {status}
-      </p>
-      <p className="assist-sub">
-        {liveActive ? (
-          <>
-            <Radio size={14} style={{ display: "inline", verticalAlign: "-2px" }} /> Live
-            continu (pas de coupure 3 s) · niveau micro {Math.round(micLevel * 100)} %
-          </>
-        ) : (
-          "Vocal Live · touchez la bulle pour ouvrir le micro · texte en option"
-        )}
-      </p>
-      <p className="assist-sub" style={{ opacity: 0.75, marginTop: 4 }}>
-        {modeLabel}
-      </p>
-      {liveActive && (
-        <div
-          aria-hidden
-          style={{
-            width: "min(220px, 60%)",
-            height: 4,
-            margin: "8px auto 0",
-            borderRadius: 999,
-            background: "rgba(0,0,0,0.08)",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              width: `${Math.min(100, Math.round(micLevel * 100))}%`,
-              height: "100%",
-              background: "linear-gradient(90deg, #0066b3, #ff6600)",
-              transition: "width 80ms linear",
-            }}
-          />
+    <div
+      className={`assist-stage ${textMode ? "assist-stage--text" : "assist-stage--live"}${liveActive ? " assist-stage--active" : ""}`}
+    >
+      <div className="assist-hero">
+        <div className="assist-brand">
+          <MoovLogo height={textMode ? 48 : 56} priority plate />
+          <p className="assist-brand-tag">Gabon Telecom · Africa</p>
         </div>
-      )}
 
-      <div className="assist-toolbar">
+        <div className="assist-orb-wrap">
+          <span className="assist-orb-halo" aria-hidden />
+          <button
+            type="button"
+            className={`assist-orb moov-orb ${orbState}`}
+            onClick={onOrbTap}
+            aria-label={
+              voiceMode === "live"
+                ? liveActive
+                  ? "Arrêter la conversation Live"
+                  : "Démarrer la conversation Live"
+                : speaking
+                  ? "Arrêter l’audio"
+                  : listening
+                    ? "Envoyer la dictée"
+                    : "Parler à Moov Assist"
+            }
+          >
+            <Sparkles size={40} strokeWidth={1.6} />
+          </button>
+        </div>
+
+        <h2 className="assist-title">Moov Assist</h2>
+        <p className="assist-status" key={status}>
+          {status}
+        </p>
+        <p className="assist-sub">
+          {liveActive ? (
+            <>
+              <Radio size={14} style={{ display: "inline", verticalAlign: "-2px" }} /> Live
+              continu · micro {Math.round(micLevel * 100)} %
+            </>
+          ) : (
+            "Vocal Live · touchez la bulle · texte en option"
+          )}
+        </p>
+        <p className="assist-sub assist-sub-mode">{modeLabel}</p>
+        {liveActive && (
+          <div className="assist-level" aria-hidden>
+            <div style={{ width: `${Math.min(100, Math.round(micLevel * 100))}%` }} />
+          </div>
+        )}
+      </div>
+
+      <div className="assist-toolbar" role="toolbar" aria-label="Mode de saisie">
         <button
           type="button"
           className={!textMode ? "active" : ""}
           onClick={() => {
             setTextMode(false);
-            if (conversationStarted) {
-              if (voiceMode === "live" && !liveActive) void startLive();
-              else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
-            } else {
-              setStatus("Mode vocal sélectionné");
-            }
+            setChatMenuOpen(false);
+            if (voiceMode === "live" && !liveActive) void startLive();
+            else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
           }}
         >
           <Mic size={16} /> Vocal
@@ -727,10 +814,19 @@ export default function AssistantStage({ notify }: Props) {
             setListening(false);
             void stopLive();
             setTextMode(true);
-            setStatus(conversationStarted ? "Écrivez votre question" : "Mode texte sélectionné");
+            setStatus("Écrivez votre question");
           }}
         >
           <Keyboard size={16} /> Texte
+        </button>
+        <button
+          type="button"
+          className={chatMenuOpen ? "active" : ""}
+          onClick={() => setChatMenuOpen((v) => !v)}
+          aria-expanded={chatMenuOpen}
+          aria-label="Options du chat"
+        >
+          <MoreHorizontal size={16} />
         </button>
         {(speaking || liveActive) && (
           <button
@@ -742,23 +838,94 @@ export default function AssistantStage({ notify }: Props) {
             }}
             aria-label="Stop"
           >
-            <Square size={14} fill="currentColor" /> Stop
+            <Square size={14} fill="currentColor" />
           </button>
         )}
       </div>
 
-      {!conversationStarted && (
-        <button type="button" className="assist-start" onClick={startConversation}>
-          {textMode ? <Keyboard size={19} /> : <Mic size={19} />}
-          Démarrer la conversation
-        </button>
+      {chatMenuOpen && (
+        <div className="assist-chat-menu" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setChatMenuOpen(false);
+              setHistoryOpen(true);
+              void loadHistory();
+            }}
+          >
+            <History size={16} /> Historique des conversations
+          </button>
+          <button type="button" role="menuitem" onClick={clearChat}>
+            <Trash2 size={16} /> Effacer la conversation
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setTextMode(true);
+              setChatMenuOpen(false);
+              setStatus("Mode texte — saisie ouverte");
+            }}
+          >
+            <MessageSquareText size={16} /> Ouvrir le chat texte
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setChatMenuOpen(false);
+              void requestAgent("Demande manuelle");
+            }}
+          >
+            <Headphones size={16} /> Parler à un agent
+          </button>
+          <button type="button" role="menuitem" onClick={() => setChatMenuOpen(false)}>
+            <X size={16} /> Fermer
+          </button>
+        </div>
       )}
 
-      {conversationStarted && !textMode && (
-        <button type="button" className="assist-stop" onClick={stopConversation}>
-          <Square size={17} fill="currentColor" />
-          Stop
-        </button>
+      {historyOpen && (
+        <div className="assist-history" role="dialog" aria-label="Historique">
+          <div className="assist-history-head">
+            <strong>Historique</strong>
+            <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Fermer">
+              <X size={16} />
+            </button>
+          </div>
+          {historyItems.length === 0 ? (
+            <p className="assist-history-empty">Aucune conversation enregistrée pour ce compte.</p>
+          ) : (
+            <ul>
+              {historyItems.map((item) => (
+                <li key={item.id}>
+                  <button type="button" onClick={() => void openHistoryConversation(item.id)}>
+                    <b>{item.title}</b>
+                    <small>{item.preview || `${item.messageCount} messages`}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {pendingEscalate && (
+        <div className="assist-escalate">
+          <p>
+            Un conseiller peut prendre le relais
+            {pendingEscalate.reason ? ` (${pendingEscalate.reason})` : ""}.
+          </p>
+          <div className="assist-escalate-actions">
+            <button type="button" className="primary" onClick={() => void requestAgent()}>
+              <Headphones size={16} /> Parler à un agent
+            </button>
+            <button type="button" className="secondary" onClick={() => setPendingEscalate(null)}>
+              Continuer avec Moov Assist
+            </button>
+          </div>
+        </div>
       )}
 
       {listening && voiceMode === "turn" && (
@@ -771,41 +938,78 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       )}
 
-      {conversationStarted && (
-      <div
-        className={`assist-chat ${messages.length === 0 && !loading ? "assist-chat-empty" : ""}`}
-        aria-live="polite"
-      >
+      <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="ai-bubble">
             Bonjour, je suis Moov Assist. En Live, parlez naturellement — je vous écoute en continu.
             Posez une question sur les forfaits, Moov Money, le 222 ou nos offres.
           </div>
         )}
-        {messages.map((m, i) => (
-          <div className={m.role === "user" ? "user-bubble" : "ai-bubble"} key={`${m.role}-${i}`}>
-            <span>{m.text}</span>
-            {m.role === "assistant" && m.sources?.length ? (
-              <details className="answer-sources">
-                <summary>Sources consultées ({m.sources.length})</summary>
-                <ul>
-                  {m.sources.map((source, sourceIndex) => (
-                    <li key={`${source.title || "source"}-${sourceIndex}`}>
-                      {source.source_url?.startsWith("https://") ? (
-                        <a href={source.source_url} target="_blank" rel="noreferrer">
-                          {source.title || "Source Moov"}
-                        </a>
-                      ) : (
-                        <span>{source.title || "Base de connaissances Moov"}</span>
-                      )}
-                      {source.layer ? <small>{source.layer}</small> : null}
-                    </li>
+        {visibleMessages.map((m, offset) => {
+          const absoluteIndex = chatStart + offset;
+          return (
+            <div key={`${m.role}-${absoluteIndex}`} className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
+              <p className="assist-bubble-text">{m.text}</p>
+              {!!m.cards?.length && (
+                <div className={`assist-cards ${m.cards.some((c) => c.type === "offer") ? "carousel" : ""}`}>
+                  {m.cards.map((card, ci) => (
+                    <article key={`${card.id || card.title}-${ci}`} className={`assist-card color-${card.color || "orange"}`}>
+                      <h4>{card.title}</h4>
+                      <p>{card.text}</p>
+                      {(card.price || card.meta) && <small>{card.price || card.meta}</small>}
+                    </article>
                   ))}
-                </ul>
-              </details>
-            ) : null}
-          </div>
-        ))}
+                </div>
+              )}
+              {m.escalate && (
+                <button type="button" className="assist-escalate-inline" onClick={() => void requestAgent(m.escalateReason)}>
+                  <Headphones size={14} /> Parler à un agent
+                </button>
+              )}
+              {!!m.sources?.length && (
+                <details className="assist-sources">
+                  <summary>Sources Moov ({m.sources.length})</summary>
+                  <ul>
+                    {m.sources.slice(0, 5).map((s, si) => (
+                      <li key={`${s.title || "src"}-${si}`}>
+                        {s.source_url ? (
+                          <a href={s.source_url} target="_blank" rel="noreferrer">
+                            {s.title || s.source_url}
+                          </a>
+                        ) : (
+                          <span>{s.title || "Documentation Moov"}</span>
+                        )}
+                        {(s.layer || s.source_type) && (
+                          <small> · {s.layer || s.source_type}</small>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {m.role === "assistant" && absoluteIndex === lastAssistantIdx && (
+                <div className="assist-feedback" role="group" aria-label="Votre avis">
+                  <button
+                    type="button"
+                    className={feedback[absoluteIndex] === "up" ? "on" : ""}
+                    aria-label="Réponse utile"
+                    onClick={() => sendFeedback(absoluteIndex, "up")}
+                  >
+                    <ThumbsUp size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={feedback[absoluteIndex] === "down" ? "on" : ""}
+                    aria-label="Réponse à améliorer"
+                    onClick={() => sendFeedback(absoluteIndex, "down")}
+                  >
+                    <ThumbsDown size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
         {loading && (
           <div className="ai-bubble typing">
             <i />
@@ -816,17 +1020,16 @@ export default function AssistantStage({ notify }: Props) {
         )}
         <div ref={chatEnd} />
       </div>
-      )}
 
-      {conversationStarted && <div className="suggestions">
-        {SUGGESTIONS.map((x) => (
+      <div className="suggestions">
+        {(quickReplies.length ? quickReplies : SUGGESTIONS).map((x) => (
           <button key={x} type="button" onClick={() => void send(x)}>
             {x}
           </button>
         ))}
-      </div>}
+      </div>
 
-      {conversationStarted && textMode && (
+      {textMode && (
         <div className="composer assist-composer">
           <input
             aria-label="Votre message"
