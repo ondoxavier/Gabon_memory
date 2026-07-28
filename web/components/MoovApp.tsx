@@ -34,6 +34,14 @@ const navigation = [
   ["admin", "Administration", LayoutDashboard],
 ] as const;
 
+/** Raccourcis footer mobile (dock). */
+const MOBILE_TABS = [
+  ["assistant", "Assistant", Bot],
+  ["dashboard", "Accueil", Home],
+  ["support", "Aide", Headphones],
+  ["profile", "Profil", UserRound],
+] as const;
+
 type SessionUser = {
   id: string;
   displayName: string;
@@ -250,8 +258,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
     <div className={`app-shell ${assistFocus ? "shell-assist" : ""}`}>
       <PwaRegister />
       {menu && <button type="button" className="sidebar-backdrop" aria-label="Fermer le menu" onClick={() => setMenu(false)} />}
-      <aside className={`sidebar ${menu ? "open" : ""}`}>
-        <button className="close" onClick={() => setMenu(false)} type="button">
+      <aside id="app-sidebar" className={`sidebar ${menu ? "open" : ""}`}>
+        <button className="close" onClick={() => setMenu(false)} type="button" aria-label="Fermer le menu">
           <X />
         </button>
         <div className="brand">
@@ -294,9 +302,16 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
       </aside>
       <main>
         {showShell && (
-          <header>
-            <button className="menu" onClick={() => setMenu(true)} type="button">
-              <Menu />
+          <header className="app-header">
+            <button
+              className="menu"
+              onClick={() => setMenu((open) => !open)}
+              type="button"
+              aria-label={menu ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-expanded={menu}
+              aria-controls="app-sidebar"
+            >
+              {menu ? <X /> : <Menu />}
             </button>
             <div>
               <span className="eyebrow">MOOV ASSIST · GABON TELECOM</span>
@@ -337,6 +352,32 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           )}
         </div>
       </main>
+      {showShell && (
+        <nav className="mobile-footer" aria-label="Navigation principale">
+          {MOBILE_TABS.map(([path, label, Icon]) => (
+            <Link
+              key={path}
+              href={`/${path}`}
+              className={initialScreen === path ? "active" : ""}
+              onClick={() => setMenu(false)}
+            >
+              <Icon size={20} aria-hidden />
+              <span>{label}</span>
+            </Link>
+          ))}
+          <button
+            type="button"
+            className={menu ? "active" : ""}
+            onClick={() => setMenu((open) => !open)}
+            aria-label="Plus d’options"
+            aria-expanded={menu}
+            aria-controls="app-sidebar"
+          >
+            <Menu size={20} aria-hidden />
+            <span>Menu</span>
+          </button>
+        </nav>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

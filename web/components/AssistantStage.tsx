@@ -1,18 +1,46 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, Keyboard, Mic, Radio, Send, Square } from "lucide-react";
+import {
+  Check,
+  Copy,
+  History,
+  Keyboard,
+  Mic,
+  Plus,
+  Radio,
+  Send,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  X,
+} from "lucide-react";
 import MoovLogo from "./MoovLogo";
 import { LiveVoiceSession } from "../lib/live-voice";
 import { brand } from "../config/brand";
 import { LiveSignal, PulseOrb, type PulseState } from "./PulsePrimitives";
+import {
+  deleteConversation,
+  loadConversations,
+  loadFeedbackMap,
+  newConversationId,
+  newMessageId,
+  setMessageFeedback,
+  titleFromMessages,
+  upsertConversation,
+  type StoredConversation,
+  type StoredMsg,
+} from "../lib/chat-memory";
 
 type Source = { title?: string; source_url?: string; layer?: string };
 type Msg = {
+  id: string;
   role: "user" | "assistant";
   text: string;
   mode?: "live" | "voice" | "text";
   sources?: Source[];
+  feedback?: "up" | "down" | null;
 };
 
 const SUGGESTIONS = [
@@ -62,6 +90,8 @@ export default function AssistantStage({ notify }: Props) {
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [status, setStatus] = useState("Connexion à Moov Assist…");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [savedSessions, setSavedSessions] = useState<StoredConversation[]>([]);
   const chatEnd = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<Recognition | null>(null);
   const silenceTimer = useRef<number | null>(null);
@@ -91,6 +121,30 @@ export default function AssistantStage({ notify }: Props) {
   useEffect(() => {
     conversationStartedRef.current = conversationStarted;
   }, [conversationStarted]);
+
+  useEffect(() => {
+    setSavedSessions(loadConversations());
+  }, []);
+
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const id = conversationId || newConversationId();
+    if (!conversationId) setConversationId(id);
+    const stored: StoredMsg[] = messages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      text: m.text,
+      mode: m.mode,
+      feedback: m.feedback ?? null,
+    }));
+    upsertConversation({
+      id,
+      title: titleFromMessages(stored),
+      updatedAt: new Date().toISOString(),
+      messages: stored,
+    });
+    setSavedSessions(loadConversations());
+  }, [messages, conversationId]);
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth" });
@@ -192,8 +246,10 @@ export default function AssistantStage({ notify }: Props) {
           liveAssistantPartial.current = "";
           setMessages((old) => {
             const next = [...old];
-            if (user) next.push({ role: "user", text: user, mode: "live" });
-            if (assistant) next.push({ role: "assistant", text: assistant, mode: "live" });
+            if (user) next.push({ id: newMessageId(), role: "user", text: user, mode: "live" });
+            if (assistant) {
+              next.push({ id: newMessageId(), role: "assistant", text: assistant, mode: "live" });
+            }
             return next;
           });
           setListening(true);
@@ -334,7 +390,13 @@ export default function AssistantStage({ notify }: Props) {
         : reply;
     setMessages((old) => [
       ...old,
-      { role: "assistant", text: safeReply, mode: "voice", sources: payload.sources?.slice(0, 3) },
+      {
+        id: newMessageId(),
+        role: "assistant",
+        text: safeReply,
+        mode: "voice",
+        sources: payload.sources?.slice(0, 3),
+      },
     ]);
     if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", safeReply || spoken);
     else setStatus("Écrivez votre question");
@@ -343,9 +405,10 @@ export default function AssistantStage({ notify }: Props) {
   const send = async (promptRaw?: string) => {
     const prompt = (promptRaw ?? message).trim();
     if (!prompt || loading || sendingRef.current) return;
+    if (!conversationStarted) setConversationStarted(true);
 
     if (liveActive && liveRef.current?.isActive && !textMode) {
-      setMessages((old) => [...old, { role: "user", text: prompt, mode: "live" }]);
+      setMessages((old) => [...old, { id: newMessageId(), role: "user", text: prompt, mode: "live" }]);
       setMessage("");
       liveRef.current.sendText(prompt);
       setStatus("Live — message envoyé…");
@@ -361,7 +424,7 @@ export default function AssistantStage({ notify }: Props) {
     setListening(false);
     transcriptBuf.current = "";
     stopAudio();
-    setMessages((old) => [...old, { role: "user", text: prompt, mode: "text" }]);
+    setMessages((old) => [...old, { id: newMessageId(), role: "user", text: prompt, mode: "text" }]);
     setMessage("");
     setLoading(true);
     setStatus("Je contrôle la réponse…");
@@ -384,7 +447,7 @@ export default function AssistantStage({ notify }: Props) {
       const err = /fetch failed|failed to fetch|api.*indisponible/i.test(rawError)
         ? "Moov Assist est momentanément indisponible. Veuillez réessayer dans un instant."
         : rawError || "Une erreur est survenue.";
-      setMessages((old) => [...old, { role: "assistant", text: err }]);
+      setMessages((old) => [...old, { id: newMessageId(), role: "assistant", text: err }]);
       setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
     } finally {
       setLoading(false);
@@ -398,7 +461,10 @@ export default function AssistantStage({ notify }: Props) {
     stopAudio();
     setLoading(true);
     setStatus("Whisper + contrôle LangGraph…");
-    setMessages((old) => [...old, { role: "user", text: "🎤 Message vocal…", mode: "voice" }]);
+    setMessages((old) => [
+      ...old,
+      { id: newMessageId(), role: "user", text: "🎤 Message vocal…", mode: "voice" },
+    ]);
     try {
       const form = new FormData();
       form.append("file", blob, "audio.webm");
@@ -413,7 +479,7 @@ export default function AssistantStage({ notify }: Props) {
           const copy = [...old];
           const last = copy.length - 1;
           if (last >= 0 && copy[last].role === "user") {
-            copy[last] = { role: "user", text: payload.transcript, mode: "voice" };
+            copy[last] = { ...copy[last], role: "user", text: payload.transcript, mode: "voice" };
           }
           return copy;
         });
@@ -426,7 +492,7 @@ export default function AssistantStage({ notify }: Props) {
         setStatus("Mode vocal navigateur activé · retouchez pour parler");
         notify("Whisper non configuré — reconnaissance vocale du navigateur activée.");
       } else {
-        setMessages((old) => [...old, { role: "assistant", text: err }]);
+        setMessages((old) => [...old, { id: newMessageId(), role: "assistant", text: err }]);
         setStatus("Touchez la bulle pour parler");
         notify(err);
       }
@@ -614,7 +680,10 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const onOrbTap = () => {
-    if (!conversationStarted) return;
+    if (!conversationStarted) {
+      startConversation();
+      return;
+    }
 
     if (textMode) {
       setTextMode(false);
@@ -708,6 +777,48 @@ export default function AssistantStage({ notify }: Props) {
     }
   };
 
+  const startNewChat = () => {
+    stopConversation();
+    setMessages([]);
+    setConversationId(newConversationId());
+    setHistoryOpen(false);
+    setStatus("Nouvelle conversation");
+  };
+
+  const openSession = (session: StoredConversation) => {
+    stopConversation();
+    const feedbackMap = loadFeedbackMap();
+    setConversationId(session.id);
+    setMessages(
+      session.messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        text: m.text,
+        mode: m.mode,
+        feedback: m.feedback ?? feedbackMap[m.id] ?? null,
+      })),
+    );
+    setConversationStarted(true);
+    setTextMode(true);
+    setHistoryOpen(false);
+    setStatus("Historique chargé · mode texte");
+  };
+
+  const removeSession = (id: string) => {
+    deleteConversation(id);
+    setSavedSessions(loadConversations());
+    if (conversationId === id) startNewChat();
+    notify("Conversation supprimée");
+  };
+
+  const rateMessage = (messageId: string, value: "up" | "down") => {
+    setMessageFeedback(messageId, value);
+    setMessages((old) =>
+      old.map((m) => (m.id === messageId ? { ...m, feedback: value } : m)),
+    );
+    notify(value === "up" ? "Merci pour votre retour positif" : "Merci — nous améliorerons cette réponse");
+  };
+
   const experienceTitle = loading
     ? "Analyse de votre demande…"
     : listening
@@ -731,6 +842,57 @@ export default function AssistantStage({ notify }: Props) {
         <MoovLogo height={72} priority plate />
         <LiveSignal label={backendOnline ? "Moov Pulse connecté" : "Mode résilient"} detail={backendOnline ? "Voix et données actives" : "Fonctions locales disponibles"} />
       </div>
+
+      <div className="assist-session-bar">
+        <button type="button" onClick={() => setHistoryOpen(true)} aria-label="Historique">
+          <History size={16} /> Historique
+        </button>
+        <button type="button" onClick={startNewChat} aria-label="Nouvelle conversation">
+          <Plus size={16} /> Nouveau
+        </button>
+      </div>
+
+      {historyOpen && (
+        <div className="assist-history" role="dialog" aria-label="Historique des conversations">
+          <div className="assist-history-head">
+            <h3>Historique</h3>
+            <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Fermer">
+              <X size={18} />
+            </button>
+          </div>
+          {savedSessions.length === 0 ? (
+            <p className="assist-history-empty">Aucune conversation enregistrée pour l’instant.</p>
+          ) : (
+            <ul className="assist-history-list">
+              {savedSessions.map((session) => (
+                <li key={session.id}>
+                  <button type="button" className="assist-history-item" onClick={() => openSession(session)}>
+                    <strong>{session.title}</strong>
+                    <small>
+                      {new Date(session.updatedAt).toLocaleString("fr-FR", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                      {" · "}
+                      {session.messages.length} message{session.messages.length > 1 ? "s" : ""}
+                    </small>
+                  </button>
+                  <button
+                    type="button"
+                    className="assist-history-del"
+                    aria-label="Supprimer"
+                    onClick={() => removeSession(session.id)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="assist-orb-wrap">
         <PulseOrb state={pulseState} level={micLevel} onClick={onOrbTap} />
@@ -782,12 +944,9 @@ export default function AssistantStage({ notify }: Props) {
           className={!textMode ? "active" : ""}
           onClick={() => {
             setTextMode(false);
-            if (conversationStarted) {
-              if (voiceMode === "live" && !liveActive) void startLive();
-              else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
-            } else {
-              setStatus("Mode vocal sélectionné");
-            }
+            if (!conversationStarted) setConversationStarted(true);
+            if (voiceMode === "live" && !liveActive) void startLive();
+            else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
           }}
         >
           <Mic size={16} /> Vocal
@@ -804,18 +963,24 @@ export default function AssistantStage({ notify }: Props) {
             setListening(false);
             void stopLive();
             setTextMode(true);
-            setStatus(conversationStarted ? "Écrivez votre question" : "Mode texte sélectionné");
+            if (!conversationStarted) setConversationStarted(true);
+            setStatus("Écrivez votre question");
           }}
         >
           <Keyboard size={16} /> Texte
         </button>
-        {(speaking || liveActive) && (
+        {(speaking || liveActive || listening) && (
           <button
             type="button"
             className="active"
             onClick={() => {
-              if (liveActive) void stopLive().then(() => setStatus("Live arrêté"));
-              else stopAudio();
+              if (liveActive || listening) {
+                stopConversation();
+                setStatus("Conversation arrêtée");
+              } else {
+                stopAudio();
+                setStatus("Audio arrêté");
+              }
             }}
             aria-label="Stop"
           >
@@ -831,13 +996,6 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       )}
 
-      {conversationStarted && !textMode && (
-        <button type="button" className="assist-stop" onClick={stopConversation}>
-          <Square size={17} fill="currentColor" />
-          Stop
-        </button>
-      )}
-
       {listening && voiceMode === "turn" && (
         <button
           type="button"
@@ -848,7 +1006,6 @@ export default function AssistantStage({ notify }: Props) {
         </button>
       )}
 
-      {conversationStarted && (
       <div
         className={`assist-chat ${messages.length === 0 && !loading ? "assist-chat-empty" : ""}`}
         aria-live="polite"
@@ -860,7 +1017,7 @@ export default function AssistantStage({ notify }: Props) {
           </div>
         )}
         {messages.map((m, i) => (
-          <div className={m.role === "user" ? "user-bubble" : "ai-bubble"} key={`${m.role}-${i}`}>
+          <div className={m.role === "user" ? "user-bubble" : "ai-bubble"} key={m.id}>
             <span>{m.text}</span>
             {m.role === "assistant" && (
               <button
@@ -892,6 +1049,28 @@ export default function AssistantStage({ notify }: Props) {
                 </ul>
               </details>
             ) : null}
+            {m.role === "assistant" && (
+              <div className="msg-feedback" role="group" aria-label="Évaluer cette réponse">
+                <button
+                  type="button"
+                  className={m.feedback === "up" ? "active" : ""}
+                  aria-label="Réponse utile"
+                  aria-pressed={m.feedback === "up"}
+                  onClick={() => rateMessage(m.id, "up")}
+                >
+                  <ThumbsUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={m.feedback === "down" ? "active" : ""}
+                  aria-label="Réponse peu utile"
+                  aria-pressed={m.feedback === "down"}
+                  onClick={() => rateMessage(m.id, "down")}
+                >
+                  <ThumbsDown size={14} />
+                </button>
+              </div>
+            )}
           </div>
         ))}
         {loading && (
@@ -904,7 +1083,6 @@ export default function AssistantStage({ notify }: Props) {
         )}
         <div ref={chatEnd} />
       </div>
-      )}
 
       {conversationStarted && <div className="suggestions">
         {(brand.questions.length ? brand.questions : SUGGESTIONS).map((x) => (
@@ -914,7 +1092,7 @@ export default function AssistantStage({ notify }: Props) {
         ))}
       </div>}
 
-      {conversationStarted && textMode && (
+      {textMode && (
         <div className="composer assist-composer">
           <input
             aria-label="Votre message"
