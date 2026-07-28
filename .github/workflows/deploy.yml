@@ -124,7 +124,9 @@ jobs:
           ref: ${{ github.event.inputs.target }}
 
       - name: Install Railway CLI
-        run: curl -fsSL https://railway.com/install.sh | sh
+        run: |
+          npm install -g @railway/cli
+          railway --version
 
       - name: Deploy api/
         if: hashFiles('api/Dockerfile') != ''
