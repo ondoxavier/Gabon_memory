@@ -18,9 +18,12 @@ description: >-
 
 ## Retrieval hiérarchique (`api/app/knowledge.py`)
 
-1. **Intent** — `moov_money_intents_*.csv` (utterances)
-2. **Filtrage** — docs du même intent / catégorie
-3. **Ranking multi-couches** — FAQ → knowledge → pricing → procedure → support (+ seed/scraped)
+Pipeline agent (`api/app/agent_graph.py`) :
+
+1. **Web search** — `api/app/web_search.py` (Tavily ou DuckDuckGo, domaines Moov)
+2. **RAG local** — intent → couches FAQ / knowledge / pricing / procedure / support
+3. **Confront** — choisit `web_only` / `rag_only` / `hybrid` (tarifs → RAG)
+4. Draft → critique (contrôle) → reformulation
 
 CSVs exploités : FAQ, knowledge, procedures (agrégées), pricing, support, anomalies (prudence tarif).
 
