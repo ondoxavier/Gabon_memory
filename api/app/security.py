@@ -83,7 +83,11 @@ def verify_user_token(token: str) -> dict[str, Any]:
 
 
 async def authenticate_websocket(websocket: WebSocket) -> dict[str, Any] | None:
-    """Authentifie le Live en production et contrôle l'origine du navigateur."""
+    """Authentifie le Live et contrôle l'origine du navigateur.
+
+    Les previews Vercel (*.vercel.app) sont acceptées pour le POC Moov Assist,
+    en plus de CORS_ORIGINS.
+    """
     default_origins = (
         "http://localhost:3000,http://127.0.0.1:3000,"
         "http://localhost:3001,http://127.0.0.1:3001"
@@ -95,8 +99,8 @@ async def authenticate_websocket(websocket: WebSocket) -> dict[str, Any] | None:
     }
     origin = websocket.headers.get("origin")
     if origin and origin not in origins:
-        # Les previews Vercel doivent être explicitement autorisées en production.
-        if not (not _production() and origin.endswith(".vercel.app")):
+        vercel_ok = origin.endswith(".vercel.app")
+        if not vercel_ok:
             await websocket.close(code=1008, reason="Origin refusée")
             return None
 

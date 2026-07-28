@@ -21,18 +21,19 @@ GEMINI_LIVE_WS = (
 
 
 def resolve_voice_mode() -> str:
+    """Mode vocal produit : Live par défaut dès qu'une clé Gemini est disponible.
+
+    - `live` / `turn` : forcé explicitement
+    - `auto` (défaut) : Live si GEMINI_API_KEY, sinon tour Whisper→TTS
+    """
     mode = (os.getenv("VOICE_MODE", "auto") or "auto").strip().lower()
-    if not (os.getenv("GEMINI_API_KEY") or "").strip():
+    has_gemini = bool((os.getenv("GEMINI_API_KEY") or "").strip())
+    if mode == "live":
+        return "live" if has_gemini else "turn"
+    if mode == "turn":
         return "turn"
-    if mode == "auto":
-        if (os.getenv("APP_ENV") or "").strip().lower() == "production":
-            # Le mode tour passe par les garde-fous déterministes LangGraph.
-            # Le Live natif doit être activé explicitement après validation métier.
-            return "turn"
-        return "live"
-    if mode in ("live", "turn"):
-        return mode
-    return "turn"
+    # auto — vocal Live first (CDC / UX Moov Assist)
+    return "live" if has_gemini else "turn"
 
 
 def _knowledge_block(hits: list[tuple[Doc, float]], language: str) -> str:

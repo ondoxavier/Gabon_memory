@@ -85,7 +85,7 @@ export default function AssistantStage({ notify }: Props) {
   // Le pipeline serveur de la branche teste reste prioritaire en production.
   // La reconnaissance navigateur n'est utilisée qu'en repli si le STT est indisponible.
   const [useWhisper, setUseWhisper] = useState(true);
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>("turn");
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>("live");
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
@@ -288,18 +288,31 @@ export default function AssistantStage({ notify }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/assistant/status", { cache: "no-store" });
+        const res = await fetch("/api/assistant/status", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (!res.ok) {
+          // Session absente : rester prêt pour Live dès que l'utilisateur est connecté.
+          if (!cancelled) {
+            setBackendOnline(false);
+            setStatus("Connectez-vous pour activer Moov Assist Live");
+          }
+          return;
+        }
         const data = (await res.json()) as {
           online?: boolean;
           voice_mode?: string;
           api_url?: string;
           live_token?: string;
+          live_ready?: boolean;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
         if (data.live_token) liveTokenRef.current = data.live_token;
         setBackendOnline(Boolean(data.online));
-        const mode: VoiceMode = data.voice_mode === "live" ? "live" : "turn";
+        const mode: VoiceMode =
+          data.voice_mode === "live" || data.live_ready ? "live" : "turn";
         setVoiceMode(mode);
         // Ne pas auto-démarrer : sans geste utilisateur, AudioContext reste
         // suspendu → aucun audio n’est envoyé (symptôme « je parle, rien »).

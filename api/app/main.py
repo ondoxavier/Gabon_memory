@@ -176,8 +176,10 @@ def health():
 async def ws_live(websocket: WebSocket, language: str = "fr"):
     """Conversation audio bidirectionnelle (Gemini Live)."""
     identity = await authenticate_websocket(websocket)
-    if identity is not None:
-        await live_voice_session(websocket, language=language, user_id=str(identity["sub"]))
+    if identity is None:
+        # authenticate_websocket a déjà fermé la socket (origin / jeton).
+        return
+    await live_voice_session(websocket, language=language, user_id=str(identity["sub"]))
 
 
 @app.post("/api/auth/otp")
