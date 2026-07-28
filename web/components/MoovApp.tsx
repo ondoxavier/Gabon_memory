@@ -35,6 +35,14 @@ const navigation = [
   ["admin", "Administration", LayoutDashboard],
 ] as const;
 
+/** Raccourcis footer mobile (dock). */
+const MOBILE_TABS = [
+  ["assistant", "Assistant", Bot],
+  ["dashboard", "Accueil", Home],
+  ["support", "Aide", Headphones],
+  ["profile", "Profil", UserRound],
+] as const;
+
 type SessionUser = {
   id: string;
   displayName: string;
@@ -340,6 +348,32 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           )}
         </div>
       </main>
+      {showShell && (
+        <nav className="mobile-footer" aria-label="Navigation principale">
+          {MOBILE_TABS.map(([path, label, Icon]) => (
+            <Link
+              key={path}
+              href={`/${path}`}
+              className={initialScreen === path ? "active" : ""}
+              onClick={() => setMenu(false)}
+            >
+              <Icon size={20} aria-hidden />
+              <span>{label}</span>
+            </Link>
+          ))}
+          <button
+            type="button"
+            className={menu ? "active" : ""}
+            onClick={() => setMenu((open) => !open)}
+            aria-label="Plus d’options"
+            aria-expanded={menu}
+            aria-controls="app-sidebar"
+          >
+            <Menu size={20} aria-hidden />
+            <span>Menu</span>
+          </button>
+        </nav>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

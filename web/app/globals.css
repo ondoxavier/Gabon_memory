@@ -386,3 +386,67 @@ nav a:hover{transform:translateX(2px)}
   .assist-chat{max-height:min(42vh,380px)}
   header h1{font-size:18px}
 }
+
+/* Mobile footer dock */
+.mobile-footer{display:none}
+@media(max-width:1180px){
+  .mobile-footer{
+    display:grid;grid-template-columns:repeat(5,1fr);gap:2px;
+    position:fixed;left:0;right:0;bottom:0;z-index:32;
+    padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));
+    background:rgba(255,255,255,.94);border-top:1px solid var(--line);
+    backdrop-filter:blur(18px);box-shadow:0 -8px 28px rgba(11,31,51,.08);
+  }
+  :root[data-theme="dark"] .mobile-footer{background:rgba(11,31,51,.94)}
+  .mobile-footer a,.mobile-footer button{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    min-height:52px;padding:6px 4px;border:0;border-radius:14px;background:transparent;
+    color:var(--muted);text-decoration:none;font:600 10px Outfit;cursor:pointer;
+  }
+  .mobile-footer a.active,.mobile-footer button.active{
+    color:var(--accent);background:rgba(255,106,0,.12);
+  }
+  .app-shell main{padding-bottom:84px}
+  .app-shell .content{padding-bottom:24px}
+  .composer.assist-composer{bottom:88px}
+}
+
+/* Assistant — historique + feedback */
+.assist-session-bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:4px 0 8px}
+.assist-session-bar button{
+  display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel);color:var(--muted);
+  font:600 13px Outfit;cursor:pointer;
+}
+.assist-session-bar button:hover{color:var(--accent);border-color:rgba(255,106,0,.35)}
+.assist-history{
+  width:100%;max-width:560px;margin:0 auto 14px;padding:14px 16px 16px;
+  border-radius:20px;background:var(--panel);border:1px solid var(--line);
+  box-shadow:var(--shadow);text-align:left;animation:moov-fade-up .25s ease;
+}
+.assist-history-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.assist-history-head h3{margin:0;font:700 16px Outfit}
+.assist-history-head button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:6px;border-radius:10px}
+.assist-history-empty{margin:8px 0;color:var(--muted);font-size:14px}
+.assist-history-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:240px;overflow:auto}
+.assist-history-list li{display:flex;gap:8px;align-items:stretch}
+.assist-history-item{
+  flex:1;text-align:left;border:1px solid var(--line);background:var(--panel2);
+  border-radius:14px;padding:12px 14px;cursor:pointer;color:var(--text);
+}
+.assist-history-item strong{display:block;font:700 14px Outfit;margin-bottom:4px}
+.assist-history-item small{color:var(--muted);font-size:12px}
+.assist-history-item:hover{border-color:rgba(255,106,0,.35)}
+.assist-history-del{
+  border:1px solid var(--line);background:var(--panel);color:var(--muted);
+  border-radius:14px;padding:0 12px;cursor:pointer;
+}
+.assist-history-del:hover{color:#d64f00;border-color:rgba(232,93,4,.35)}
+.msg-feedback{display:flex;gap:6px;margin-top:10px}
+.msg-feedback button{
+  display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;
+  border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;
+}
+.msg-feedback button:hover{color:var(--accent);border-color:rgba(255,106,0,.35)}
+.msg-feedback button.active{color:var(--accent);background:rgba(255,106,0,.12);border-color:rgba(255,106,0,.35)}
+.user-bubble .msg-feedback{display:none}
