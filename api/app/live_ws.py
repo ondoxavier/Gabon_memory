@@ -22,12 +22,14 @@ GEMINI_LIVE_WS = (
 
 def resolve_voice_mode() -> str:
     mode = (os.getenv("VOICE_MODE", "auto") or "auto").strip().lower()
+    if not (os.getenv("GEMINI_API_KEY") or "").strip():
+        return "turn"
     if mode == "auto":
         if (os.getenv("APP_ENV") or "").strip().lower() == "production":
             # Le mode tour passe par les garde-fous déterministes LangGraph.
             # Le Live natif doit être activé explicitement après validation métier.
             return "turn"
-        return "live" if (os.getenv("GEMINI_API_KEY") or "").strip() else "turn"
+        return "live"
     if mode in ("live", "turn"):
         return mode
     return "turn"
@@ -107,7 +109,7 @@ async def live_voice_session(
 
     lang = "en" if language == "en" else "fr"
     model = (
-        os.getenv("GEMINI_LIVE_MODEL") or "gemini-2.5-flash-native-audio-preview-12-2025"
+        os.getenv("GEMINI_LIVE_MODEL") or "gemini-3.1-flash-live-preview"
     ).strip()
     uri = f"{GEMINI_LIVE_WS}?key={key}"
 
@@ -180,17 +182,6 @@ async def live_voice_session(
     try:
         async with websockets.connect(uri, max_size=8 * 1024 * 1024) as gemini:
             await gemini.send(json.dumps(setup))
-            await _send(
-                websocket,
-                {
-                    "type": "ready",
-                    "model": model,
-                    "input_rate": 16000,
-                    "output_rate": 24000,
-                    "format": "pcm16le",
-                },
-            )
-
             if start_msg.get("type") == "audio" and start_msg.get("data"):
                 await gemini.send(
                     json.dumps(
@@ -280,7 +271,16 @@ async def live_voice_session(
                         continue
 
                     if data.get("setupComplete") is not None or "setupComplete" in data:
-                        await _send(websocket, {"type": "setup_complete"})
+                        await _send(
+                            websocket,
+                            {
+                                "type": "ready",
+                                "model": model,
+                                "input_rate": 16000,
+                                "output_rate": 24000,
+                                "format": "pcm16le",
+                            },
+                        )
                         continue
 
                     sc = data.get("serverContent") or {}

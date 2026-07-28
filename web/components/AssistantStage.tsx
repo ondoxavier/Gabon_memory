@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, Mic, Radio, Send, Sparkles, Square } from "lucide-react";
+import { Check, Copy, Keyboard, Mic, Radio, Send, Square } from "lucide-react";
 import MoovLogo from "./MoovLogo";
 import { LiveVoiceSession } from "../lib/live-voice";
+import { brand } from "../config/brand";
+import { LiveSignal, PulseOrb, type PulseState } from "./PulsePrimitives";
 
 type Source = { title?: string; source_url?: string; layer?: string };
 type Msg = {
@@ -35,7 +37,7 @@ type Recognition = {
   onresult: ((event: {
     results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
   }) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
 };
 
@@ -51,6 +53,9 @@ export default function AssistantStage({ notify }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [textMode, setTextMode] = useState(false);
   const [conversationStarted, setConversationStarted] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState<number | null>(null);
+  // Le pipeline serveur de la branche teste reste prioritaire en production.
+  // La reconnaissance navigateur n'est utilisée qu'en repli si le STT est indisponible.
   const [useWhisper, setUseWhisper] = useState(true);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("turn");
   const [liveActive, setLiveActive] = useState(false);
@@ -71,12 +76,21 @@ export default function AssistantStage({ notify }: Props) {
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
   const textModeRef = useRef(false);
+  const conversationStartedRef = useRef(false);
+  const keepTurnListeningRef = useRef(false);
+  const recognitionRestartTimer = useRef<number | null>(null);
+  const recognitionStartedAt = useRef(0);
+  const rapidRecognitionEnds = useRef(0);
   const apiBaseRef = useRef<string | undefined>(undefined);
   const liveTokenRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
+
+  useEffect(() => {
+    conversationStartedRef.current = conversationStarted;
+  }, [conversationStarted]);
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth" });
@@ -248,6 +262,8 @@ export default function AssistantStage({ notify }: Props) {
     })();
     return () => {
       cancelled = true;
+      keepTurnListeningRef.current = false;
+      clearRecognitionRestart();
       void liveRef.current?.stop();
       liveRef.current = null;
       if (silenceTimer.current) window.clearTimeout(silenceTimer.current);
@@ -337,8 +353,11 @@ export default function AssistantStage({ notify }: Props) {
     }
 
     sendingRef.current = true;
+    keepTurnListeningRef.current = false;
     clearSilence();
     recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    keepTurnListeningRef.current = false;
     setListening(false);
     transcriptBuf.current = "";
     stopAudio();
@@ -402,9 +421,15 @@ export default function AssistantStage({ notify }: Props) {
       applyReply(payload);
     } catch (error) {
       const err = error instanceof Error ? error.message : "Erreur vocale.";
-      setMessages((old) => [...old, { role: "assistant", text: err }]);
-      setStatus("Touchez la bulle pour parler");
-      notify(err);
+      if (/STT indisponible|GROQ_API_KEY|OPENAI_API_KEY/i.test(err)) {
+        setUseWhisper(false);
+        setStatus("Mode vocal navigateur activé · retouchez pour parler");
+        notify("Whisper non configuré — reconnaissance vocale du navigateur activée.");
+      } else {
+        setMessages((old) => [...old, { role: "assistant", text: err }]);
+        setStatus("Touchez la bulle pour parler");
+        notify(err);
+      }
     } finally {
       setLoading(false);
       sendingRef.current = false;
@@ -416,6 +441,8 @@ export default function AssistantStage({ notify }: Props) {
     transcriptBuf.current = "";
     clearSilence();
     recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    keepTurnListeningRef.current = false;
     setListening(false);
     if (t) void send(t);
     else {
@@ -495,13 +522,17 @@ export default function AssistantStage({ notify }: Props) {
       return;
     }
     stopAudio();
+    clearRecognitionRestart();
+    keepTurnListeningRef.current = true;
     transcriptBuf.current = "";
     const recognition = new BrowserRecognition();
     recognitionRef.current = recognition;
+    recognitionStartedAt.current = Date.now();
     recognition.lang = "fr-FR";
     recognition.interimResults = true;
     recognition.continuous = true;
     recognition.onresult = (event) => {
+      rapidRecognitionEnds.current = 0;
       let finalChunk = "";
       let interim = "";
       for (let i = 0; i < event.results.length; i++) {
@@ -522,15 +553,55 @@ export default function AssistantStage({ notify }: Props) {
         armSilence();
       }
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setListening(false);
       clearSilence();
+      if (event.error === "no-speech" || event.error === "aborted") {
+        setStatus("Micro actif · je vous écoute…");
+        return;
+      }
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        keepTurnListeningRef.current = false;
+      }
       setStatus("Je n’ai pas saisi. Retouchez la bulle.");
       notify("Dictée non reconnue.");
     };
     recognition.onend = () => {
-      setListening(false);
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
       clearSilence();
+      const endedRapidly = Date.now() - recognitionStartedAt.current < 1200;
+      rapidRecognitionEnds.current = endedRapidly ? rapidRecognitionEnds.current + 1 : 0;
+      const shouldRestart =
+        keepTurnListeningRef.current &&
+        conversationStartedRef.current &&
+        !textModeRef.current &&
+        !sendingRef.current &&
+        rapidRecognitionEnds.current < 3;
+      if (shouldRestart) {
+        // Une fermeture technique normale ne doit pas faire clignoter le titre
+        // entre « Je vous écoute » et « Moov Assist ».
+        setListening(true);
+        setStatus("Je vous écoute…");
+        clearRecognitionRestart();
+        recognitionRestartTimer.current = window.setTimeout(() => {
+          recognitionRestartTimer.current = null;
+          if (
+            keepTurnListeningRef.current &&
+            conversationStartedRef.current &&
+            !textModeRef.current &&
+            !sendingRef.current
+          ) {
+            startBrowserVoice();
+          }
+        }, 250);
+      } else {
+        setListening(false);
+        keepTurnListeningRef.current = false;
+        if (rapidRecognitionEnds.current >= 3) {
+          setStatus("Reconnaissance vocale indisponible · touchez la bulle pour réessayer");
+          notify("Le service vocal du navigateur ne répond pas. Vérifiez la connexion et l’autorisation micro.");
+        }
+      }
     };
     setListening(true);
     setStatus("J’écoute… pause 3 s ou Envoyer");
@@ -579,14 +650,6 @@ export default function AssistantStage({ notify }: Props) {
     startVoice();
   };
 
-  const orbState = listening
-    ? "listening"
-    : loading
-      ? "thinking"
-      : speaking
-        ? "speaking"
-        : "idle";
-
   const modeLabel = textMode
     ? "Connecté · mode texte"
     : liveActive
@@ -598,6 +661,7 @@ export default function AssistantStage({ notify }: Props) {
           : "API hors ligne";
 
   const startConversation = () => {
+    conversationStartedRef.current = true;
     setConversationStarted(true);
     if (textMode) {
       setStatus("Écrivez votre question");
@@ -611,6 +675,9 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const stopConversation = () => {
+    conversationStartedRef.current = false;
+    keepTurnListeningRef.current = false;
+    clearRecognitionRestart();
     discardRecordingRef.current = true;
     clearSilence();
     recognitionRef.current?.stop();
@@ -624,6 +691,23 @@ export default function AssistantStage({ notify }: Props) {
     setStatus("Conversation arrêtée");
   };
 
+  const clearRecognitionRestart = () => {
+    if (recognitionRestartTimer.current) {
+      window.clearTimeout(recognitionRestartTimer.current);
+      recognitionRestartTimer.current = null;
+    }
+  };
+
+  const copyMessage = async (text: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMessage(index);
+      window.setTimeout(() => setCopiedMessage((current) => (current === index ? null : current)), 1800);
+    } catch {
+      notify("Copie indisponible sur cet appareil.");
+    }
+  };
+
   const experienceTitle = loading
     ? "Analyse de votre demande…"
     : listening
@@ -631,34 +715,25 @@ export default function AssistantStage({ notify }: Props) {
       : speaking
         ? "Moov Assist vous répond"
         : "Moov Assist";
+  const pulseState: PulseState = !backendOnline && !conversationStarted
+    ? "offline"
+    : listening
+      ? "listening"
+      : speaking
+        ? "speaking"
+        : loading
+          ? "thinking"
+          : "idle";
 
   return (
     <div className="assist-stage">
       <div className="assist-brand">
         <MoovLogo height={72} priority plate />
-        <p className="assist-brand-tag">Gabon Telecom · Africa</p>
+        <LiveSignal label={backendOnline ? "Moov Pulse connecté" : "Mode résilient"} detail={backendOnline ? "Voix et données actives" : "Fonctions locales disponibles"} />
       </div>
 
       <div className="assist-orb-wrap">
-        <span className="assist-orb-halo" aria-hidden />
-        <button
-          type="button"
-          className={`assist-orb moov-orb ${orbState}`}
-          onClick={onOrbTap}
-          aria-label={
-            voiceMode === "live"
-              ? liveActive
-                ? "Arrêter la conversation Live"
-                : "Démarrer la conversation Live"
-              : speaking
-                ? "Arrêter l’audio"
-                : listening
-                  ? "Envoyer la dictée"
-                  : "Parler à Moov Assist"
-          }
-        >
-          <Sparkles size={40} strokeWidth={1.6} />
-        </button>
+        <PulseOrb state={pulseState} level={micLevel} onClick={onOrbTap} />
       </div>
 
       <h2 className="assist-title">{experienceTitle}</h2>
@@ -721,6 +796,8 @@ export default function AssistantStage({ notify }: Props) {
           type="button"
           className={textMode ? "active" : ""}
           onClick={() => {
+            keepTurnListeningRef.current = false;
+            clearRecognitionRestart();
             recognitionRef.current?.stop();
             stopRecording();
             clearSilence();
@@ -778,13 +855,24 @@ export default function AssistantStage({ notify }: Props) {
       >
         {messages.length === 0 && (
           <div className="ai-bubble">
-            Bonjour, je suis Moov Assist. En Live, parlez naturellement — je vous écoute en continu.
-            Posez une question sur les forfaits, Moov Money, le 222 ou nos offres.
+            Bonjour, je suis {brand.product}. Posez une question sur les forfaits,
+            Moov Money ou l’assistance client.
           </div>
         )}
         {messages.map((m, i) => (
           <div className={m.role === "user" ? "user-bubble" : "ai-bubble"} key={`${m.role}-${i}`}>
             <span>{m.text}</span>
+            {m.role === "assistant" && (
+              <button
+                type="button"
+                className="message-copy"
+                onClick={() => void copyMessage(m.text, i)}
+                aria-label="Copier la réponse"
+              >
+                {copiedMessage === i ? <Check size={14} /> : <Copy size={14} />}
+                {copiedMessage === i ? "Copié" : "Copier"}
+              </button>
+            )}
             {m.role === "assistant" && m.sources?.length ? (
               <details className="answer-sources">
                 <summary>Sources consultées ({m.sources.length})</summary>
@@ -819,7 +907,7 @@ export default function AssistantStage({ notify }: Props) {
       )}
 
       {conversationStarted && <div className="suggestions">
-        {SUGGESTIONS.map((x) => (
+        {(brand.questions.length ? brand.questions : SUGGESTIONS).map((x) => (
           <button key={x} type="button" onClick={() => void send(x)}>
             {x}
           </button>
@@ -841,7 +929,7 @@ export default function AssistantStage({ notify }: Props) {
         </div>
       )}
 
-      <p className="assist-cdc">POC Kimba Connect · CDC-MM-BOT-2026-03</p>
+      <p className="assist-cdc">{brand.company} · Assistance digitale sécurisée</p>
     </div>
   );
 }

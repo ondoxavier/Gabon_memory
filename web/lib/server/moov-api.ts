@@ -16,6 +16,10 @@ function serviceHeaders(): Record<string, string> {
   return key ? { "X-Assistant-Api-Key": key } : {};
 }
 
+function requestSignal(timeoutMs: number) {
+  return AbortSignal.timeout(timeoutMs);
+}
+
 export type MoovChatResult = {
   message: string;
   spoken?: string;
@@ -45,6 +49,7 @@ export async function moovApiChat(input: {
     headers: { "Content-Type": "application/json", ...serviceHeaders() },
     body: JSON.stringify(input),
     cache: "no-store",
+    signal: requestSignal(25_000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -59,6 +64,7 @@ export async function moovApiVoiceTurn(form: FormData): Promise<MoovChatResult> 
     headers: serviceHeaders(),
     body: form,
     cache: "no-store",
+    signal: requestSignal(45_000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

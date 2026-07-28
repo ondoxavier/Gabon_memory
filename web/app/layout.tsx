@@ -1,15 +1,30 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { brand } from "../config/brand";
 
 export const metadata: Metadata = {
-  title: "Moov Assist — Gabon Telecom",
-  description: "Assistant conversationnel vocal Moov Africa Gabon Telecom",
-  applicationName: "Moov Assist",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3001"),
+  title: brand.seo.title,
+  description: brand.seo.description,
+  applicationName: brand.product,
+  openGraph: {
+    title: brand.seo.title,
+    description: brand.seo.description,
+    type: "website",
+    locale: "fr_GA",
+    images: [{ url: "/og.png", width: 1680, height: 945, alt: "Moov Pulse — Tout Moov. En un battement." }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: brand.seo.title,
+    description: brand.seo.description,
+    images: ["/og.png"],
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Moov Assist",
+    title: brand.product,
   },
   icons: {
     icon: [
@@ -23,8 +38,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FF6A00" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B1F33" },
+    { media: "(prefers-color-scheme: light)", color: "#0966D8" },
+    { media: "(prefers-color-scheme: dark)", color: "#03142F" },
   ],
   width: "device-width",
   initialScale: 1,

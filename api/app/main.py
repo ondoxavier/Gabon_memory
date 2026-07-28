@@ -158,8 +158,10 @@ def health():
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
         "live_model": os.getenv(
             "GEMINI_LIVE_MODEL",
-            "gemini-2.5-flash-native-audio-preview-12-2025",
+            "gemini-3.1-flash-live-preview",
         ),
+        "live_provider_ready": bool((os.getenv("GEMINI_API_KEY") or "").strip()),
+        "live_session_secret_ready": len((os.getenv("SESSION_SECRET") or "").strip()) >= 32,
         "llm_providers": available_providers(),
         "provisional_users": [] if os.getenv("APP_ENV") == "production" else [
             {"phone": u["phoneE164"], "name": u["displayName"]}

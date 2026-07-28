@@ -177,8 +177,14 @@ export class LiveVoiceSession {
     this.ws = ws;
 
     const ready = new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const fail = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
       const timer = window.setTimeout(
-        () => reject(new Error("Connexion Live timeout (Gemini / API)")),
+        () => fail(new Error("Connexion Live expirée : Gemini n’a pas confirmé la session")),
         15000,
       );
       ws.onopen = () => {
@@ -198,7 +204,10 @@ export class LiveVoiceSession {
           window.clearTimeout(timer);
           handlers.onReady?.({ model: typeof msg.model === "string" ? msg.model : undefined });
           // Ne résoudre qu'une fois (ready suffit pour démarrer le micro).
-          if (type === "ready") resolve();
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
           return;
         }
         if (type === "audio" && typeof msg.data === "string") {
@@ -234,15 +243,20 @@ export class LiveVoiceSession {
           window.clearTimeout(timer);
           const message = typeof msg.message === "string" ? msg.message : "Live error";
           handlers.onError?.(message);
-          reject(new Error(message));
+          fail(new Error(message));
         }
       };
       ws.onerror = () => {
         window.clearTimeout(timer);
         reject(new Error("WebSocket Live erreur — API sur :8020 ?"));
       };
-      ws.onclose = () => {
+      ws.onclose = (event) => {
+        window.clearTimeout(timer);
         if (gen === this.generation) this.active = false;
+        if (!settled) {
+          const reason = event.reason ? ` : ${event.reason}` : "";
+          fail(new Error(`Live refusé (${event.code})${reason}`));
+        }
       };
     });
 

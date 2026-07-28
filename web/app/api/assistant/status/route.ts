@@ -18,7 +18,10 @@ export async function GET(request: NextRequest) {
   const base = moovApiBase();
   const wsOrigin = base.replace(/^http/, "ws");
   try {
-    const res = await fetch(`${base}/api/health`, { cache: "no-store" });
+    const res = await fetch(`${base}/api/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
       return NextResponse.json(
@@ -31,13 +34,18 @@ export async function GET(request: NextRequest) {
         { status: 502 },
       );
     }
+    const liveReady =
+      data.voice_mode === "live" &&
+      data.live_provider_ready !== false &&
+      data.live_session_secret_ready !== false;
     return NextResponse.json({
       online: true,
-      voice_mode: data.voice_mode === "live" ? "live" : "turn",
+      voice_mode: liveReady ? "live" : "turn",
       live_ws: data.live_ws || "/ws/live",
       api_url: base,
       ws_url: `${wsOrigin}/ws/live`,
       live_model: data.live_model,
+      live_ready: liveReady,
       llm_providers: data.llm_providers,
       service: data.service,
       live_token: liveToken,

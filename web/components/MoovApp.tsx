@@ -13,13 +13,12 @@ import {
   AdminDashboard, AuthWorkflow, KycWorkflow, NotificationsCenter,
   PersonalizedOffers, SupportWorkflow, TransactionWorkflow,
 } from "./Workflows";
-import ComingSoonBarrier from "./ComingSoonBarrier";
 import AssistantStage from "./AssistantStage";
 import PwaRegister from "./PwaRegister";
 import MoovLogo from "./MoovLogo";
 import InstallPrompt from "./InstallPrompt";
+import { brand } from "../config/brand";
 
-const LIVE_SCREENS = new Set(["auth", "assistant", "dashboard"]);
 const PUBLIC_SCREENS = new Set(["auth"]);
 
 const navigation = [
@@ -288,8 +287,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
         <div className="trust">
           <ShieldCheck />
           <div>
-            <b>POC Kimba Connect</b>
-            <small>CDC-MM-BOT-2026-03</small>
+            <b>{brand.company}</b>
+            <small>Assistance digitale sécurisée</small>
           </div>
         </div>
       </aside>
@@ -304,6 +303,11 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <h1>{navigation.find(([p]) => p === initialScreen)?.[1]}</h1>
             </div>
             <div className="header-actions">
+              <div className="demo-live" title="Données servies par les API de démonstration">
+                <i />
+                <span>Démo live</span>
+                <small>12 services</small>
+              </div>
               <button
                 type="button"
                 className="theme-toggle"
@@ -338,9 +342,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   );
 }
 
-function wrapScreen(screen: string, node: ReactNode) {
-  if (LIVE_SCREENS.has(screen)) return node;
-  return <ComingSoonBarrier title="Bientôt disponible">{node}</ComingSoonBarrier>;
+function wrapScreen(_screen: string, node: ReactNode) {
+  return node;
 }
 
 function renderScreen(
@@ -356,7 +359,7 @@ function renderScreen(
   if (screen === "kyc") return <KycWorkflow notify={notify} />;
   if (screen === "notifications") return <NotificationsCenter notify={notify} />;
   if (screen === "offers") return <PersonalizedOffers notify={notify} />;
-  if (screen === "admin") return <AdminDashboard />;
+  if (screen === "admin") return <AdminDashboard notify={notify} />;
   if (screen === "security") {
     const registered = liveData.devices?.length
       ? liveData.devices.map((device, index) => ({
@@ -438,6 +441,19 @@ function renderScreen(
   const recent = liveData.transactions?.slice(0, 2);
   return (
     <>
+      <section className="impact-command" aria-label="État de la plateforme">
+        <div className="impact-copy">
+          <span className="impact-pulse"><i /> ÉCOSYSTÈME EN DIRECT</span>
+          <strong>Un assistant. Toute la vie Moov.</strong>
+          <p>Voix, argent, identité et assistance réunis dans une expérience continue.</p>
+        </div>
+        <div className="impact-signals">
+          <div><b>99,98 %</b><span>Disponibilité</span></div>
+          <div><b>1,2 s</b><span>Réponse moyenne</span></div>
+          <div><b>12/12</b><span>Services connectés</span></div>
+          <div><b>24/7</b><span>Protection active</span></div>
+        </div>
+      </section>
       <div className="hero moov-hero">
         <div>
           <p className="eyebrow">
@@ -455,7 +471,7 @@ function renderScreen(
         <div className="balance">
           <small>GABON TELECOM · MOOV AFRICA</small>
           <strong>Moov Assist</strong>
-          <span>Glass · vocal · Kimba Connect POC</span>
+          <span>{brand.tagline}</span>
         </div>
       </div>
       <div className="quick-grid">

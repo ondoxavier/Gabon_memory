@@ -84,9 +84,13 @@ def verify_user_token(token: str) -> dict[str, Any]:
 
 async def authenticate_websocket(websocket: WebSocket) -> dict[str, Any] | None:
     """Authentifie le Live en production et contrôle l'origine du navigateur."""
+    default_origins = (
+        "http://localhost:3000,http://127.0.0.1:3000,"
+        "http://localhost:3001,http://127.0.0.1:3001"
+    )
     origins = {
         value.strip()
-        for value in (_env("CORS_ORIGINS") or "http://localhost:3000,http://127.0.0.1:3000").split(",")
+        for value in (_env("CORS_ORIGINS") or default_origins).split(",")
         if value.strip()
     }
     origin = websocket.headers.get("origin")
