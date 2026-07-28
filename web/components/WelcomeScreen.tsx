@@ -21,9 +21,9 @@ const JOURNEY = [
 
 const STATS = [
   { value: "1,2 s", label: "Réponse moyenne", accent: true },
-  { value: "12/12", label: "Services connectés" },
-  { value: "99,98 %", label: "Disponibilité" },
-  { value: "24/7", label: "Assistance active" },
+  { value: "12/12", label: "Services connectés", accent: false },
+  { value: "99,98 %", label: "Disponibilité", accent: false },
+  { value: "24/7", label: "Assistance active", accent: false },
 ] as const;
 
 /** Landing Moov Pulse — alignée maquettes Gabon Telecom / Moov Africa. */
