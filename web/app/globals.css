@@ -44,16 +44,34 @@ nav a:hover,nav a.active{color:var(--accent)!important;background:rgba(255,106,0
 @keyframes moov-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @keyframes moov-spin{to{transform:rotate(360deg)}}
 .soon-wrap{position:relative;min-height:420px}
-.soon-preview{filter:blur(2.5px) saturate(.7);opacity:.45;pointer-events:none;user-select:none}
-.soon-barrier{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:rgba(11,31,51,.55);backdrop-filter:blur(8px);z-index:5}
-.soon-card{max-width:460px;padding:36px 32px;text-align:center;border:1px solid rgba(255,106,0,.28)!important}
+/* Preview lisible pour le jury — contenu visible, interactions bloquées */
+.soon-preview{
+  filter:blur(.6px) saturate(.95) brightness(1.02);
+  opacity:.92;
+  pointer-events:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.soon-barrier{
+  position:absolute;inset:0;display:grid;place-items:center;padding:24px;
+  background:rgba(243,247,251,.28);
+  backdrop-filter:blur(1.5px) saturate(1.05);
+  -webkit-backdrop-filter:blur(1.5px) saturate(1.05);
+  z-index:5;
+}
+.soon-card{
+  max-width:460px;padding:36px 32px;text-align:center;
+  border:1px solid rgba(255,106,0,.28)!important;
+  background:rgba(255,255,255,.78)!important;
+}
 .soon-card h2{font:700 28px Outfit,Hanken Grotesk,sans-serif;margin:10px 0}
 .soon-card p{color:var(--muted);line-height:1.55}
 .soon-status{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:999px;background:rgba(255,106,0,.15);color:var(--accent);font-weight:600;font-size:13px}
+:root[data-theme="dark"] .soon-barrier{background:rgba(11,31,51,.32)!important}
+:root[data-theme="dark"] .soon-card{background:rgba(19,42,66,.82)!important}
+:root[data-theme="dark"] .soon-preview{filter:blur(.6px) saturate(.9);opacity:.88}
 .moov-hero{background:linear-gradient(125deg,rgba(255,106,0,.16),rgba(255,255,255,.55) 55%,rgba(0,87,184,.1))!important}
 :root[data-theme="dark"] .moov-hero{background:linear-gradient(125deg,rgba(255,106,0,.16),rgba(19,42,66,.7) 55%,rgba(0,87,184,.12))!important}
-.soon-barrier{background:rgba(243,247,251,.62)!important}
-:root[data-theme="dark"] .soon-barrier{background:rgba(11,31,51,.55)!important}
 .field input,.field select,.field textarea,.phone-input,.money-input{background:var(--panel2)!important;color:var(--text)!important}
 .searchbox{background:var(--panel2)!important}
 .balance{background:var(--panel)!important;border:1px solid rgba(255,106,0,.2)!important}
@@ -61,7 +79,11 @@ nav a:hover,nav a.active{color:var(--accent)!important;background:rgba(255,106,0
 
 /* ——— Design system Moov (override glass + motion) ——— */
 body{background-attachment:fixed!important}
-.glass,.sidebar,header,.composer,.balance,.hero,.soon-card{backdrop-filter:blur(22px) saturate(1.15)!important;-webkit-backdrop-filter:blur(22px) saturate(1.15)!important}
+.glass,.sidebar,header,.composer,.balance,.hero,.soon-card{
+  backdrop-filter:blur(22px) saturate(1.15)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(1.15)!important;
+}
+.soon-card{backdrop-filter:blur(14px) saturate(1.1)!important;-webkit-backdrop-filter:blur(14px) saturate(1.1)!important}
 .primary{background:linear-gradient(135deg,#ff6a00,#e85d04)!important;color:#fff!important;box-shadow:0 12px 36px rgba(255,106,0,.28)!important;border-radius:16px!important;transition:transform .15s cubic-bezier(.22,1,.36,1),box-shadow .2s}
 .primary:hover{transform:translateY(-1px);box-shadow:0 16px 44px rgba(255,106,0,.35)!important}
 .brand{padding:4px 10px 22px!important}
@@ -205,8 +227,8 @@ nav a:hover{transform:translateX(2px)}
 
 .moov-orb svg{color:var(--orb-ink);filter:drop-shadow(0 2px 6px rgba(0,0,0,.2))}
 .typing i{background:var(--accent)!important}
-.soon-card{border-radius:24px!important;box-shadow:0 24px 64px rgba(11,31,51,.18)!important}
-.soon-barrier{backdrop-filter:blur(10px) saturate(1.1)!important}
+.soon-card{border-radius:24px!important;box-shadow:0 24px 64px rgba(11,31,51,.14)!important}
+.soon-barrier{backdrop-filter:blur(1.5px) saturate(1.05)!important;-webkit-backdrop-filter:blur(1.5px) saturate(1.05)!important}
 
 /* Welcome Pulse — landing maquettes Moov Assist */
 .pulse-page{

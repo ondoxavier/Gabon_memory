@@ -25,12 +25,13 @@ export default function ComingSoonBarrier({
           <p className="eyebrow">GABON TELECOM · MOOV AFRICA</p>
           <h2 id="soon-title">{title}</h2>
           <p>
-            Cette interface fait partie du périmètre CDC (Kimba Connect) et sera
-            branchée lorsque le POC sera retenu. En attendant, utilisez{" "}
+            Aperçu du périmètre CDC (Kimba Connect) — visible pour la démo, non
+            encore branché. Quand le POC sera retenu, ces écrans s’activeront.
+            En attendant, utilisez{" "}
             <a href="/assistant"><strong>Moov Assist</strong></a> — l’expérience
             vocale principale.
           </p>
-          <p className="soon-status">En cours de développement</p>
+          <p className="soon-status">Aperçu · accès bientôt</p>
           <a className="primary" href="/assistant" style={{ marginTop: 18 }}>
             Ouvrir l’assistant
           </a>
