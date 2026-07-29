@@ -184,12 +184,13 @@ nav a:hover{transform:translateX(2px)}
 @media(max-width:820px){
   .mobile-footer{
     display:grid;grid-template-columns:repeat(4,1fr);gap:0;
-    position:fixed;left:0;right:0;bottom:0;z-index:30;
+    position:fixed;left:0;right:0;bottom:var(--assist-kb,0px);z-index:45;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));
     background:color-mix(in srgb,var(--header) 88%,transparent);
     backdrop-filter:blur(20px) saturate(1.2);
     -webkit-backdrop-filter:blur(20px) saturate(1.2);
     border-top:1px solid var(--line);box-shadow:0 -10px 32px rgba(11,31,51,.1);
+    pointer-events:auto;
   }
   .mobile-footer a,.mobile-footer button{
     display:grid;place-items:center;gap:2px;border:0;background:transparent;
@@ -208,15 +209,18 @@ nav a:hover{transform:translateX(2px)}
   .shell-assist header.assist-topbar .avatar{width:32px;height:32px;font-size:11px}
   .shell-assist header.assist-topbar .menu{padding:6px}
   .shell-assist .content.assist-focus{
-    --assist-footer-space:calc(58px + env(safe-area-inset-bottom));
+    --assist-footer-space:calc(var(--assist-nav-h,58px) + var(--assist-kb,0px));
     flex:1;min-height:0;max-width:none;width:100%;
     padding:4px 10px var(--assist-footer-space);
     overflow:hidden;display:flex;flex-direction:column;
   }
-  /* Mode texte : footer masqué (il bloquait les taps) + dock fixe au-dessus du clavier */
-  .shell-assist:has(.assist-stage--text) .mobile-footer{display:none!important}
+  /* Mode texte : footer toujours visible ; dock collé juste au-dessus */
   .shell-assist:has(.assist-stage--text) .content.assist-focus{
-    --assist-footer-space:calc(12px + env(safe-area-inset-bottom) + var(--assist-dock-h,120px) + var(--assist-kb,0px));
+    --assist-footer-space:calc(var(--assist-nav-h,58px) + var(--assist-dock-h,120px) + var(--assist-kb,0px));
+  }
+  .shell-assist:has(.assist-stage--text) .mobile-footer{
+    /* Légèrement compact pour laisser place au champ, labels conservés */
+    padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom));
   }
   .shell-assist .assist-stage{
     flex:1;min-height:0;height:100%;max-width:none;margin:0;padding:0;
@@ -323,9 +327,10 @@ nav a:hover{transform:translateX(2px)}
   }
   .shell-assist .assist-stage--text .assist-dock{
     position:fixed;left:0;right:0;z-index:40;
-    bottom:var(--assist-kb,0px);
+    /* Au-dessus du footer (mesuré) + clavier — jamais par-dessus la nav */
+    bottom:calc(var(--assist-nav-h,58px) + var(--assist-kb,0px));
     display:flex;flex-direction:column;gap:6px;
-    padding:8px 10px calc(10px + env(safe-area-inset-bottom));
+    padding:8px 10px 6px;
     background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--body-grad) 35%,#f3f7fb) 28%);
     pointer-events:auto;-webkit-transform:translateZ(0);transform:translateZ(0);
   }

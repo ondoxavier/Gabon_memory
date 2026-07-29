@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bell, Bot, ChartNoAxesCombined, ChevronRight, Gift, Headphones, Home, IdCard,
   LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, Send, ShieldCheck, Sparkles,
@@ -64,6 +64,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const footerRef = useRef<HTMLElement>(null);
 
   const notify = (text: string) => {
     setToast(text);
@@ -183,6 +184,27 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
 
   const assistFocus = initialScreen === "assistant";
   const showShell = initialScreen !== "auth";
+
+  useEffect(() => {
+    if (!showShell) {
+      document.documentElement.style.removeProperty("--assist-nav-h");
+      return;
+    }
+    const el = footerRef.current;
+    if (!el) return;
+    const sync = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) document.documentElement.style.setProperty("--assist-nav-h", `${h}px`);
+    };
+    sync();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", sync);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, [showShell, initialScreen, assistFocus]);
 
   if (!authReady) {
     return (
@@ -354,7 +376,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
         </div>
       </main>
       {showShell && (
-        <nav className="mobile-footer" aria-label="Navigation mobile">
+        <nav ref={footerRef} className="mobile-footer" aria-label="Navigation mobile">
           <Link href="/dashboard" className={initialScreen === "dashboard" ? "active" : ""}>
             <Home size={20} />
             <span>Accueil</span>
