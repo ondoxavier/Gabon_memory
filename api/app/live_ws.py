@@ -13,6 +13,7 @@ from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from app.guardrails import sanitize_corpus_text, wrap_knowledge_for_prompt
 from app.knowledge import Doc, search
 from app.security import authorize_websocket
+from app.voice import elevenlabs_configured
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,104 @@ def _live_rag_inject_enabled() -> bool:
 
 async def _send(ws: WebSocket, payload: dict[str, Any]) -> None:
     await ws.send_text(json.dumps(payload, ensure_ascii=False))
+
+
+class ElevenLabsBridge:
+    """Pont texte (sortie Gemini en mode TEXT) → audio streaming ElevenLabs.
+
+    Sur interruption, on ferme la connexion en cours et on en rouvre une neuve
+    plutôt que d'essayer de filtrer les chunks périmés : ElevenLabs ne renvoie
+    aucun identifiant de corrélation par chunk, donc c'est la seule façon fiable
+    de ne jamais faire entendre l'audio d'un tour déjà coupé.
+    """
+
+    def __init__(self, client_ws: WebSocket, voice_id: str, api_key: str, model_id: str):
+        self._client_ws = client_ws
+        self._voice_id = voice_id
+        self._api_key = api_key
+        self._model_id = model_id
+        self._ws: Any = None
+        self._reader_task: asyncio.Task[None] | None = None
+
+    async def connect(self) -> None:
+        import websockets
+
+        uri = (
+            f"wss://api.elevenlabs.io/v1/text-to-speech/{self._voice_id}/stream-input"
+            f"?model_id={self._model_id}&output_format=pcm_24000"
+        )
+        self._ws = await websockets.connect(
+            uri,
+            additional_headers={"xi-api-key": self._api_key},
+            max_size=8 * 1024 * 1024,
+        )
+        await self._ws.send(
+            json.dumps(
+                {
+                    "text": " ",
+                    "voice_settings": {"stability": 0.5, "similarity_boost": 0.8},
+                    "generation_config": {"chunk_length_schedule": [50, 90, 120, 150]},
+                }
+            )
+        )
+        self._reader_task = asyncio.create_task(self._read_loop())
+
+    async def _read_loop(self) -> None:
+        ws = self._ws
+        if ws is None:
+            return
+        try:
+            async for raw in ws:
+                try:
+                    data = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                b64 = data.get("audio")
+                if b64:
+                    await _send(
+                        self._client_ws,
+                        {"type": "audio", "data": b64, "mime": "audio/pcm;rate=24000"},
+                    )
+        except Exception:  # noqa: BLE001
+            logger.debug("ElevenLabs read loop terminé", exc_info=True)
+
+    async def send_text(self, text: str) -> None:
+        if not text or self._ws is None:
+            return
+        try:
+            await self._ws.send(json.dumps({"text": text}))
+        except Exception:  # noqa: BLE001
+            logger.debug("ElevenLabs send_text a échoué", exc_info=True)
+
+    async def flush(self) -> None:
+        if self._ws is None:
+            return
+        try:
+            await self._ws.send(json.dumps({"text": " ", "flush": True}))
+        except Exception:  # noqa: BLE001
+            logger.debug("ElevenLabs flush a échoué", exc_info=True)
+
+    async def _teardown(self) -> None:
+        if self._reader_task:
+            self._reader_task.cancel()
+            self._reader_task = None
+        if self._ws:
+            try:
+                await self._ws.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._ws = None
+
+    async def interrupt(self) -> None:
+        """Coupe la connexion en cours et en rouvre une neuve pour le tour suivant."""
+        await self._teardown()
+        try:
+            await self.connect()
+        except Exception:  # noqa: BLE001
+            logger.warning("ElevenLabs reconnexion après interruption impossible", exc_info=True)
+
+    async def close(self) -> None:
+        await self._teardown()
 
 
 async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None:
@@ -168,19 +267,42 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     system = _system_instruction(lang, knowledge)
     last_rag_query = ""
     rag_lock = asyncio.Lock()
+
+    use_elevenlabs = elevenlabs_configured()
+    eleven_bridge: ElevenLabsBridge | None = None
+    if use_elevenlabs:
+        eleven_bridge = ElevenLabsBridge(
+            websocket,
+            (os.getenv("ELEVENLABS_VOICE_ID") or "").strip(),
+            (os.getenv("ELEVENLABS_API_KEY") or "").strip(),
+            (os.getenv("ELEVENLABS_MODEL") or "eleven_flash_v2_5").strip(),
+        )
+        try:
+            await eleven_bridge.connect()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "ElevenLabs indisponible au démarrage, repli voix Gemini native: %s", exc
+            )
+            eleven_bridge = None
+            use_elevenlabs = False
+
+    # Les modèles Live disponibles (native audio ou non) n'acceptent que
+    # responseModalities=["AUDIO"] en bidiGenerateContent (TEXT n'est plus supporté,
+    # cf. essais infructueux avec gemini-2.0-flash-live-001 / gemini-3.1-flash-live-preview).
+    # Quand ElevenLabs est actif, on laisse Gemini générer sa voix native mais on l'ignore
+    # côté client (cf. plus bas) : seule sa transcription texte sert à alimenter ElevenLabs.
+    generation_config: dict[str, Any] = {
+        "responseModalities": ["AUDIO"],
+        "speechConfig": {
+            "voiceConfig": {
+                "prebuiltVoiceConfig": {"voiceName": "Aoede" if lang != "en" else "Kore"},
+            }
+        },
+    }
     setup = {
         "setup": {
             "model": f"models/{model}",
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {
-                            "voiceName": "Aoede" if lang != "en" else "Kore",
-                        }
-                    }
-                },
-            },
+            "generationConfig": generation_config,
             "systemInstruction": {"parts": [{"text": system}]},
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
@@ -290,6 +412,8 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     sc = data.get("serverContent") or {}
                     if sc.get("interrupted"):
                         await _send(websocket, {"type": "interrupted"})
+                        if use_elevenlabs and eleven_bridge:
+                            asyncio.create_task(eleven_bridge.interrupt())
 
                     input_tx = sc.get("inputTranscription") or {}
                     if input_tx.get("text") is not None:
@@ -363,11 +487,17 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                     "text": asst_raw,
                                 },
                             )
+                            if use_elevenlabs and eleven_bridge:
+                                await eleven_bridge.send_text(asst_raw)
 
                     model_turn = sc.get("modelTurn") or {}
                     for part in model_turn.get("parts") or []:
                         inline = part.get("inlineData") or part.get("inline_data")
                         if not inline:
+                            continue
+                        if use_elevenlabs:
+                            # Audio natif Gemini ignoré : ElevenLabs fournit l'audio
+                            # à partir du texte transcrit (bloc outputTranscription ci-dessus).
                             continue
                         b64 = inline.get("data")
                         if not b64:
@@ -384,6 +514,8 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         )
 
                     if sc.get("turnComplete"):
+                        if use_elevenlabs and eleven_bridge:
+                            await eleven_bridge.flush()
                         await _send(websocket, {"type": "turn_complete"})
 
                     if data.get("error"):
@@ -414,3 +546,6 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             await websocket.close(code=1011)
         except Exception:  # noqa: BLE001
             pass
+    finally:
+        if eleven_bridge:
+            await eleven_bridge.close()

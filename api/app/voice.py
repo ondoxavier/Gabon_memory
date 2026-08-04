@@ -97,6 +97,39 @@ def transcribe_audio(
     return text, engine
 
 
+def elevenlabs_configured() -> bool:
+    return bool(_env("ELEVENLABS_API_KEY") and _env("ELEVENLABS_VOICE_ID"))
+
+
+def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, str]:
+    """TTS voix clonée ElevenLabs. Retourne (mp3_bytes, mime, engine)."""
+    key = _env("ELEVENLABS_API_KEY")
+    voice_id = _env("ELEVENLABS_VOICE_ID")
+    if not key or not voice_id:
+        raise RuntimeError("ELEVENLABS_API_KEY/ELEVENLABS_VOICE_ID manquant pour le TTS")
+
+    model = _env("ELEVENLABS_MODEL", "eleven_flash_v2_5")
+    lang = "en" if language == "en" else "fr"
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
+    with httpx.Client(timeout=timeout) as client:
+        res = client.post(
+            url,
+            params={"output_format": "mp3_44100_128"},
+            headers={"xi-api-key": key, "Accept": "audio/mpeg"},
+            json={
+                "text": text,
+                "model_id": model,
+                "language_code": lang,
+            },
+        )
+        res.raise_for_status()
+        mp3 = res.content
+    if not mp3:
+        raise RuntimeError("ElevenLabs TTS: réponse audio vide")
+    return mp3, "audio/mpeg", "elevenlabs_tts"
+
+
 def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine)."""
     key = _env("GEMINI_API_KEY")
@@ -159,6 +192,18 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
 def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
     if not enabled or not text.strip():
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "none"}
+
+    if elevenlabs_configured():
+        try:
+            audio, mime, engine = synthesize_elevenlabs(text, language)
+            return {
+                "audio_base64": base64.b64encode(audio).decode("ascii"),
+                "audio_mime": mime,
+                "tts_engine": engine,
+            }
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ElevenLabs TTS indisponible, repli Gemini: %s", exc)
+
     try:
         wav, mime, engine = synthesize_speech(text, language)
         return {
