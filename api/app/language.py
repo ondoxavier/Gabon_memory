@@ -117,6 +117,50 @@ VERNACULAR_GREETING = {
     "myene": "Mbolo ! Je reconnais le myènè.",
 }
 
+# Formules courtes vérifiées, utilisables à voix haute. Volontairement limité :
+# mieux vaut trois formules justes qu'une phrase inventée devant un locuteur natif.
+VERNACULAR_PHRASEBOOK: dict[str, dict[str, str]] = {
+    "fang": {
+        "bonjour": "Mbolo (une personne) / Mbolani (plusieurs)",
+        "bonjour à toi": "Mbolo we",
+        "merci": "Akiba — merci beaucoup : Akiba abui",
+        "je sais / j'ai compris": "Ma yem",
+        "je parle fang": "Ma kobo fang",
+    },
+    "punu": {
+        "bonjour": "Mbolo",
+        "merci": "Matondu",
+        "paix / doucement": "Malembe",
+    },
+    "bakota": {
+        "bonjour": "Mbolo",
+        "je parle ikota": "Ikota",
+    },
+    "myene": {
+        "bonjour": "Mbolo — réponse d'usage : Ayo",
+        "merci": "Akéwa",
+    },
+}
+
+
+def phrasebook_prompt(language: str = "fr") -> str:
+    """Bloc compact pour l'instruction système : ce que l'assistante peut dire."""
+    lines: list[str] = []
+    for lang, entries in VERNACULAR_PHRASEBOOK.items():
+        label = LANGUAGE_LABEL.get(lang, lang)
+        formulas = " ; ".join(f"{sense} = « {form} »" for sense, form in entries.items())
+        lines.append(f"- {label} : {formulas}")
+    body = "\n".join(lines)
+    if language == "en":
+        return (
+            "VALIDATED NATIVE FORMULAS (use these only, never invent others):\n" + body
+        )
+    return (
+        "FORMULES NATALES VALIDÉES (n'utilise que celles-ci, n'en invente jamais d'autres) :\n"
+        + body
+    )
+
+
 VERNACULAR_REPLY = {
     lang: (
         f"{greeting} Je suis Ahyème, l’assistante virtuelle de Gabon Telecom — Moov Africa. "

@@ -12,11 +12,15 @@ export type LiveVoiceHandlers = {
   onSpeaking?: (speaking: boolean) => void;
   onInterrupted?: () => void;
   onError?: (message: string) => void;
+  /** Information non bloquante (ex. repli de voix). */
+  onNotice?: (message: string) => void;
   onDebug?: (message: string) => void;
 };
 
 const DEFAULT_DEPLOYED_API = "https://api-production-c0fd.up.railway.app";
 const MAX_WS_BUFFERED_BYTES = 1024 * 1024;
+/** Seuil plancher pour couper la parole à l'assistante (voix proche du micro). */
+const BARGE_IN_MIN_PEAK = 0.12;
 
 function moovWsOrigin(apiBase?: string): string {
   const http = (
@@ -92,6 +96,12 @@ class PcmPlayer {
     return this.ctx;
   }
 
+  /** Vrai tant que de l'audio assistante reste programmé (+ marge de traîne). */
+  isPlaying(tailSeconds = 0.15): boolean {
+    if (!this.ctx) return false;
+    return this.nextTime > this.ctx.currentTime - tailSeconds;
+  }
+
   play(pcm: Int16Array, sampleRate: number) {
     if (!pcm.length) return;
     const ctx = this.ensureCtx(sampleRate);
@@ -148,6 +158,9 @@ export class LiveVoiceSession {
   private assistantSpeaking = false;
   private chunksSent = 0;
   private generation = 0;
+  /** Plancher de bruit estimé, base du seuil de barge-in. */
+  private noiseFloor = 0.01;
+  private echoFramesSkipped = 0;
   private readonly apiBase?: string;
   private readonly accessToken?: string;
 
@@ -170,6 +183,8 @@ export class LiveVoiceSession {
     this.active = true;
     this.assistantSpeaking = false;
     this.chunksSent = 0;
+    this.noiseFloor = 0.01;
+    this.echoFramesSkipped = 0;
 
     const params = new URLSearchParams({ language });
     if (this.accessToken) params.set("access_token", this.accessToken);
@@ -224,6 +239,11 @@ export class LiveVoiceSession {
           const role = msg.role === "user" ? "user" : "assistant";
           const text = typeof msg.text === "string" ? msg.text : "";
           if (text) handlers.onTranscript?.(role, text);
+          return;
+        }
+        if (type === "notice") {
+          const message = typeof msg.message === "string" ? msg.message : "";
+          if (message) handlers.onNotice?.(message);
           return;
         }
         if (type === "language") {
@@ -291,8 +311,12 @@ export class LiveVoiceSession {
     const processor = micCtx.createScriptProcessor(4096, 1, 1);
     this.processor = processor;
 
-    // Pas de gate local : Gemini Live fait le VAD serveur.
-    // Un gate trop haut (ex. 0.055) bloquait la parole faible → silence côté API.
+    // Pas de gate quand l'assistante se tait : Gemini Live fait le VAD serveur
+    // et un gate trop haut (ex. 0.055) bloquait la parole faible.
+    // En revanche, PENDANT qu'elle parle, le haut-parleur revient dans le micro
+    // malgré echoCancellation : Gemini l'interprète comme une interruption et
+    // hache sa propre réponse. On n'envoie donc que ce qui dépasse nettement le
+    // bruit ambiant — le barge-in reste possible en parlant normalement.
     processor.onaudioprocess = (event) => {
       if (gen !== this.generation) return;
       if (!this.active || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
@@ -303,6 +327,22 @@ export class LiveVoiceSession {
       const input = event.inputBuffer.getChannelData(0);
       const peak = peakLevel(input);
       handlers.onLevel?.(peak);
+
+      if (this.player.isPlaying()) {
+        this.noiseFloor = Math.min(this.noiseFloor, peak) * 0.98 + peak * 0.02;
+        const bargeInThreshold = Math.max(BARGE_IN_MIN_PEAK, this.noiseFloor * 3.5);
+        if (peak < bargeInThreshold) {
+          this.echoFramesSkipped += 1;
+          if (this.echoFramesSkipped % 80 === 0) {
+            handlers.onDebug?.(
+              `Écho filtré ×${this.echoFramesSkipped} (seuil ${bargeInThreshold.toFixed(3)})`,
+            );
+          }
+          return;
+        }
+      } else {
+        this.noiseFloor = this.noiseFloor * 0.95 + Math.min(peak, 0.05) * 0.05;
+      }
 
       const pcm = downsampleTo16k(input, micCtx.sampleRate);
       if (!pcm.length) return;

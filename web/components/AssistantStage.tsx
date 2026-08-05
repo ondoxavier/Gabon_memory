@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AudioLines,
   Headphones,
   History,
   Keyboard,
@@ -238,6 +237,9 @@ export default function AssistantStage({ notify }: Props) {
         },
         onLanguage: (_lang: string, label: string) => {
           setDetectedLang(label);
+        },
+        onNotice: (msg: string) => {
+          notify(msg);
         },
         onTurnComplete: () => {
           const user = liveUserPartial.current.trim();
@@ -819,8 +821,13 @@ export default function AssistantStage({ notify }: Props) {
     >
       <div className="assist-hero">
         <div className="assist-hero-core">
-          <div className="assist-orb-wrap">
+          <div
+            className="assist-orb-wrap"
+            /* Niveau audio réel → intensité de l'anneau et hauteur des barres. */
+            style={{ ["--assist-level" as string]: liveActive || listening ? micLevel.toFixed(3) : "0" }}
+          >
             <span className="assist-orb-halo" aria-hidden />
+            <span className="assist-orb-ring" aria-hidden />
             <button
               type="button"
               className={`assist-orb moov-orb ${orbState}`}
@@ -838,8 +845,17 @@ export default function AssistantStage({ notify }: Props) {
               }
             >
               <AhyemeAvatar size={210} className="assist-orb-face" priority />
-              <AudioLines className="assist-orb-icon" size={40} strokeWidth={1.6} aria-hidden />
+              <span className="assist-orb-veil" aria-hidden />
+              <span className="assist-eq" aria-hidden>
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
             </button>
+            <span className="assist-orb-wave" aria-hidden />
+            <span className="assist-orb-wave assist-orb-wave--late" aria-hidden />
           </div>
 
           <div className="assist-hero-copy">
@@ -1007,18 +1023,23 @@ export default function AssistantStage({ notify }: Props) {
 
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
-          <div className="ai-bubble">
+          <div className="assist-row assistant">
+            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <div className="ai-bubble">
             Bonjour et bienvenue. Je suis Ahyème, l’assistante virtuelle de Gabon Telecom — Moov
             Africa ; mon nom signifie « connaître » en fang. Posez votre question sur les forfaits,
             Moov Money, l’assistance ou nos offres — à la voix ou par écrit. Je reconnais le fang,
             le yipunu, l’ikota et le myènè, et vous réponds en français. Un conseiller peut prendre
             le relais à tout moment.
+            </div>
           </div>
         )}
         {visibleMessages.map((m, offset) => {
           const absoluteIndex = chatStart + offset;
           return (
-            <div key={`${m.role}-${absoluteIndex}`} className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
+            <div key={`${m.role}-${absoluteIndex}`} className={`assist-row ${m.role}`}>
+              {m.role === "assistant" && <AhyemeAvatar size={30} className="assist-row-avatar" />}
+              <div className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
               <p className="assist-bubble-text">{m.text}</p>
               {!!m.cards?.length && (
                 <div className={`assist-cards ${m.cards.some((c) => c.type === "offer") ? "carousel" : ""}`}>
@@ -1075,17 +1096,21 @@ export default function AssistantStage({ notify }: Props) {
                   >
                     <ThumbsDown size={14} />
                   </button>
-                </div>
-              )}
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}
         {loading && (
-          <div className="ai-bubble typing">
-            <i />
-            <i />
-            <i />
-            <span>Ahyème réfléchit…</span>
+          <div className="assist-row assistant">
+            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <div className="ai-bubble typing">
+              <i />
+              <i />
+              <i />
+              <span>Ahyème réfléchit…</span>
+            </div>
           </div>
         )}
         <div ref={chatEnd} />

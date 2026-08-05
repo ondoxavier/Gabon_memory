@@ -120,15 +120,18 @@ def elevenlabs_voice_settings() -> dict:
             return float(default)
 
     return {
-        "stability": _f("ELEVENLABS_STABILITY", "0.72"),
-        "similarity_boost": _f("ELEVENLABS_SIMILARITY", "0.88"),
-        "style": _f("ELEVENLABS_STYLE", "0.12"),
+        # Stabilité haute + style à zéro : l'« exagération de style » est la
+        # principale source de variation de timbre d'une réponse à l'autre.
+        "stability": _f("ELEVENLABS_STABILITY", "0.82"),
+        "similarity_boost": _f("ELEVENLABS_SIMILARITY", "0.9"),
+        "style": _f("ELEVENLABS_STYLE", "0.0"),
         "use_speaker_boost": True,
     }
 
 
 def _elevenlabs_seed() -> int | None:
-    raw = _env("ELEVENLABS_SEED")
+    """Graine fixe par défaut : deux réponses identiques sonnent identiques."""
+    raw = _env("ELEVENLABS_SEED", "20260805")
     if not raw:
         return None
     try:
