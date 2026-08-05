@@ -25,6 +25,25 @@ from app.voice import elevenlabs_configured, elevenlabs_model, elevenlabs_voice_
 
 logger = logging.getLogger(__name__)
 
+
+def live_use_elevenlabs() -> bool:
+    """Le mode Live doit-il passer par la voix clonée ElevenLabs ?
+
+    Non par défaut. Le pont texte → ElevenLabs impose une synthèse en aval de la
+    transcription de Gemini : la voix arrive après coup, phrase par phrase, et
+    l'interruption doit être orchestrée à la main entre deux services. Les
+    retours de démonstration sont restés insatisfaisants. La voix native de
+    Gemini vit dans le même flux que la reconnaissance, se coupe proprement
+    quand l'utilisateur reprend la parole et supprime un aller-retour réseau.
+
+    Le pont reste disponible avec `LIVE_ELEVENLABS=1`, et le mode « tour »
+    (texte → audio) continue d'utiliser la voix clonée sans changement.
+    """
+    flag = (os.getenv("LIVE_ELEVENLABS") or "").strip().lower()
+    if flag not in {"1", "true", "yes", "on"}:
+        return False
+    return elevenlabs_configured()
+
 GEMINI_LIVE_WS = (
     "wss://generativelanguage.googleapis.com/ws/"
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -456,7 +475,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     turn_lang = ""
     last_interrupt = 0.0
 
-    use_elevenlabs = elevenlabs_configured()
+    use_elevenlabs = live_use_elevenlabs()
     eleven_bridge: ElevenLabsBridge | None = None
 
     async def _eleven_fatal() -> None:
@@ -492,14 +511,16 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     # Les modèles Live disponibles (native audio ou non) n'acceptent que
     # responseModalities=["AUDIO"] en bidiGenerateContent (TEXT n'est plus supporté,
     # cf. essais infructueux avec gemini-2.0-flash-live-001 / gemini-3.1-flash-live-preview).
-    # Quand ElevenLabs est actif, on laisse Gemini générer sa voix native mais on l'ignore
-    # côté client (cf. plus bas) : seule sa transcription texte sert à alimenter ElevenLabs.
+    # Cette voix native est celle que l'utilisateur entend, sauf si le pont
+    # ElevenLabs est explicitement activé : dans ce cas seule la transcription
+    # texte est exploitée et l'audio natif est ignoré côté client (cf. plus bas).
+    voice_name = (os.getenv("GEMINI_LIVE_VOICE") or "").strip() or (
+        "Aoede" if lang != "en" else "Kore"
+    )
     generation_config: dict[str, Any] = {
         "responseModalities": ["AUDIO"],
         "speechConfig": {
-            "voiceConfig": {
-                "prebuiltVoiceConfig": {"voiceName": "Aoede" if lang != "en" else "Kore"},
-            }
+            "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_name}},
         },
     }
     setup = {
@@ -632,15 +653,18 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     sc = data.get("serverContent") or {}
                     if sc.get("interrupted"):
                         now = time.monotonic()
-                        # Rafales d'interruptions (écho de la voix de l'assistante
-                        # capté par le micro) : une seule est utile, les suivantes
-                        # ne feraient que hacher la réponse.
-                        if now - last_interrupt < _INTERRUPT_DEBOUNCE:
-                            logger.debug("Interruption Live ignorée (rafale)")
-                        else:
-                            last_interrupt = now
-                            await _send(websocket, {"type": "interrupted"})
-                            if eleven_bridge:
+                        # L'ordre d'arrêt part toujours au client : le retenir
+                        # laisserait l'audio déjà tamponné continuer alors que
+                        # l'utilisateur a repris la parole.
+                        await _send(websocket, {"type": "interrupted"})
+                        # Le démontage de la socket ElevenLabs, lui, est coûteux :
+                        # sur une rafale d'interruptions (écho de la voix de
+                        # l'assistante capté par le micro) une seule suffit.
+                        if eleven_bridge:
+                            if now - last_interrupt < _INTERRUPT_DEBOUNCE:
+                                logger.debug("Démontage ElevenLabs ignoré (rafale)")
+                            else:
+                                last_interrupt = now
                                 # Attendu, pas en tâche détachée : garantit l'ordre
                                 # avec les envois de texte du tour suivant.
                                 await eleven_bridge.interrupt()

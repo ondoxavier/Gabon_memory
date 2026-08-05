@@ -972,6 +972,40 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
   outline-offset:2px;border-radius:10px;
 }
 
+/* La landing est une surface claire autonome, mais sa barre de navigation est
+   un <header> : elle héritait du bandeau global de l'application (fond
+   `--header`, hauteur 78 px, bordure, flou, sticky). En thème sombre cela
+   peignait une barre foncée sous un texte foncé — illisible. */
+.pulse-page header.pulse-nav{
+  height:auto;min-height:0;position:relative;top:auto;
+  background:transparent;border-bottom:0;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  padding:22px 0 8px;
+}
+/* Pastille de démonstration : verre blanc plutôt qu'un bloc gris-bleu */
+.pulse-badge{
+  background:rgba(255,255,255,.8);border-color:rgba(15,23,32,.08);
+  box-shadow:0 6px 18px rgba(11,31,51,.06);backdrop-filter:blur(8px);
+}
+.pulse-badge svg{color:var(--ga-green)}
+/* Lien de connexion : vraie cible tactile et survol lisible */
+.pulse-nav-login{
+  padding:8px 12px;border-radius:999px;
+  transition:background .18s ease,color .18s ease;
+}
+.pulse-nav-login:hover{background:rgba(255,106,0,.1)}
+/* Numéros du parcours : le liseré fondu Gabon, même signal que l'assistante */
+.pulse-step span{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:30px;height:30px;border-radius:10px;color:#35506a;
+  background:color-mix(in srgb,var(--ga-green) 12%,#fff);
+  border:1px solid color-mix(in srgb,var(--ga-green) 22%,transparent);
+}
+/* Bandeau d'indicateurs : séparateurs discrets, seulement sur une seule ligne */
+@media(min-width:961px){
+  .pulse-stat+.pulse-stat{border-left:1px solid rgba(15,23,32,.07)}
+}
+
 /* Landing : Ahyème se présente dans une carte flottante, aux côtés des cartes
    existantes. L'orbe orange reste la signature Moov — y encastrer un portrait
    photographique se battait avec son dégradé et son effet de matière. */

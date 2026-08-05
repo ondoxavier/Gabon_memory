@@ -29,7 +29,7 @@ from app.language import (
     vernacular_greeting,
     vernacular_stub,
 )
-from app.live_ws import live_voice_session, resolve_voice_mode
+from app.live_ws import live_use_elevenlabs, live_voice_session, resolve_voice_mode
 from app.llm_router import available_providers
 from app.scraper import sync_website
 from app.security import (
@@ -373,6 +373,8 @@ def health():
             "GEMINI_LIVE_MODEL",
             "gemini-2.5-flash-native-audio-preview-12-2025",
         ),
+        # Voix effectivement entendue en Live : native Gemini par défaut.
+        "live_voice": "elevenlabs-cloned" if live_use_elevenlabs() else "gemini-native",
         "llm_providers": available_providers(),
         "max_audio_bytes": max_audio_bytes(),
         "auth": {
