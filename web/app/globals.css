@@ -790,6 +790,15 @@ nav a:hover{transform:translateX(2px)}
   .assist-orb,.assist-orb-face{width:min(26vw,132px)!important;height:min(26vw,132px)!important}
   .assist-orb-halo{width:min(30vw,158px);height:min(30vw,158px)}
 }
+/* Langue natale reconnue */
+.assist-lang-badge{
+  display:inline-flex;align-items:center;gap:6px;margin:6px 0 0;
+  padding:4px 11px;border-radius:999px;font-size:12px;font-weight:600;
+  color:var(--text);background:color-mix(in srgb,var(--ga-green) 12%,var(--panel));
+  border:1px solid color-mix(in srgb,var(--ga-green) 32%,transparent);
+  animation:moov-fade-up .3s ease;
+}
+.assist-lang-badge svg{flex-shrink:0;opacity:.75}
 .assist-topbar-id{display:flex;align-items:center;gap:12px;min-width:0}
 .assist-topbar-id h1{margin:2px 0 0}
 /* Le texte des bulles ne doit jamais être coupé */

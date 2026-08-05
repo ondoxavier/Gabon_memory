@@ -6,6 +6,8 @@ export type LiveVoiceHandlers = {
   onReady?: (info: { model?: string }) => void;
   onLevel?: (level: number) => void;
   onTranscript?: (role: LiveTranscriptRole, text: string) => void;
+  /** Langue natale reconnue dans la parole du client (fang, punu, bakota, myene). */
+  onLanguage?: (lang: string, label: string) => void;
   onTurnComplete?: () => void;
   onSpeaking?: (speaking: boolean) => void;
   onInterrupted?: () => void;
@@ -222,6 +224,12 @@ export class LiveVoiceSession {
           const role = msg.role === "user" ? "user" : "assistant";
           const text = typeof msg.text === "string" ? msg.text : "";
           if (text) handlers.onTranscript?.(role, text);
+          return;
+        }
+        if (type === "language") {
+          const lang = typeof msg.lang === "string" ? msg.lang : "";
+          const label = typeof msg.label === "string" ? msg.label : lang;
+          if (lang) handlers.onLanguage?.(lang, label);
           return;
         }
         if (type === "turn_complete") {

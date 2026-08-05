@@ -31,14 +31,22 @@ LANGUAGE_LABEL = {
 # (« bia » dans « biais », « tan » dans « tant »…).
 _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
     "fang": {
+        # « Mbolo » se dit dans plusieurs langues du Gabon : poids intermédiaire
+        # pour ne pas écraser un marqueur propre au punu, à l'ikota ou au myènè.
+        2: ("mbolo", "mbol", "mbolani", "mbolo we"),
         3: (
-            "fang", "ekang", "mbolo", "mbolani", "mbolo we", "mbol",
+            "fang", "ekang",
             "akiba", "akyba", "abora", "mbamba kiri", "mbembe kiri",
             "mbembe ngoge", "nnem", "nlem", "ayem", "wa yem", "me yem",
             "ma yen", "me ne", "nzame", "eyong", "nkukuma", "minkukuma",
             "kobo", "nlang", "esisim", "mininga", "mongo", "moan",
         ),
-        1: ("bia", "mina", "nye", "nge", "ndo", "aya", "fam", "zam", "mot"),
+        # Mots grammaticaux fang qui ne collisionnent pas avec le français.
+        1: (
+            "bia", "mina", "nye", "nge", "ndo", "aya", "fam", "zam",
+            "wa", "ye", "yem", "yen", "osu", "dzam", "abui", "nsua",
+            "ayong", "angom", "biom", "besi", "dzal", "ntangan",
+        ),
     },
     "punu": {
         3: (
@@ -68,7 +76,11 @@ _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
 _MARKER_RE: dict[str, dict[int, re.Pattern[str]]] = {
     lang: {
         weight: re.compile(
-            r"(?<!\w)(" + "|".join(re.escape(w) for w in words) + r")(?!\w)",
+            # Alternatives les plus longues d'abord : « mbolo ayo » doit gagner
+            # sur « ayo » quelle que soit l'ordre de déclaration.
+            r"(?<!\w)("
+            + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+            + r")(?!\w)",
             re.I,
         )
         for weight, words in weights.items()
@@ -115,6 +127,27 @@ VERNACULAR_REPLY = {
 }
 
 
+_TOKEN_RE = re.compile(r"[a-zà-öø-ÿ]+", re.I)
+
+# Morphologie française : suffixes et graphies quasi absents des langues bantu
+# du Gabon. Sert de garde-fou sur les phrases longues.
+_FR_MORPH = re.compile(
+    # Volontairement sans « ait$ / ais$ » : « forfait » et « souhait » sont des
+    # mots métier fréquents dans une phrase par ailleurs vernaculaire.
+    r"(tion|sion|ment$|eux$|euse$|ez$|er$|ées?$|"
+    r"eur$|ière?$|able$|ique$|é|è|ê|ç|ù|û|ô|î)",
+    re.I,
+)
+_EN_MORPH = re.compile(r"(ing$|tion$|ed$|ly$|'s$|th|wh)", re.I)
+
+# Attaques consonantiques typiquement bantu : mbolo, ndzobi, nkukuma, nzambi,
+# mwana, bwete, tsiami, ngoyi… Très rares en tête de mot français.
+_BANTU_ONSET = re.compile(
+    r"^(mb|mp|mv|mw|my|nd|nt|ng|nk|nz|ns|nl|nn|ny|bw|bv|dz|ts|tsh|kw|gw|gh|vy|by|ky|ky|kp|gb)",
+    re.I,
+)
+
+
 def _vernacular_scores(text: str) -> dict[str, int]:
     scores: dict[str, int] = {}
     for lang, weights in _MARKER_RE.items():
@@ -125,32 +158,133 @@ def _vernacular_scores(text: str) -> dict[str, int]:
     return scores
 
 
+def _profile(raw: str) -> dict[str, object]:
+    """Profil linguistique d'un énoncé, indépendant de sa longueur."""
+    tokens = [t.lower() for t in _TOKEN_RE.findall(raw)]
+    content = [t for t in tokens if len(t) >= 3]
+    denom = max(len(content), 1)
+
+    fr_words = len(_FR_HINTS.findall(raw))
+    en_words = len(_EN_HINTS.findall(raw))
+    fr_morph = sum(1 for t in content if _FR_MORPH.search(t))
+    en_morph = sum(1 for t in content if _EN_MORPH.search(t))
+
+    scores = _vernacular_scores(raw)
+    best_lang, markers = max(scores.items(), key=lambda kv: kv[1])
+
+    bantu = sum(1 for t in content if _BANTU_ONSET.match(t))
+    # Mots qui ne ressemblent ni au français ni à l'anglais : sur une phrase
+    # longue, une majorité de tels mots signe une langue vernaculaire.
+    known = {m.lower() for m in _FR_HINTS.findall(raw)} | {
+        m.lower() for m in _EN_HINTS.findall(raw)
+    }
+    foreign = sum(
+        1
+        for t in content
+        if t not in known and not _FR_MORPH.search(t) and not _EN_MORPH.search(t)
+    )
+
+    return {
+        "tokens": tokens,
+        "n": len(tokens),
+        "content": len(content),
+        "fr": fr_words + fr_morph,
+        "en": en_words + en_morph,
+        "fr_words": fr_words,
+        "fr_morph": fr_morph,
+        "en_words": en_words,
+        "en_morph": en_morph,
+        "markers": markers,
+        "best_lang": best_lang,
+        "bantu": bantu,
+        "foreign_ratio": foreign / denom,
+        "marker_density": markers / denom,
+        "bantu_density": bantu / denom,
+    }
+
+
+def _vernacular_verdict(p: dict[str, object]) -> str | None:
+    """Décision vernaculaire, seuils adaptés à la longueur de l'énoncé.
+
+    Court (1–3 mots) : un marqueur fort suffit, ou une attaque consonantique
+    bantu si aucun indice FR/EN — « Mbolo », « Akiba », « Nsua osu ».
+    Long (4 mots et plus) : on raisonne en densité et en part de mots ni
+    français ni anglais, ce qui rattrape les phrases entières dont le lexique
+    n'est pas encore couvert par le dictionnaire.
+    """
+    n: int = p["n"]  # type: ignore[assignment]
+    markers: int = p["markers"]  # type: ignore[assignment]
+    fr: int = p["fr"]  # type: ignore[assignment]
+    en: int = p["en"]  # type: ignore[assignment]
+    fr_words: int = p["fr_words"]  # type: ignore[assignment]
+    fr_morph: int = p["fr_morph"]  # type: ignore[assignment]
+    bantu: int = p["bantu"]  # type: ignore[assignment]
+    best: str = p["best_lang"]  # type: ignore[assignment]
+    foreign_ratio: float = p["foreign_ratio"]  # type: ignore[assignment]
+    density: float = p["marker_density"]  # type: ignore[assignment]
+    bantu_density: float = p["bantu_density"]  # type: ignore[assignment]
+
+    if n == 0:
+        return None
+    lang = best if markers else "fang"
+
+    if n <= 3:
+        # « Mbolo », « Ma yem », « Nsua osu » : un seul indice suffit dès qu'il
+        # pèse au moins autant que les indices français.
+        if markers >= 3:
+            return lang
+        if markers >= 1 and markers >= fr and en == 0:
+            return lang
+        if bantu >= 1 and fr == 0 and en == 0:
+            return lang
+        return None
+
+    # Phrase longue : au moins un indice positif, sinon du portugais ou une
+    # suite de noms propres finirait classé en fang.
+    if markers == 0 and bantu == 0:
+        return None
+    # Marqueurs francs et suffisamment denses, dominant les indices français.
+    if markers >= 3 and density >= 0.3 and markers > fr:
+        return lang
+    # Presque aucun mot français/anglais : langue natale même hors dictionnaire.
+    if foreign_ratio >= 0.7 and fr_morph == 0 and fr_words <= 1 and markers + bantu >= 2:
+        return lang
+    # Énoncé mixte mais nettement chargé en fang/punu/ikota/myènè.
+    if density + bantu_density >= 0.5 and markers >= fr:
+        return lang
+    return None
+
+
 def detect_language(text: str, preferred: str | None = None) -> Lang:
     raw = (text or "").strip()
     if not raw:
         pref = (preferred or "fr").lower()
         return pref if pref in SUPPORTED_LANGS else "fr"  # type: ignore[return-value]
 
-    fr = len(_FR_HINTS.findall(raw))
-    en = len(_EN_HINTS.findall(raw))
+    p = _profile(raw)
+    vern = _vernacular_verdict(p)
+    if vern:
+        return vern  # type: ignore[return-value]
 
-    scores = _vernacular_scores(raw)
-    best_lang, best = max(scores.items(), key=lambda kv: kv[1])
-    # Un marqueur fort suffit ; sinon il faut dominer les indices FR/EN.
-    if best >= 3 or (best >= 1 and best > fr and best > en):
-        return best_lang  # type: ignore[return-value]
-
-    if en > fr and en >= 2:
+    fr: int = p["fr"]  # type: ignore[assignment]
+    en: int = p["en"]  # type: ignore[assignment]
+    if en > fr:
         return "en"
-    if fr >= 1:
+    if fr > 0:
         return "fr"
-    if en >= 1:
+    if en > 0:
         return "en"
 
     pref = (preferred or "fr").lower()
     if pref in SUPPORTED_LANGS:
         return pref  # type: ignore[return-value]
     return "fr"
+
+
+def explain_language(text: str) -> dict[str, object]:
+    """Profil + verdict — utile aux tests et au diagnostic terrain."""
+    p = _profile((text or "").strip())
+    return {**p, "verdict": detect_language(text)}
 
 
 def coerce_llm_language(lang: Lang) -> str:

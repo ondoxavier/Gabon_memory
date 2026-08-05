@@ -6,6 +6,7 @@ import {
   Headphones,
   History,
   Keyboard,
+  Languages,
   Mic,
   MoreHorizontal,
   Radio,
@@ -57,6 +58,14 @@ type HistoryItem = {
   messageCount: number;
 };
 
+/** Langues natales reconnues — libellés affichés au client. */
+const VERNACULAR_LABELS: Record<string, string> = {
+  fang: "fang",
+  punu: "yipunu (punu)",
+  bakota: "ikota (bakota)",
+  myene: "myènè (mpongwè)",
+};
+
 const SUGGESTIONS = [
   "Mon solde",
   "Mes transactions",
@@ -102,6 +111,8 @@ export default function AssistantStage({ notify }: Props) {
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [status, setStatus] = useState("Connexion à Ahyème…");
+  /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
+  const [detectedLang, setDetectedLang] = useState("");
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -224,6 +235,9 @@ export default function AssistantStage({ notify }: Props) {
             );
             setStatus(`Ahyème : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
+        },
+        onLanguage: (_lang: string, label: string) => {
+          setDetectedLang(label);
         },
         onTurnComplete: () => {
           const user = liveUserPartial.current.trim();
@@ -369,8 +383,11 @@ export default function AssistantStage({ notify }: Props) {
     quickReplies?: string[];
     escalate?: boolean;
     escalateReason?: string;
+    detectedLanguage?: string;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
+    const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
+    if (vern) setDetectedLang(vern);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
     if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
@@ -833,6 +850,11 @@ export default function AssistantStage({ notify }: Props) {
             <p className="assist-status" key={status}>
               {status}
             </p>
+            {detectedLang && (
+              <p className="assist-lang-badge" key={detectedLang}>
+                <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
+              </p>
+            )}
             {liveActive && (
               <p className="assist-sub">
                 <Radio size={14} style={{ display: "inline", verticalAlign: "-2px" }} /> Live · micro{" "}

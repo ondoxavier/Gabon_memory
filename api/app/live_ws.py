@@ -13,6 +13,7 @@ from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from app.guardrails import sanitize_corpus_text, wrap_knowledge_for_prompt
 from app.knowledge import Doc, search
+from app.language import LANGUAGE_LABEL, VERNACULAR_LANGS, detect_language
 from app.security import authorize_websocket
 from app.voice import elevenlabs_configured, elevenlabs_voice_settings
 
@@ -330,6 +331,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     system = _system_instruction(lang, knowledge)
     last_rag_query = ""
     rag_lock = asyncio.Lock()
+    # Transcription cumulée du tour en cours + langue natale déjà signalée.
+    turn_tx = ""
+    turn_lang = ""
 
     use_elevenlabs = elevenlabs_configured()
     eleven_bridge: ElevenLabsBridge | None = None
@@ -435,6 +439,23 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         user_text = str(msg["text"]).strip()
                         ctx = await knowledge_for(user_text, limit=3) if user_text else ""
                         parts: list[dict[str, str]] = []
+                        # Tour complet : le guidage de langue ne peut pas créer
+                        # de course, contrairement à une injection en cours de tour.
+                        detected_in = detect_language(user_text)
+                        if detected_in in VERNACULAR_LANGS:
+                            label = LANGUAGE_LABEL.get(detected_in, detected_in)
+                            parts.append(
+                                {
+                                    "text": (
+                                        f"[Langue détectée : {label}. Salue le client dans "
+                                        "cette langue en la nommant, puis réponds en français.]"
+                                    )
+                                }
+                            )
+                            await _send(
+                                websocket,
+                                {"type": "language", "lang": detected_in, "label": label},
+                            )
                         if ctx:
                             parts.append(
                                 {
@@ -462,7 +483,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         break
 
             async def gemini_to_client() -> None:
-                nonlocal last_rag_query
+                nonlocal last_rag_query, turn_tx, turn_lang
                 async for raw in gemini:
                     try:
                         data = json.loads(raw)
@@ -481,6 +502,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
 
                     input_tx = sc.get("inputTranscription") or {}
                     if input_tx.get("text") is not None:
+                        turn_tx += str(input_tx["text"])
                         # Ne pas .strip() : les deltas Gemini portent souvent
                         # un espace initial (" mais") — le retirer colle les mots.
                         user_tx_raw = str(input_tx["text"])
@@ -495,6 +517,19 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                 "text": user_tx_raw,
                             },
                         )
+                        # Détection sur le cumul du tour : une salutation courte
+                        # comme une phrase entière en fang sont couvertes.
+                        detected = detect_language(turn_tx)
+                        if detected in VERNACULAR_LANGS and detected != turn_lang:
+                            turn_lang = detected
+                            await _send(
+                                websocket,
+                                {
+                                    "type": "language",
+                                    "lang": detected,
+                                    "label": LANGUAGE_LABEL.get(detected, detected),
+                                },
+                            )
                         # Injection mid-turn désactivée par défaut (races). Voir LIVE_RAG_INJECT=1.
                         if _live_rag_inject_enabled() and len(user_tx) >= 18:
 
@@ -580,6 +615,8 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     if sc.get("turnComplete"):
                         if use_elevenlabs and eleven_bridge:
                             await eleven_bridge.flush()
+                        turn_tx = ""
+                        turn_lang = ""
                         await _send(websocket, {"type": "turn_complete"})
 
                     if data.get("error"):
