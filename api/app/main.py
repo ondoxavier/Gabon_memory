@@ -70,13 +70,13 @@ app.add_middleware(
 SESSIONS: dict[str, dict] = {}
 
 INTRO_FR = (
-    "Mbolo ! Je suis Kimba, l'assistant IA gabonais de Gabon Telecom — Moov Africa. "
+    "Mbolo ! Je suis Ahyème, l'assistant IA gabonais de Gabon Telecom — Moov Africa. "
     "Je peux vous renseigner sur les forfaits, Moov Money, l'assistance et nos offres. "
     "Parlez ou écrivez — le texte reste en option. "
     "Fang, Punu, Bakota et Myènè arrivent bientôt."
 )
 INTRO_EN = (
-    "Mbolo! I'm Kimba, the Gabonese AI assistant of Gabon Telecom — Moov Africa. "
+    "Mbolo! I'm Ahyème, the Gabonese AI assistant of Gabon Telecom — Moov Africa. "
     "I can help with plans, Moov Money, support and offers. Speak or type — text is optional."
 )
 

@@ -1,4 +1,4 @@
-"""Détection de langue Moov Assist / Kimba (POC).
+"""Détection de langue Moov Assist / Ahyème (POC).
 
 FR = principal · EN = intermédiaire · Fang / Punu / Bakota / Myènè = base (stubs CDC).
 """
@@ -57,22 +57,22 @@ _SOON = "Fang, Punu, Bakota & Myènè arrivent bientôt (CDC Kimba Connect)."
 
 VERNACULAR_REPLY = {
     "fang": (
-        "Mbolo ! Je suis Kimba, votre assistant gabonais Moov Africa. "
+        "Mbolo ! Je suis Ahyème, votre assistant gabonais Moov Africa. "
         f"Je comprends un peu le Fang — {_SOON} "
         "Pour l’instant, continuez en français ou en anglais s’il vous plaît."
     ),
     "punu": (
-        "Mbolo ! Je suis Kimba, votre assistant gabonais Moov Africa. "
+        "Mbolo ! Je suis Ahyème, votre assistant gabonais Moov Africa. "
         f"Je comprends un peu le Yipunu — {_SOON} "
         "Pour l’instant, continuez en français ou en anglais s’il vous plaît."
     ),
     "bakota": (
-        "Mbolo ! Je suis Kimba, votre assistant gabonais Moov Africa. "
+        "Mbolo ! Je suis Ahyème, votre assistant gabonais Moov Africa. "
         f"Je comprends un peu l’Ikota — {_SOON} "
         "Pour l’instant, continuez en français ou en anglais s’il vous plaît."
     ),
     "myene": (
-        "Mbolo ! Je suis Kimba, votre assistant gabonais Moov Africa. "
+        "Mbolo ! Je suis Ahyème, votre assistant gabonais Moov Africa. "
         f"Je comprends un peu le Myènè (Mpongwè) — {_SOON} "
         "Pour l’instant, poursuivez en français ou en anglais."
     ),

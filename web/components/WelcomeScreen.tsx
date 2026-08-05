@@ -53,14 +53,14 @@ export default function WelcomeScreen() {
             <Lock size={13} strokeWidth={2.4} />
             Mode démonstration sécurisé
           </span>
-          <p className="pulse-eyebrow">Gabon Telecom présente Kimba</p>
+          <p className="pulse-eyebrow">Gabon Telecom présente Ahyème</p>
           <h1 className="pulse-title">
             <span>Tout Moov.</span>
             <span className="pulse-title-accent">En un battement.</span>
           </h1>
           <p className="pulse-lead">
             Votre voix devient une action. Envoyez, vérifiez, comprenez et
-            résolvez — avec <b>Kimba</b>, l’intelligence artificielle gabonaise.
+            résolvez — avec <b>Ahyème</b>, l’intelligence artificielle gabonaise.
             Français &amp; anglais aujourd’hui, Fang, Punu, Bakota &amp; Myènè bientôt.
           </p>
           <div className="pulse-actions">
@@ -89,7 +89,7 @@ export default function WelcomeScreen() {
           <div className="pulse-orbit pulse-orbit-b" />
           <div className="pulse-orbit pulse-orbit-c" />
           <div className="pulse-orb">
-            <span>Kimba</span>
+            <span>Ahyème</span>
           </div>
           <div className="pulse-chip pulse-chip-wallet">
             <Wallet size={16} />
@@ -124,7 +124,7 @@ export default function WelcomeScreen() {
           <p className="pulse-journey-kicker">Une expérience continue</p>
           <h2>De votre intention à la solution.</h2>
           <p>
-            Plus qu’un simple assistant, Kimba (Moov Assist) traite chaque
+            Plus qu’un simple assistant, Ahyème (Moov Assist) traite chaque
             service avec un seul interlocuteur — comme un frère ou une sœur.
           </p>
         </div>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AudioLines,
   Headphones,
   History,
   Keyboard,
@@ -9,7 +10,6 @@ import {
   MoreHorizontal,
   Radio,
   Send,
-  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
 import { appendLiveTranscript } from "../lib/live-transcript";
-import KimbaLogo from "./KimbaLogo";
+import AhyemeAvatar from "./AhyemeAvatar";
 
 type ChatCard = {
   type?: string;
@@ -101,7 +101,7 @@ export default function AssistantStage({ notify }: Props) {
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [status, setStatus] = useState("Connexion à Kimba…");
+  const [status, setStatus] = useState("Connexion à Ahyème…");
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -223,7 +223,7 @@ export default function AssistantStage({ notify }: Props) {
               liveAssistantPartial.current,
               text,
             );
-            setStatus(`Kimba : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            setStatus(`Ahyème : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
         onTurnComplete: () => {
@@ -237,6 +237,12 @@ export default function AssistantStage({ notify }: Props) {
             if (assistant) next.push({ role: "assistant", text: assistant, mode: "live" });
             return next;
           });
+          // Escalade en Live : demandée par le client ou proposée par Ahyème.
+          if (/\b(agents?|conseill\w*|humain\w*|op[ée]rateur\w*|r[ée]clamation\w*)\b/i.test(user)) {
+            setPendingEscalate({ reason: "Demande d’un conseiller (Live)" });
+          } else if (/parler à un agent|conseiller humain|ticket d.assistance/i.test(assistant)) {
+            setPendingEscalate({ reason: "Proposé par Ahyème (Live)" });
+          }
           setListening(true);
           setStatus("Live — continuez, je vous écoute");
         },
@@ -423,6 +429,7 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const requestAgent = async (reason?: string) => {
+    const lastUserText = messages.filter((m) => m.role === "user").slice(-1)[0]?.text || "";
     try {
       const res = await fetch("/api/escalate", {
         method: "POST",
@@ -431,21 +438,29 @@ export default function AssistantStage({ notify }: Props) {
         body: JSON.stringify({
           conversationId,
           reason: reason || pendingEscalate?.reason || "Demande conseiller",
-          summary: messages.filter((m) => m.role === "user").slice(-1)[0]?.text || "",
+          summary: lastUserText,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Escalade impossible");
       setPendingEscalate(null);
+      const confirmation =
+        `Votre demande est transmise à un conseiller — ticket ${data.id}` +
+        `${lastUserText ? ` (« ${lastUserText.slice(0, 80)} »)` : ""}. ` +
+        `${data.nextStep || "Composez le 222."}`;
       setMessages((old) => [
         ...old,
-        {
-          role: "assistant",
-          text: `Escalade ${data.id} enregistrée. ${data.nextStep || "Composez le 222."}`,
-          mode: "text",
-        },
+        { role: "assistant", text: confirmation, mode: textMode ? "text" : "live" },
       ]);
-      notify("Un conseiller va prendre le relais.");
+      notify(`Ticket ${data.id} créé — un conseiller prend le relais.`);
+      // En Live : Ahyème confirme aussi à voix haute le numéro de ticket.
+      if (liveActive && liveRef.current?.isActive) {
+        liveRef.current.sendText(
+          `[SYSTÈME] Le ticket ${data.id} vient d'être créé pour la demande du client. ` +
+            "Confirme-le lui en une phrase chaleureuse, en épelant le numéro de ticket, " +
+            "et précise qu'un conseiller Moov va le contacter (ou le 222).",
+        );
+      }
     } catch (error) {
       notify(error instanceof Error ? error.message : "Escalade impossible");
     }
@@ -803,18 +818,18 @@ export default function AssistantStage({ notify }: Props) {
                     ? "Arrêter l’audio"
                     : listening
                       ? "Envoyer la dictée"
-                      : "Parler à Kimba"
+                      : "Parler à Ahyème"
               }
             >
-              <Sparkles className="assist-orb-icon" size={40} strokeWidth={1.6} />
+              <AudioLines className="assist-orb-icon" size={40} strokeWidth={1.6} />
             </button>
           </div>
 
           <div className="assist-hero-copy">
-            <p className="kimba-brand">
-              <KimbaLogo size={22} className="kimba-brand-logo" />
-              <span className="kimba-name">Kimba</span>
-              <span className="kimba-tag">IA gabonaise · Moov Africa</span>
+            <p className="ahyeme-brand">
+              <AhyemeAvatar size={22} className="ahyeme-brand-logo" />
+              <span className="ahyeme-name">Ahyème</span>
+              <span className="ahyeme-tag">La parole qui aide · Moov Africa</span>
             </p>
             <p className="assist-status" key={status}>
               {status}
@@ -953,7 +968,7 @@ export default function AssistantStage({ notify }: Props) {
               <Headphones size={16} /> Parler à un agent
             </button>
             <button type="button" className="secondary" onClick={() => setPendingEscalate(null)}>
-              Continuer avec Kimba
+              Continuer avec Ahyème
             </button>
           </div>
         </div>
@@ -972,7 +987,7 @@ export default function AssistantStage({ notify }: Props) {
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="ai-bubble">
-            Mbolo ! Je suis Kimba, l’assistant IA gabonais de Moov Africa. En Live, parlez
+            Mbolo ! Je suis Ahyème, l’assistant IA gabonais de Moov Africa. En Live, parlez
             naturellement — je vous écoute en continu. Forfaits, Moov Money, le 222, nos offres…
             Français &amp; anglais aujourd’hui — Fang, Punu, Bakota &amp; Myènè bientôt.
           </div>
@@ -1047,7 +1062,7 @@ export default function AssistantStage({ notify }: Props) {
             <i />
             <i />
             <i />
-            <span>Kimba réfléchit…</span>
+            <span>Ahyème réfléchit…</span>
           </div>
         )}
         <div ref={chatEnd} />
@@ -1081,7 +1096,7 @@ export default function AssistantStage({ notify }: Props) {
                   void send();
                 }
               }}
-              placeholder="Écrivez à Kimba…"
+              placeholder="Écrivez à Ahyème…"
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

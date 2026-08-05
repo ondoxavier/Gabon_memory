@@ -23,7 +23,7 @@ const LIVE_SCREENS = new Set(["auth", "assistant", "dashboard"]);
 const PUBLIC_SCREENS = new Set(["auth"]);
 
 const navigation = [
-  ["assistant", "Kimba", Bot],
+  ["assistant", "Ahyème", Bot],
   ["dashboard", "Accueil", Home],
   ["payments", "Paiements", WalletCards],
   ["support", "Assistance", Headphones],
@@ -346,7 +346,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             </button>
             <div>
               <span className="eyebrow">MOOV ASSIST · GABON TELECOM — MOOV AFRICA</span>
-              <h1 className="kimba-title">Kimba</h1>
+              <h1 className="ahyeme-title">Ahyème</h1>
             </div>
             <div className="header-actions">
               <button
@@ -490,7 +490,7 @@ function renderScreen(
               <b>Langue</b>
               <small>{liveData.profile?.locale || user.locale || "fr"}</small>
             </div>
-            <Link href="/assistant">Parler à Kimba</Link>
+            <Link href="/assistant">Parler à Ahyème</Link>
           </div>
         </Card>
       </>
@@ -505,19 +505,19 @@ function renderScreen(
           <p className="eyebrow">
             BONJOUR {(liveData.profile?.displayName || user.displayName).split(" ")[0].toUpperCase()}
           </p>
-          <h2>Parlez à Kimba</h2>
+          <h2>Parlez à Ahyème</h2>
           <p>
-            Kimba, l’assistant IA gabonais de Gabon Telecom — Moov Africa (Moov Assist).
+            Ahyème, l’assistant IA gabonais de Gabon Telecom — Moov Africa (Moov Assist).
             Vocal par défaut, texte en option. Forfaits, Moov Money, assistance 222 —
             Fang, Punu, Bakota &amp; Myènè bientôt.
           </p>
           <Link className="primary" href="/assistant">
-            <Sparkles size={18} /> Parler à Kimba
+            <Sparkles size={18} /> Parler à Ahyème
           </Link>
         </div>
         <div className="balance">
           <small>MOOV ASSIST · GABON TELECOM — MOOV AFRICA</small>
-          <strong className="kimba-title">Kimba</strong>
+          <strong className="ahyeme-title">Ahyème</strong>
           <span>IA gabonaise · vocal · Kimba Connect POC</span>
         </div>
       </div>
