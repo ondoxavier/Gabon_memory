@@ -656,3 +656,113 @@ nav a:hover{transform:translateX(2px)}
   .theme-label{display:none}
   header h1{font-size:18px}
 }
+
+/* ——— Identité gabonaise — Kimba (retours présentation prototype) ——— */
+:root{
+  --ga-green:#009e60;--ga-yellow:#fcd116;--ga-blue:#3a75c4;
+  --ga-tricolor:linear-gradient(90deg,var(--ga-green) 0 33.4%,var(--ga-yellow) 33.4% 66.7%,var(--ga-blue) 66.7% 100%);
+  --ga-tricolor-v:linear-gradient(180deg,var(--ga-green),var(--ga-yellow) 50%,var(--ga-blue));
+}
+/* Fond : teintes du drapeau en plus de l'orange Moov */
+:root,:root[data-theme="light"]{
+  --body-grad:
+    radial-gradient(circle at 85% -10%,rgba(255,106,0,.14),transparent 42%),
+    radial-gradient(circle at -5% 20%,rgba(0,158,96,.1),transparent 38%),
+    radial-gradient(circle at 50% 115%,rgba(252,209,22,.08),transparent 40%),
+    radial-gradient(circle at 100% 100%,rgba(58,117,196,.1),transparent 45%),
+    var(--bg);
+}
+:root[data-theme="dark"]{
+  --body-grad:
+    radial-gradient(circle at 80% 0,rgba(255,106,0,.12),transparent 34%),
+    radial-gradient(circle at -5% 30%,rgba(0,158,96,.14),transparent 38%),
+    radial-gradient(circle at 55% 115%,rgba(252,209,22,.07),transparent 38%),
+    radial-gradient(circle at 100% 90%,rgba(58,117,196,.16),transparent 42%),
+    var(--bg);
+}
+
+/* Bulle IA (orbe Kimba) : bandes du drapeau + halo chaud Moov */
+.assist-orb{
+  background:linear-gradient(168deg,#00b26e 0%,var(--ga-green) 30%,var(--ga-yellow) 55%,var(--ga-blue) 86%)!important;
+  box-shadow:0 0 48px rgba(0,158,96,.4),0 0 24px rgba(252,209,22,.22),inset 0 -12px 28px rgba(0,0,0,.14),inset 0 14px 24px rgba(255,255,255,.24)!important;
+}
+.assist-orb.listening{box-shadow:0 0 56px rgba(252,209,22,.5),inset 0 14px 24px rgba(255,255,255,.2)!important}
+.assist-orb.thinking{box-shadow:0 0 56px rgba(58,117,196,.55)!important}
+.assist-orb.speaking{box-shadow:0 0 60px rgba(255,106,0,.55),0 0 30px rgba(0,158,96,.35)!important}
+.assist-orb-halo{
+  background:radial-gradient(circle,rgba(0,158,96,.2),rgba(252,209,22,.1) 45%,transparent 68%)!important;
+}
+.moov-orb{background:conic-gradient(from 120deg,var(--ga-green),var(--ga-yellow),var(--ga-blue),#ff6a00,var(--ga-green))}
+
+/* Bulle de réponse IA : barre tricolore gabonaise */
+.ai-bubble{position:relative;overflow:hidden;padding-left:24px!important}
+.ai-bubble::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:4px;
+  background:var(--ga-tricolor-v);border-radius:4px;
+}
+
+/* Marque Kimba (hero assistant) */
+.kimba-brand{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin:0;
+  animation:moov-fade-up .35s ease;
+}
+.kimba-brand-logo{flex-shrink:0;filter:drop-shadow(0 4px 10px rgba(0,158,96,.28))}
+.kimba-name{
+  font:800 20px Outfit;letter-spacing:-.02em;
+  background:linear-gradient(90deg,var(--ga-green),#0d8f60 30%,var(--ga-blue));
+  color:transparent;background-clip:text;-webkit-background-clip:text;
+}
+:root[data-theme="dark"] .kimba-name{
+  background:linear-gradient(90deg,#2fd894,var(--ga-yellow) 55%,#7aa8e8);
+  background-clip:text;-webkit-background-clip:text;
+}
+.kimba-tag{font:600 11px Outfit;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.kimba-title{
+  background:linear-gradient(90deg,var(--ga-green),var(--ga-blue) 70%);
+  color:transparent!important;background-clip:text;-webkit-background-clip:text;
+}
+:root[data-theme="dark"] .kimba-title{
+  background:linear-gradient(90deg,#2fd894,#7aa8e8);
+  background-clip:text;-webkit-background-clip:text;
+}
+
+/* Ruban tricolore : header assistant + footer mobile */
+.assist-topbar--desk{position:relative}
+.assist-topbar--desk::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;
+  background:var(--ga-tricolor);opacity:.85;
+}
+.mobile-footer::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:2.5px;
+  background:var(--ga-tricolor);opacity:.9;
+}
+@media(max-width:820px){
+  .mobile-footer{border-top:0!important}
+  .shell-assist .assist-stage--text .kimba-brand{justify-content:flex-start;gap:6px}
+  .shell-assist .assist-stage--text .kimba-name{font-size:15px}
+  .shell-assist .assist-stage--text .kimba-tag{display:none}
+  .shell-assist .assist-stage--live .kimba-name{font-size:18px}
+  .shell-assist .assist-stage--live .kimba-tag{font-size:10px}
+}
+
+/* Landing Pulse : orbe Kimba avec anneau tricolore */
+.pulse-orb{
+  background:
+    radial-gradient(circle at 32% 28%,#f2fff8 0%,#37d296 24%,var(--ga-green) 58%,#00744a 100%);
+  box-shadow:
+    0 0 0 18px rgba(0,158,96,.08),
+    0 24px 60px rgba(0,158,96,.32),
+    inset 0 -18px 36px rgba(0,80,48,.28),
+    inset 0 18px 28px rgba(255,255,255,.35);
+}
+.pulse-orb::after{
+  content:"";position:absolute;inset:-13px;border-radius:50%;padding:4px;
+  background:conic-gradient(var(--ga-green),var(--ga-yellow),var(--ga-blue),var(--ga-green));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  opacity:.75;pointer-events:none;
+}
+.pulse-stats{
+  border:1px solid transparent;
+  background:linear-gradient(#fff,#fff) padding-box,var(--ga-tricolor) border-box;
+}

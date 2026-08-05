@@ -20,7 +20,12 @@ from app import conversations as conv_store
 from app import intents as account_intents
 from app import mock_accounts
 from app.knowledge import reload_docs
-from app.language import coerce_llm_language, detect_language, vernacular_stub
+from app.language import (
+    SUPPORTED_LANGS,
+    coerce_llm_language,
+    detect_language,
+    vernacular_stub,
+)
 from app.live_ws import live_voice_session, resolve_voice_mode
 from app.llm_router import available_providers
 from app.scraper import sync_website
@@ -31,7 +36,12 @@ from app.security import (
     verify_access_token,
 )
 from app.users import DEMO_OTP, lookup_user, normalize_phone
-from app.voice import maybe_tts_b64, synthesize_speech, transcribe_audio
+from app.voice import (
+    elevenlabs_configured,
+    maybe_tts_b64,
+    synthesize_speech,
+    transcribe_audio,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -60,12 +70,13 @@ app.add_middleware(
 SESSIONS: dict[str, dict] = {}
 
 INTRO_FR = (
-    "Bonjour, je suis Moov Assist, l'assistant de Gabon Telecom — Moov Africa. "
+    "Mbolo ! Je suis Kimba, l'assistant IA gabonais de Gabon Telecom — Moov Africa. "
     "Je peux vous renseigner sur les forfaits, Moov Money, l'assistance et nos offres. "
-    "Parlez ou écrivez — le texte reste en option."
+    "Parlez ou écrivez — le texte reste en option. "
+    "Fang, Punu, Bakota et Myènè arrivent bientôt."
 )
 INTRO_EN = (
-    "Hello, I'm Moov Assist for Gabon Telecom — Moov Africa. "
+    "Mbolo! I'm Kimba, the Gabonese AI assistant of Gabon Telecom — Moov Africa. "
     "I can help with plans, Moov Money, support and offers. Speak or type — text is optional."
 )
 
@@ -190,7 +201,7 @@ def _compose_chat(
         text,
         preferred=preferred or (language_hint if language_hint not in ("auto", "") else "fr"),
     )
-    if language_hint in {"fr", "en", "fang", "myene"}:
+    if language_hint in SUPPORTED_LANGS:
         detected = language_hint  # type: ignore[assignment]
 
     cid = conv_store.ensure(conversation_id, user_id)
@@ -340,6 +351,8 @@ def health():
         "live_ws": "/ws/live",
         "stt_model": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+        "tts_voice": "elevenlabs-cloned" if elevenlabs_configured() else "gemini-native",
+        "languages": sorted(SUPPORTED_LANGS),
         "live_model": os.getenv(
             "GEMINI_LIVE_MODEL",
             "gemini-2.5-flash-native-audio-preview-12-2025",

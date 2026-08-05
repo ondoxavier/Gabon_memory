@@ -23,7 +23,7 @@ const LIVE_SCREENS = new Set(["auth", "assistant", "dashboard"]);
 const PUBLIC_SCREENS = new Set(["auth"]);
 
 const navigation = [
-  ["assistant", "Assistant", Bot],
+  ["assistant", "Kimba", Bot],
   ["dashboard", "Accueil", Home],
   ["payments", "Paiements", WalletCards],
   ["support", "Assistance", Headphones],
@@ -345,8 +345,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <Menu />
             </button>
             <div>
-              <span className="eyebrow">GABON TELECOM · MOOV AFRICA</span>
-              <h1>Moov Assist</h1>
+              <span className="eyebrow">MOOV ASSIST · GABON TELECOM — MOOV AFRICA</span>
+              <h1 className="kimba-title">Kimba</h1>
             </div>
             <div className="header-actions">
               <button
@@ -490,7 +490,7 @@ function renderScreen(
               <b>Langue</b>
               <small>{liveData.profile?.locale || user.locale || "fr"}</small>
             </div>
-            <Link href="/assistant">Ouvrir Moov Assist</Link>
+            <Link href="/assistant">Parler à Kimba</Link>
           </div>
         </Card>
       </>
@@ -505,19 +505,20 @@ function renderScreen(
           <p className="eyebrow">
             BONJOUR {(liveData.profile?.displayName || user.displayName).split(" ")[0].toUpperCase()}
           </p>
-          <h2>Parlez à Moov Assist</h2>
+          <h2>Parlez à Kimba</h2>
           <p>
-            Assistant conversationnel Gabon Telecom — Moov Africa. Vocal par défaut, texte en option.
-            FAQ forfaits, Moov Money et assistance 222.
+            Kimba, l’assistant IA gabonais de Gabon Telecom — Moov Africa (Moov Assist).
+            Vocal par défaut, texte en option. Forfaits, Moov Money, assistance 222 —
+            Fang, Punu, Bakota &amp; Myènè bientôt.
           </p>
           <Link className="primary" href="/assistant">
-            <Sparkles size={18} /> Ouvrir l’assistant
+            <Sparkles size={18} /> Parler à Kimba
           </Link>
         </div>
         <div className="balance">
-          <small>GABON TELECOM · MOOV AFRICA</small>
-          <strong>Moov Assist</strong>
-          <span>Glass · vocal · Kimba Connect POC</span>
+          <small>MOOV ASSIST · GABON TELECOM — MOOV AFRICA</small>
+          <strong className="kimba-title">Kimba</strong>
+          <span>IA gabonaise · vocal · Kimba Connect POC</span>
         </div>
       </div>
       <div className="quick-grid">

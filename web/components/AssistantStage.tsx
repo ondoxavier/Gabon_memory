@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
 import { appendLiveTranscript } from "../lib/live-transcript";
+import KimbaLogo from "./KimbaLogo";
 
 type ChatCard = {
   type?: string;
@@ -100,7 +101,7 @@ export default function AssistantStage({ notify }: Props) {
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [status, setStatus] = useState("Connexion à Moov Assist…");
+  const [status, setStatus] = useState("Connexion à Kimba…");
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -222,7 +223,7 @@ export default function AssistantStage({ notify }: Props) {
               liveAssistantPartial.current,
               text,
             );
-            setStatus(`Moov : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            setStatus(`Kimba : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
         onTurnComplete: () => {
@@ -802,7 +803,7 @@ export default function AssistantStage({ notify }: Props) {
                     ? "Arrêter l’audio"
                     : listening
                       ? "Envoyer la dictée"
-                      : "Parler à Moov Assist"
+                      : "Parler à Kimba"
               }
             >
               <Sparkles className="assist-orb-icon" size={40} strokeWidth={1.6} />
@@ -810,6 +811,11 @@ export default function AssistantStage({ notify }: Props) {
           </div>
 
           <div className="assist-hero-copy">
+            <p className="kimba-brand">
+              <KimbaLogo size={22} className="kimba-brand-logo" />
+              <span className="kimba-name">Kimba</span>
+              <span className="kimba-tag">IA gabonaise · Moov Africa</span>
+            </p>
             <p className="assist-status" key={status}>
               {status}
             </p>
@@ -947,7 +953,7 @@ export default function AssistantStage({ notify }: Props) {
               <Headphones size={16} /> Parler à un agent
             </button>
             <button type="button" className="secondary" onClick={() => setPendingEscalate(null)}>
-              Continuer avec Moov Assist
+              Continuer avec Kimba
             </button>
           </div>
         </div>
@@ -966,8 +972,9 @@ export default function AssistantStage({ notify }: Props) {
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="ai-bubble">
-            Bonjour, je suis Moov Assist. En Live, parlez naturellement — je vous écoute en continu.
-            Posez une question sur les forfaits, Moov Money, le 222 ou nos offres.
+            Mbolo ! Je suis Kimba, l’assistant IA gabonais de Moov Africa. En Live, parlez
+            naturellement — je vous écoute en continu. Forfaits, Moov Money, le 222, nos offres…
+            Français &amp; anglais aujourd’hui — Fang, Punu, Bakota &amp; Myènè bientôt.
           </div>
         )}
         {visibleMessages.map((m, offset) => {
@@ -1040,7 +1047,7 @@ export default function AssistantStage({ notify }: Props) {
             <i />
             <i />
             <i />
-            <span>Moov Assist réfléchit…</span>
+            <span>Kimba réfléchit…</span>
           </div>
         )}
         <div ref={chatEnd} />
@@ -1074,7 +1081,7 @@ export default function AssistantStage({ notify }: Props) {
                   void send();
                 }
               }}
-              placeholder="Écrivez à Moov Assist…"
+              placeholder="Écrivez à Kimba…"
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

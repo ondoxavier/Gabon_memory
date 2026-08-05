@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Moov Assist — Gabon Telecom",
-  description: "Assistant conversationnel vocal Moov Africa Gabon Telecom",
+  title: "Kimba · Moov Assist — Gabon Telecom",
+  description: "Kimba, l'assistant IA vocal gabonais de Moov Africa Gabon Telecom",
   applicationName: "Moov Assist",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

@@ -56,12 +56,12 @@
     "content_en": "Moov Africa Gabon Telecom is the telecom operator from Gabon Telecom, offering mobile, fixed, internet and digital services in Gabon. Official portals: moovafrica.ga / moov-africa.ga. Moov Assist is the conversational assistant (voice-first) that answers customer questions."
   },
   {
-    "title": "Langues supportées par Moov Assist",
-    "tags": "langue francais anglais fang myene vernacular",
+    "title": "Langues supportées par Kimba (Moov Assist)",
+    "tags": "langue francais anglais fang punu bakota myene vernacular kimba",
     "source_type": "manual",
     "source_url": "",
-    "content": "Moov Assist répond par défaut en français. L'anglais est disponible. Les langues vernaculaires gabonaises Fang et Myene (Mpongwè) arrivent bientôt : compréhension et réponses de base sont prévues dans les prochaines versions.",
-    "content_en": "Moov Assist answers in French by default. English is available. Gabonese vernacular languages Fang and Myene (Mpongwe) are coming soon with basic understanding and replies."
+    "content": "Kimba, l'assistant IA gabonais de Moov Africa (Moov Assist), répond par défaut en français. L'anglais est disponible. Les langues natales gabonaises Fang, Punu (Yipunu), Bakota (Ikota) et Myènè (Mpongwè) arrivent bientôt : compréhension et réponses de base sont prévues dans les prochaines versions.",
+    "content_en": "Kimba, the Gabonese AI assistant of Moov Africa (Moov Assist), answers in French by default. English is available. Gabonese native languages Fang, Punu (Yipunu), Bakota (Ikota) and Myene (Mpongwe) are coming soon with basic understanding and replies."
   },
   {
     "title": "Réseaux sociaux Moov Africa Gabon",
