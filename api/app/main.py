@@ -22,8 +22,11 @@ from app import mock_accounts
 from app.knowledge import reload_docs
 from app.language import (
     SUPPORTED_LANGS,
+    VERNACULAR_LANGS,
     coerce_llm_language,
     detect_language,
+    is_greeting_only,
+    vernacular_greeting,
     vernacular_stub,
 )
 from app.live_ws import live_voice_session, resolve_voice_mode
@@ -70,14 +73,15 @@ app.add_middleware(
 SESSIONS: dict[str, dict] = {}
 
 INTRO_FR = (
-    "Mbolo ! Je suis Ahyème, l'assistant IA gabonais de Gabon Telecom — Moov Africa. "
-    "Je peux vous renseigner sur les forfaits, Moov Money, l'assistance et nos offres. "
-    "Parlez ou écrivez — le texte reste en option. "
-    "Fang, Punu, Bakota et Myènè arrivent bientôt."
+    "Bonjour et bienvenue. Je suis Ahyème, l'assistante virtuelle de Gabon Telecom — Moov Africa. "
+    "Je peux vous renseigner sur les forfaits, Moov Money, l'assistance et nos offres, "
+    "et vous mettre en relation avec un conseiller si nécessaire. "
+    "Vous pouvez me parler ou m'écrire. Comment puis-je vous aider ?"
 )
 INTRO_EN = (
-    "Mbolo! I'm Ahyème, the Gabonese AI assistant of Gabon Telecom — Moov Africa. "
-    "I can help with plans, Moov Money, support and offers. Speak or type — text is optional."
+    "Welcome. I'm Ahyème, the virtual assistant of Gabon Telecom — Moov Africa. "
+    "I can help with plans, Moov Money, support and offers, and connect you to an advisor "
+    "if needed. You may speak or type. How can I help you?"
 )
 
 
@@ -205,29 +209,37 @@ def _compose_chat(
         detected = language_hint  # type: ignore[assignment]
 
     cid = conv_store.ensure(conversation_id, user_id)
-    vern = vernacular_stub(detected)
-    if vern:
-        conv_store.append(cid, "user", text, language=detected, user_id=user_id)
-        conv_store.append(cid, "assistant", vern, language=detected, user_id=user_id)
-        audio = maybe_tts_b64(vern, "fr", enabled=_want_audio(include_audio))
-        return ChatOut(
-            message=vern,
-            spoken=vern,
-            conversationId=cid,
-            language="fr",
-            detectedLanguage=detected,
-            engine="vernacular-stub",
-            quickReplies=DEFAULT_QUICK_FR,
-            mock=True,
-            **audio,
-        )
+
+    # Langue natale reconnue : on salue dans la langue du client, puis on
+    # traite réellement sa demande en français (au lieu de la refuser).
+    vern_prefix = ""
+    if detected in VERNACULAR_LANGS:
+        if is_greeting_only(text):
+            vern = vernacular_stub(detected) or ""
+            conv_store.append(cid, "user", text, language=detected, user_id=user_id)
+            conv_store.append(cid, "assistant", vern, language=detected, user_id=user_id)
+            audio = maybe_tts_b64(vern, "fr", enabled=_want_audio(include_audio))
+            return ChatOut(
+                message=vern,
+                spoken=vern,
+                conversationId=cid,
+                language="fr",
+                detectedLanguage=detected,
+                engine="vernacular-greeting",
+                quickReplies=DEFAULT_QUICK_FR,
+                mock=True,
+                **audio,
+            )
+        greeting = vernacular_greeting(detected)
+        if greeting:
+            vern_prefix = f"{greeting} "
 
     llm_lang = coerce_llm_language(detected)
     intent = account_intents.classify(text)
     if intent:
         handled = account_intents.handle_intent(intent, user_id, language=llm_lang)
-        msg = handled["message"]
-        spoken = handled.get("spoken") or msg
+        msg = vern_prefix + handled["message"]
+        spoken = vern_prefix + (handled.get("spoken") or handled["message"])
         conv_store.append(cid, "user", text, language=detected, user_id=user_id)
         conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
         audio = maybe_tts_b64(spoken, llm_lang, enabled=_want_audio(include_audio))
@@ -273,8 +285,8 @@ def _compose_chat(
         history=hist,
         account_context=acct,
     )
-    spoken = result.get("spoken") or result.get("message") or ""
-    msg = result["message"]
+    spoken = vern_prefix + (result.get("spoken") or result.get("message") or "")
+    msg = vern_prefix + result["message"]
     escalate = bool(result.get("escalate")) or bool(
         re.search(r"(?i)\b(222|conseiller|agent|escalad)\b", msg)
         and re.search(
@@ -612,12 +624,14 @@ async def voice_turn(
             **audio,
         }
 
+    # « auto » en FR : le transcript Whisper peut contenir du fang / yipunu /
+    # ikota / myènè — forcer « fr » ici empêcherait toute détection.
     result = await asyncio.to_thread(
         _compose_chat,
         transcript,
         conversation_id=cid,
         user_id=userId,
-        language_hint=lang,
+        language_hint="en" if lang == "en" else "auto",
         include_audio=includeAudio,
     )
     payload = result.model_dump()

@@ -79,6 +79,14 @@ def transcribe_audio(
     else:
         raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
 
+    # Amorce lexicale : aide Whisper à restituer les mots Moov et les
+    # salutations gabonaises (sinon « mbolo » ressort en « M. Bolo »).
+    prompt = (
+        "Moov Africa, Gabon Telecom, Moov Money, forfait, Heures Liberté, FCFA, Libreville, "
+        "mbolo, akiba, ma yem, nge, yipunu, ikota, myènè, mpongwè."
+        if lang != "en"
+        else "Moov Africa, Gabon Telecom, Moov Money, FCFA, Libreville, mbolo, akiba."
+    )
     timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
     with httpx.Client(timeout=timeout) as client:
         res = client.post(
@@ -90,6 +98,7 @@ def transcribe_audio(
                 "language": lang,
                 "response_format": "json",
                 "temperature": "0",
+                "prompt": prompt,
             },
         )
         res.raise_for_status()

@@ -130,9 +130,8 @@ export default function AssistantStage({ notify }: Props) {
   }, [textMode]);
 
   useEffect(() => {
-    if (!textMode) return;
     chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, loading, textMode]);
+  }, [messages, loading, textMode, status]);
 
   const clearSilence = () => {
     if (silenceTimer.current) {
@@ -719,7 +718,7 @@ export default function AssistantStage({ notify }: Props) {
         ? "speaking"
         : "idle";
 
-  const chatStart = textMode ? 0 : Math.max(0, messages.length - 4);
+  const chatStart = textMode ? 0 : Math.max(0, messages.length - 8);
   const visibleMessages = messages.slice(chatStart);
   const lastAssistantIdx = (() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -821,15 +820,15 @@ export default function AssistantStage({ notify }: Props) {
                       : "Parler à Ahyème"
               }
             >
-              <AudioLines className="assist-orb-icon" size={40} strokeWidth={1.6} />
+              <AhyemeAvatar size={210} className="assist-orb-face" priority />
+              <AudioLines className="assist-orb-icon" size={40} strokeWidth={1.6} aria-hidden />
             </button>
           </div>
 
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
-              <AhyemeAvatar size={22} className="ahyeme-brand-logo" />
               <span className="ahyeme-name">Ahyème</span>
-              <span className="ahyeme-tag">La parole qui aide · Moov Africa</span>
+              <span className="ahyeme-tag">Assistante virtuelle · Gabon Telecom — Moov Africa</span>
             </p>
             <p className="assist-status" key={status}>
               {status}
@@ -987,9 +986,11 @@ export default function AssistantStage({ notify }: Props) {
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="ai-bubble">
-            Mbolo ! Je suis Ahyème, l’assistant IA gabonais de Moov Africa. En Live, parlez
-            naturellement — je vous écoute en continu. Forfaits, Moov Money, le 222, nos offres…
-            Français &amp; anglais aujourd’hui — Fang, Punu, Bakota &amp; Myènè bientôt.
+            Bonjour et bienvenue. Je suis Ahyème, l’assistante virtuelle de Gabon Telecom — Moov
+            Africa ; mon nom signifie « connaître » en fang. Posez votre question sur les forfaits,
+            Moov Money, l’assistance ou nos offres — à la voix ou par écrit. Je reconnais le fang,
+            le yipunu, l’ikota et le myènè, et vous réponds en français. Un conseiller peut prendre
+            le relais à tout moment.
           </div>
         )}
         {visibleMessages.map((m, offset) => {

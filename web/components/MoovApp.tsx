@@ -17,6 +17,7 @@ import ComingSoonBarrier from "./ComingSoonBarrier";
 import AssistantStage from "./AssistantStage";
 import PwaRegister from "./PwaRegister";
 import MoovLogo from "./MoovLogo";
+import AhyemeAvatar from "./AhyemeAvatar";
 import InstallPrompt from "./InstallPrompt";
 
 const LIVE_SCREENS = new Set(["auth", "assistant", "dashboard"]);
@@ -344,9 +345,12 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             <button className="menu" onClick={() => setMenu(true)} type="button">
               <Menu />
             </button>
-            <div>
-              <span className="eyebrow">MOOV ASSIST · GABON TELECOM — MOOV AFRICA</span>
-              <h1 className="ahyeme-title">Ahyème</h1>
+            <div className="assist-topbar-id">
+              <AhyemeAvatar size={40} ring />
+              <div>
+                <span className="eyebrow">MOOV ASSIST · GABON TELECOM — MOOV AFRICA</span>
+                <h1 className="ahyeme-title">Ahyème</h1>
+              </div>
             </div>
             <div className="header-actions">
               <button
@@ -507,7 +511,7 @@ function renderScreen(
           </p>
           <h2>Parlez à Ahyème</h2>
           <p>
-            Ahyème, l’assistant IA gabonais de Gabon Telecom — Moov Africa (Moov Assist).
+            Ahyème, l’assistante virtuelle de Gabon Telecom — Moov Africa (Moov Assist).
             Vocal par défaut, texte en option. Forfaits, Moov Money, assistance 222 —
             Fang, Punu, Bakota &amp; Myènè bientôt.
           </p>
@@ -518,7 +522,7 @@ function renderScreen(
         <div className="balance">
           <small>MOOV ASSIST · GABON TELECOM — MOOV AFRICA</small>
           <strong className="ahyeme-title">Ahyème</strong>
-          <span>IA gabonaise · vocal · Kimba Connect POC</span>
+          <span>Assistante virtuelle · vocal · Kimba Connect POC</span>
         </div>
       </div>
       <div className="quick-grid">

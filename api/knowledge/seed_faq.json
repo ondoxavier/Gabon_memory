@@ -60,8 +60,8 @@
     "tags": "langue francais anglais fang punu bakota myene vernacular ahyeme",
     "source_type": "manual",
     "source_url": "",
-    "content": "Ahyème, l'assistant IA gabonais de Moov Africa (Moov Assist), répond par défaut en français. L'anglais est disponible. Les langues natales gabonaises Fang, Punu (Yipunu), Bakota (Ikota) et Myènè (Mpongwè) arrivent bientôt : compréhension et réponses de base sont prévues dans les prochaines versions.",
-    "content_en": "Ahyème, the Gabonese AI assistant of Moov Africa (Moov Assist), answers in French by default. English is available. Gabonese native languages Fang, Punu (Yipunu), Bakota (Ikota) and Myene (Mpongwe) are coming soon with basic understanding and replies."
+    "content": "Ahyème (« connaître » en fang) est l'assistante virtuelle de Moov Africa Gabon Telecom (Moov Assist). Elle répond par défaut en français ; l'anglais est disponible. Elle reconnaît le fang, le yipunu (punu), l'ikota (bakota) et le myènè (mpongwè), salue le client dans sa langue puis poursuit en français. La prise en charge complète de ces langues natales est prévue dans les prochaines versions.",
+    "content_en": "Ahyème ('to know' in Fang) is the virtual assistant of Moov Africa Gabon Telecom (Moov Assist). It answers in French by default; English is available. It recognises Fang, Punu (Yipunu), Bakota (Ikota) and Myene (Mpongwe), greets the customer in that language then continues in French. Full support for these native languages is planned."
   },
   {
     "title": "Réseaux sociaux Moov Africa Gabon",
