@@ -972,23 +972,12 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
   outline-offset:2px;border-radius:10px;
 }
 
-/* Landing : le portrait d'Ahyème remplace l'orbe abstraite */
-.pulse-orb{overflow:hidden;place-items:end center}
-.pulse-orb-face{
-  position:absolute;inset:0;z-index:0;border-radius:50%;
-  width:100%!important;height:100%!important;
-}
-.pulse-orb span{
-  position:relative;z-index:2;
-  padding:5px 12px 4px;border-radius:999px;
-  background:rgba(8,24,40,.34);backdrop-filter:blur(6px);
-  color:#fff!important;
-}
-/* Voile bas pour que le nom reste lisible sur le portrait */
-.pulse-orb::before{
-  content:"";position:absolute;inset:auto 0 0 0;height:42%;z-index:1;
-  background:linear-gradient(180deg,transparent,rgba(8,24,40,.5));
-  pointer-events:none;
+/* Landing : Ahyème se présente dans une carte flottante, aux côtés des cartes
+   existantes. L'orbe orange reste la signature Moov — y encastrer un portrait
+   photographique se battait avec son dégradé et son effet de matière. */
+.pulse-chip-ahyeme{bottom:5%;left:0;animation-delay:.7s}
+.pulse-chip-ahyeme .ahyeme-avatar{
+  box-shadow:0 0 0 2px #fff,0 0 0 3.5px color-mix(in srgb,var(--ga-green) 45%,transparent);
 }
 .pulse-step,.pulse-stat,.pulse-chip{
   transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s ease;
@@ -999,6 +988,12 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
 /* Petits écrans : on conserve le rayon compact d'origine */
 @media(max-width:420px){
   .glass,.form-card,.hero,.support-hero,.help-panel,.receipt{border-radius:16px}
+}
+/* Sur mobile les cartes flottantes se collent aux bords : la carte d'Ahyème
+   reste sous celle du solde, jamais au-dessus de l'orbe. */
+@media(max-width:640px){
+  .pulse-chip-ahyeme{left:0;bottom:0}
+  .pulse-chip-ahyeme small{display:none}
 }
 @media(prefers-reduced-motion:reduce){
   .quick-grid button:hover,.offer-grid>*:hover,

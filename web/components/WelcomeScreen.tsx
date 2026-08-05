@@ -91,8 +91,14 @@ export default function WelcomeScreen() {
           <div className="pulse-orbit pulse-orbit-b" />
           <div className="pulse-orbit pulse-orbit-c" />
           <div className="pulse-orb">
-            <AhyemeAvatar size={210} className="pulse-orb-face" priority />
             <span>Ahyème</span>
+          </div>
+          <div className="pulse-chip pulse-chip-ahyeme">
+            <AhyemeAvatar size={38} ring priority />
+            <div>
+              <strong>Ahyème</strong>
+              <small>Assistante virtuelle · vocale</small>
+            </div>
           </div>
           <div className="pulse-chip pulse-chip-wallet">
             <Wallet size={16} />
