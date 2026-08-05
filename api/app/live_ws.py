@@ -21,7 +21,7 @@ from app.language import (
     phrasebook_prompt,
 )
 from app.security import authorize_websocket
-from app.voice import elevenlabs_configured, elevenlabs_voice_settings
+from app.voice import elevenlabs_configured, elevenlabs_model, elevenlabs_voice_settings
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +133,8 @@ _SENTENCE_RE = re.compile(r"^(.*?[.!?…]+)(?:\s+|$)", re.S)
 _IDLE_FLUSH_SECONDS = 0.55
 _MAX_BUFFER_CHARS = 160
 _INTERRUPT_DEBOUNCE = 0.8
+# Taille d'un groupe de phrases synthétisé d'un bloc (intonation continue).
+_GROUP_CHARS = 130
 
 
 class ElevenLabsBridge:
@@ -175,6 +177,8 @@ class ElevenLabsBridge:
         self._ws: Any = None
         self._reader_task: asyncio.Task[None] | None = None
         self._buf = ""
+        self._pending = ""
+        self._spoke_once = False
         self._lock = asyncio.Lock()
         self._epoch = 0
         self._idle_task: asyncio.Task[None] | None = None
@@ -278,9 +282,35 @@ class ElevenLabsBridge:
         except asyncio.CancelledError:
             return
         async with self._lock:
-            rest, self._buf = self._buf, ""
-            if rest.strip():
-                await self._synthesize_locked(rest)
+            await self._drain_locked()
+
+    async def _emit_locked(self, sentence: str) -> None:
+        """Première phrase tout de suite, puis par groupes.
+
+        Une phrase synthétisée seule s'intonne comme une phrase isolée : la voix
+        redémarre à plat à chaque fois. On lance donc la première immédiatement
+        (temps de réponse), puis on regroupe les suivantes pour que l'intonation
+        porte sur un énoncé complet — c'est ce qui fait la différence entre une
+        lecture machinale et une voix humaine.
+        """
+        sentence = sentence.strip()
+        if not sentence:
+            return
+        if not self._spoke_once:
+            self._spoke_once = True
+            await self._synthesize_locked(sentence)
+            return
+        self._pending = f"{self._pending} {sentence}".strip()
+        if len(self._pending) >= _GROUP_CHARS:
+            group, self._pending = self._pending, ""
+            await self._synthesize_locked(group)
+
+    async def _drain_locked(self) -> None:
+        parts = [p for p in (self._pending.strip(), self._buf.strip()) if p]
+        self._pending = ""
+        self._buf = ""
+        if parts:
+            await self._synthesize_locked(" ".join(parts))
 
     async def send_text(self, text: str) -> None:
         """Accumule les deltas de transcription et émet phrase par phrase."""
@@ -294,7 +324,7 @@ class ElevenLabsBridge:
                     break
                 sentence = m.group(1)
                 self._buf = self._buf[m.end():]
-                await self._synthesize_locked(sentence)
+                await self._emit_locked(sentence)
             # Flot long sans ponctuation : on découpe au dernier mot avant la
             # limite, pas au caractère, pour ne pas hacher un mot en deux.
             while len(self._buf) >= _MAX_BUFFER_CHARS:
@@ -302,20 +332,21 @@ class ElevenLabsBridge:
                 if cut < 40:
                     cut = _MAX_BUFFER_CHARS
                 head, self._buf = self._buf[:cut], self._buf[cut:]
-                await self._synthesize_locked(head)
+                await self._emit_locked(head)
         self._arm_idle_flush()
 
     async def flush(self) -> None:
-        """Fin de tour : synthétise le reliquat du buffer."""
+        """Fin de tour : synthétise le reliquat et réarme le démarrage rapide."""
         if self._idle_task and not self._idle_task.done():
             self._idle_task.cancel()
         async with self._lock:
-            rest, self._buf = self._buf, ""
-            if rest.strip():
-                await self._synthesize_locked(rest)
+            await self._drain_locked()
+            self._spoke_once = False
 
     async def _teardown_locked(self) -> None:
         self._buf = ""
+        self._pending = ""
+        self._spoke_once = False
         if self._idle_task and not self._idle_task.done():
             self._idle_task.cancel()
         self._idle_task = None
@@ -445,7 +476,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             websocket,
             (os.getenv("ELEVENLABS_VOICE_ID") or "").strip(),
             (os.getenv("ELEVENLABS_API_KEY") or "").strip(),
-            (os.getenv("ELEVENLABS_MODEL") or "eleven_flash_v2_5").strip(),
+            elevenlabs_model(),
             language=lang,
             on_fatal=_eleven_fatal,
         )

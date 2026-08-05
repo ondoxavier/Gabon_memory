@@ -10,6 +10,7 @@ import {
   Wallet,
 } from "lucide-react";
 import MoovLogo from "./MoovLogo";
+import AhyemeAvatar from "./AhyemeAvatar";
 import InstallPrompt from "./InstallPrompt";
 
 const JOURNEY = [
@@ -60,8 +61,9 @@ export default function WelcomeScreen() {
           </h1>
           <p className="pulse-lead">
             Votre voix devient une action. Envoyez, vérifiez, comprenez et
-            résolvez — avec <b>Ahyème</b>, l’intelligence artificielle gabonaise.
-            Français &amp; anglais aujourd’hui, Fang, Punu, Bakota &amp; Myènè bientôt.
+            résolvez — avec <b>Ahyème</b>, l’assistante virtuelle de Moov Africa
+            Gabon Telecom ; son nom signifie « connaître » en fang. Elle reconnaît
+            le fang, le yipunu, l’ikota et le myènè, et vous répond en français.
           </p>
           <div className="pulse-actions">
             <Link className="pulse-btn-primary" href="/auth?mode=login">
@@ -89,6 +91,7 @@ export default function WelcomeScreen() {
           <div className="pulse-orbit pulse-orbit-b" />
           <div className="pulse-orbit pulse-orbit-c" />
           <div className="pulse-orb">
+            <AhyemeAvatar size={210} className="pulse-orb-face" priority />
             <span>Ahyème</span>
           </div>
           <div className="pulse-chip pulse-chip-wallet">
@@ -124,8 +127,8 @@ export default function WelcomeScreen() {
           <p className="pulse-journey-kicker">Une expérience continue</p>
           <h2>De votre intention à la solution.</h2>
           <p>
-            Plus qu’un simple assistant, Ahyème (Moov Assist) traite chaque
-            service avec un seul interlocuteur — comme un frère ou une sœur.
+            Plus qu’un simple assistant, Ahyème (Moov Assist) réunit tous vos
+            services derrière un seul interlocuteur, disponible à toute heure.
           </p>
         </div>
         <div className="pulse-journey-grid">

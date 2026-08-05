@@ -41,6 +41,7 @@ from app.security import (
 from app.users import DEMO_OTP, lookup_user, normalize_phone
 from app.voice import (
     elevenlabs_configured,
+    elevenlabs_model,
     maybe_tts_b64,
     synthesize_speech,
     transcribe_audio,
@@ -364,6 +365,9 @@ def health():
         "stt_model": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
         "tts_voice": "elevenlabs-cloned" if elevenlabs_configured() else "gemini-native",
+        # Exposé pour diagnostiquer une voix « plate » : flash = rapide mais peu
+        # expressif, turbo/multilingual = intonation plus humaine.
+        "tts_cloned_model": elevenlabs_model() if elevenlabs_configured() else "",
         "languages": sorted(SUPPORTED_LANGS),
         "live_model": os.getenv(
             "GEMINI_LIVE_MODEL",

@@ -55,7 +55,7 @@ class TestBridge(ElevenLabsBridge):
 
 
 async def scenario_sentences() -> list[str]:
-    """Les deltas Gemini sont regroupés en phrases complètes."""
+    """Première phrase émise seule (réactivité), le reste groupé (intonation)."""
     b = TestBridge()
     await b.connect()
     for delta in ["Bonjour", " Christian.", " Votre solde", " est de 4 200 FCFA.", " Merci"]:
@@ -99,7 +99,7 @@ async def scenario_long_without_punctuation() -> list[str]:
 
 def test_sentences_are_grouped():
     out = asyncio.run(scenario_sentences())
-    assert out == ["Bonjour Christian.", "Votre solde est de 4 200 FCFA.", "Merci"], out
+    assert out == ["Bonjour Christian.", "Votre solde est de 4 200 FCFA. Merci"], out
 
 
 def test_no_loss_after_interrupt():
@@ -119,12 +119,31 @@ def test_long_buffer_cut_on_word():
     assert all(not chunk.endswith("alor") for chunk in out), out
 
 
+async def scenario_two_turns() -> list[str]:
+    """Chaque nouveau tour redémarre vite : la première phrase part seule."""
+    b = TestBridge()
+    await b.connect()
+    await b.send_text("Bonjour. Votre solde est disponible.")
+    await b.flush()
+    await b.send_text("Bien sûr. Je vous explique la procédure.")
+    await b.flush()
+    await b.close()
+    return b.synthesized
+
+
+def test_each_turn_starts_fast():
+    out = asyncio.run(scenario_two_turns())
+    assert out[0] == "Bonjour.", out
+    assert out[2] == "Bien sûr.", out
+
+
 if __name__ == "__main__":
     checks = [
         ("phrases regroupées", test_sentences_are_grouped),
         ("aucune perte après interruption", test_no_loss_after_interrupt),
         ("flush d'inactivité", test_idle_flush_speaks_short_reply),
         ("découpe au mot", test_long_buffer_cut_on_word),
+        ("démarrage rapide à chaque tour", test_each_turn_starts_fast),
     ]
     failures = 0
     for label, fn in checks:

@@ -927,6 +927,84 @@ nav a:hover{transform:translateX(2px)}
   .shell-assist .assist-row-avatar{width:26px!important;height:26px!important}
 }
 
+/* ——————————————————————————————————————————————————————————————
+   Alignement visuel des autres écrans sur la scène Ahyème.
+   Retouche volontairement légère : rayons, liserés, ombres et transitions
+   communs. Aucune structure ni couleur de marque n'est modifiée.
+   —————————————————————————————————————————————————————————————— */
+/* Cartes : même rayon et même liseré fondu que la scène de l'assistante.
+   `.workflow` est un conteneur de page, pas une carte — on ne l'encadre pas. */
+.glass,.form-card,.hero,.support-hero,.help-panel,.receipt{
+  border-radius:22px;
+  border:1px solid color-mix(in srgb,var(--ga-green) 9%,var(--line));
+  transition:box-shadow .22s ease,border-color .22s ease,transform .22s ease;
+}
+.glass:hover,.form-card:hover{
+  box-shadow:0 14px 34px rgba(11,31,51,.075);
+  border-color:color-mix(in srgb,var(--accent) 20%,var(--line));
+}
+/* Tuiles réellement cliquables : léger soulèvement, comme les suggestions */
+.quick-grid button,.offer-grid>*{
+  transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease;
+}
+.quick-grid button:hover,.offer-grid>*:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 26px rgba(255,106,0,.14);
+}
+/* Lignes de liste : teinte au survol plutôt qu'un décalage, qui casserait
+   l'alignement des séparateurs. */
+.notification-list>button{transition:background .18s ease}
+.notification-list>button:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+/* Titres de section : le même liseré vertical que la bulle d'Ahyème, à plat.
+   Posé sur le titre lui-même — `.section-title` est une ligne flex. */
+.section-title h2::after,.section-title h3::after,.page-heading h2::after{
+  content:"";display:block;width:44px;height:3px;margin-top:8px;border-radius:3px;
+  background:var(--ga-blend-v);opacity:.65;
+}
+/* Pastilles : même langage que le badge de langue de l'assistante */
+.pill{border:1px solid color-mix(in srgb,var(--ga-green) 26%,transparent)}
+/* Pas d'animation d'entrée ajoutée ici : `.content` fait déjà le fondu montant,
+   la superposer sur chaque carte doublerait le mouvement. */
+/* Accessibilité : anneau de focus homogène sur tout le produit */
+a:focus-visible,button:focus-visible,input:focus-visible,
+textarea:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);
+  outline-offset:2px;border-radius:10px;
+}
+
+/* Landing : le portrait d'Ahyème remplace l'orbe abstraite */
+.pulse-orb{overflow:hidden;place-items:end center}
+.pulse-orb-face{
+  position:absolute;inset:0;z-index:0;border-radius:50%;
+  width:100%!important;height:100%!important;
+}
+.pulse-orb span{
+  position:relative;z-index:2;
+  padding:5px 12px 4px;border-radius:999px;
+  background:rgba(8,24,40,.34);backdrop-filter:blur(6px);
+  color:#fff!important;
+}
+/* Voile bas pour que le nom reste lisible sur le portrait */
+.pulse-orb::before{
+  content:"";position:absolute;inset:auto 0 0 0;height:42%;z-index:1;
+  background:linear-gradient(180deg,transparent,rgba(8,24,40,.5));
+  pointer-events:none;
+}
+.pulse-step,.pulse-stat,.pulse-chip{
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s ease;
+}
+.pulse-step:hover,.pulse-stat:hover{
+  transform:translateY(-3px);box-shadow:0 16px 34px rgba(11,31,51,.09);
+}
+/* Petits écrans : on conserve le rayon compact d'origine */
+@media(max-width:420px){
+  .glass,.form-card,.hero,.support-hero,.help-panel,.receipt{border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .quick-grid button:hover,.offer-grid>*:hover,
+  .pulse-step:hover,.pulse-stat:hover{transform:none}
+}
+
 /* Landing Pulse : orbe orange Moov, fin anneau fondu Gabon */
 .pulse-orb::after{
   content:"";position:absolute;inset:-11px;border-radius:50%;padding:2.5px;

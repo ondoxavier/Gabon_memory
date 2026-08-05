@@ -111,7 +111,14 @@ def elevenlabs_configured() -> bool:
 
 
 def elevenlabs_voice_settings() -> dict:
-    """Réglages voix UNIQUES (turn + live) — stabilité haute = même timbre à chaque réponse."""
+    """Réglages voix UNIQUES (turn + live).
+
+    Compromis assumé : une stabilité proche de 1 supprime la variation de
+    timbre mais rend la diction plate et robotique. Le va-et-vient de voix
+    venait en réalité du repli sur la voix Gemini, corrigé côté Live. On peut
+    donc revenir dans la plage naturelle (stabilité ~0,5) et rendre un peu de
+    style, ce qui donne du souffle et de l'intonation humaine.
+    """
 
     def _f(name: str, default: str) -> float:
         try:
@@ -120,13 +127,21 @@ def elevenlabs_voice_settings() -> dict:
             return float(default)
 
     return {
-        # Stabilité haute + style à zéro : l'« exagération de style » est la
-        # principale source de variation de timbre d'une réponse à l'autre.
-        "stability": _f("ELEVENLABS_STABILITY", "0.82"),
-        "similarity_boost": _f("ELEVENLABS_SIMILARITY", "0.9"),
-        "style": _f("ELEVENLABS_STYLE", "0.0"),
+        "stability": _f("ELEVENLABS_STABILITY", "0.5"),
+        "similarity_boost": _f("ELEVENLABS_SIMILARITY", "0.85"),
+        "style": _f("ELEVENLABS_STYLE", "0.22"),
         "use_speaker_boost": True,
     }
+
+
+def elevenlabs_model() -> str:
+    """Modèle de synthèse (turn + live).
+
+    « turbo_v2_5 » plutôt que « flash_v2_5 » : ~200 ms de latence en plus par
+    phrase, mais une intonation nettement plus humaine. Le regroupement des
+    phrases côté Live absorbe ce surcoût.
+    """
+    return (_env("ELEVENLABS_MODEL", "eleven_turbo_v2_5") or "eleven_turbo_v2_5").strip()
 
 
 def _elevenlabs_seed() -> int | None:
@@ -147,7 +162,7 @@ def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, 
     if not key or not voice_id:
         raise RuntimeError("ELEVENLABS_API_KEY/ELEVENLABS_VOICE_ID manquant pour le TTS")
 
-    model = _env("ELEVENLABS_MODEL", "eleven_flash_v2_5")
+    model = elevenlabs_model()
     lang = "en" if language == "en" else "fr"
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
     timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
