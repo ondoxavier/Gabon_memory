@@ -15,12 +15,20 @@ export type LiveVoiceHandlers = {
   /** Information non bloquante (ex. repli de voix). */
   onNotice?: (message: string) => void;
   onDebug?: (message: string) => void;
+  /** Socket fermée alors que la session devait rester ouverte (UI ≠ réalité). */
+  onDisconnected?: (reason: string) => void;
 };
 
 const DEFAULT_DEPLOYED_API = "https://api-production-c0fd.up.railway.app";
 const MAX_WS_BUFFERED_BYTES = 1024 * 1024;
-/** Seuil plancher pour couper la parole à l'assistante (voix proche du micro). */
-const BARGE_IN_MIN_PEAK = 0.12;
+/**
+ * Seuil plancher pour le barge-in pendant la lecture.
+ * Trop bas → l'écho haut-parleur coupe Gemini après chaque réponse.
+ * Trop haut → impossible d'interrompre. 0,22 laisse passer une vraie voix.
+ */
+const BARGE_IN_MIN_PEAK = 0.22;
+/** Après la fin de lecture, silence micro court pour ne pas renvoyer la traîne. */
+const POST_PLAYBACK_MUTE_MS = 280;
 
 function moovWsOrigin(apiBase?: string): string {
   const http = (
@@ -86,6 +94,8 @@ class PcmPlayer {
   private ctx: AudioContext | null = null;
   private nextTime = 0;
   private sources: AudioBufferSourceNode[] = [];
+  private drainTimer: number | null = null;
+  private onDrain: (() => void) | null = null;
 
   private ensureCtx(sampleRate: number): AudioContext {
     if (!this.ctx || this.ctx.state === "closed") {
@@ -97,9 +107,25 @@ class PcmPlayer {
   }
 
   /** Vrai tant que de l'audio assistante reste programmé (+ marge de traîne). */
-  isPlaying(tailSeconds = 0.15): boolean {
+  isPlaying(tailSeconds = 0.12): boolean {
     if (!this.ctx) return false;
     return this.nextTime > this.ctx.currentTime - tailSeconds;
+  }
+
+  /** Appelé une fois quand la file de lecture est vide. */
+  setDrainHandler(handler: (() => void) | null) {
+    this.onDrain = handler;
+  }
+
+  private scheduleDrainWatch() {
+    if (this.drainTimer != null) window.clearTimeout(this.drainTimer);
+    if (!this.ctx) return;
+    const waitMs = Math.max(40, (this.nextTime - this.ctx.currentTime) * 1000 + 80);
+    this.drainTimer = window.setTimeout(() => {
+      this.drainTimer = null;
+      if (!this.isPlaying(0)) this.onDrain?.();
+      else this.scheduleDrainWatch();
+    }, waitMs);
   }
 
   play(pcm: Int16Array, sampleRate: number) {
@@ -121,9 +147,14 @@ class PcmPlayer {
     src.onended = () => {
       this.sources = this.sources.filter((s) => s !== src);
     };
+    this.scheduleDrainWatch();
   }
 
   interrupt() {
+    if (this.drainTimer != null) {
+      window.clearTimeout(this.drainTimer);
+      this.drainTimer = null;
+    }
     for (const s of this.sources) {
       try {
         s.stop();
@@ -136,6 +167,7 @@ class PcmPlayer {
   }
 
   async dispose() {
+    this.onDrain = null;
     this.interrupt();
     if (this.ctx) {
       try {
@@ -156,9 +188,11 @@ export class LiveVoiceSession {
   private player = new PcmPlayer();
   private active = false;
   private assistantSpeaking = false;
+  private pendingTurnComplete = false;
+  private muteUntil = 0;
   private chunksSent = 0;
   private generation = 0;
-  /** Plancher de bruit estimé, base du seuil de barge-in. */
+  /** Plancher de bruit estimé hors lecture (ne jamais apprendre depuis l'écho). */
   private noiseFloor = 0.01;
   private echoFramesSkipped = 0;
   private readonly apiBase?: string;
@@ -170,7 +204,7 @@ export class LiveVoiceSession {
   }
 
   get isActive() {
-    return this.active;
+    return this.active && this.ws?.readyState === WebSocket.OPEN;
   }
 
   get audioChunksSent() {
@@ -182,6 +216,8 @@ export class LiveVoiceSession {
     const gen = ++this.generation;
     this.active = true;
     this.assistantSpeaking = false;
+    this.pendingTurnComplete = false;
+    this.muteUntil = 0;
     this.chunksSent = 0;
     this.noiseFloor = 0.01;
     this.echoFramesSkipped = 0;
@@ -193,11 +229,39 @@ export class LiveVoiceSession {
     const ws = new WebSocket(url);
     this.ws = ws;
 
+    const finishSpeaking = () => {
+      if (gen !== this.generation) return;
+      this.assistantSpeaking = false;
+      this.muteUntil = performance.now() + POST_PLAYBACK_MUTE_MS;
+      this.noiseFloor = Math.min(this.noiseFloor, 0.02);
+      handlers.onSpeaking?.(false);
+      if (this.pendingTurnComplete) {
+        this.pendingTurnComplete = false;
+        handlers.onTurnComplete?.();
+      }
+    };
+
+    this.player.setDrainHandler(finishSpeaking);
+
     const ready = new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(
         () => reject(new Error("Connexion Live timeout (Gemini / API)")),
         15000,
       );
+      let settled = false;
+      const settleOk = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve();
+      };
+      const settleErr = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        reject(err);
+      };
+
       ws.onopen = () => {
         if (gen !== this.generation) return;
         ws.send(JSON.stringify({ type: "start", language }));
@@ -212,10 +276,9 @@ export class LiveVoiceSession {
         }
         const type = String(msg.type || "");
         if (type === "ready" || type === "setup_complete") {
-          window.clearTimeout(timer);
           handlers.onReady?.({ model: typeof msg.model === "string" ? msg.model : undefined });
           // Ne résoudre qu'une fois (ready suffit pour démarrer le micro).
-          if (type === "ready") resolve();
+          if (type === "ready") settleOk();
           return;
         }
         if (type === "audio" && typeof msg.data === "string") {
@@ -224,15 +287,19 @@ export class LiveVoiceSession {
           const m = /rate=(\d+)/.exec(mime);
           if (m) rate = Number(m[1]) || 24000;
           this.assistantSpeaking = true;
+          this.pendingTurnComplete = false;
           handlers.onSpeaking?.(true);
           this.player.play(base64ToInt16(msg.data), rate);
           return;
         }
         if (type === "interrupted") {
-          this.assistantSpeaking = false;
           this.player.interrupt();
-          handlers.onSpeaking?.(false);
-          handlers.onInterrupted?.();
+          const hadPending = this.pendingTurnComplete;
+          finishSpeaking();
+          // Si un turn_complete était en attente, finishSpeaking a déjà
+          // poussé les transcriptions. Sinon, on se contente de repasser
+          // en écoute sans vider le fil trop tôt.
+          if (!hadPending) handlers.onInterrupted?.();
           return;
         }
         if (type === "transcript") {
@@ -253,24 +320,50 @@ export class LiveVoiceSession {
           return;
         }
         if (type === "turn_complete") {
-          this.assistantSpeaking = false;
-          handlers.onSpeaking?.(false);
-          handlers.onTurnComplete?.();
+          // Le serveur a fini, mais le tampon local peut encore parler 1–2 s.
+          // On n'annonce la fin du tour qu'après la vraie fin de lecture —
+          // sinon l'UI dit « j'écoute » alors qu'Ahyème parle encore, et le
+          // micro se rouvre sur l'écho → Gemini coupe la session.
+          if (this.player.isPlaying()) {
+            this.pendingTurnComplete = true;
+          } else {
+            finishSpeaking();
+            handlers.onTurnComplete?.();
+          }
+          return;
+        }
+        if (type === "session_ended") {
+          const message =
+            typeof msg.message === "string"
+              ? msg.message
+              : "Session Live terminée — retouchez la bulle pour reprendre";
+          this.active = false;
+          handlers.onDisconnected?.(message);
           return;
         }
         if (type === "error") {
-          window.clearTimeout(timer);
           const message = typeof msg.message === "string" ? msg.message : "Live error";
           handlers.onError?.(message);
-          reject(new Error(message));
+          settleErr(new Error(message));
         }
       };
       ws.onerror = () => {
-        window.clearTimeout(timer);
-        reject(new Error("WebSocket Live erreur — API sur :8020 ?"));
+        settleErr(new Error("WebSocket Live erreur — API sur :8020 ?"));
       };
-      ws.onclose = () => {
-        if (gen === this.generation) this.active = false;
+      ws.onclose = (ev) => {
+        if (gen !== this.generation) return;
+        const wasActive = this.active;
+        this.active = false;
+        if (!settled) {
+          settleErr(new Error("Connexion Live fermée avant prêt"));
+          return;
+        }
+        // Fermeture inattendue après démarrage : l'UI restait « Live actif ».
+        if (wasActive) {
+          handlers.onDisconnected?.(
+            ev.reason || `Connexion Live interrompue (code ${ev.code})`,
+          );
+        }
       };
     });
 
@@ -311,12 +404,9 @@ export class LiveVoiceSession {
     const processor = micCtx.createScriptProcessor(4096, 1, 1);
     this.processor = processor;
 
-    // Pas de gate quand l'assistante se tait : Gemini Live fait le VAD serveur
-    // et un gate trop haut (ex. 0.055) bloquait la parole faible.
-    // En revanche, PENDANT qu'elle parle, le haut-parleur revient dans le micro
-    // malgré echoCancellation : Gemini l'interprète comme une interruption et
-    // hache sa propre réponse. On n'envoie donc que ce qui dépasse nettement le
-    // bruit ambiant — le barge-in reste possible en parlant normalement.
+    // Pendant la lecture : micro quasi-muet sauf vraie interruption.
+    // Après lecture : court silence pour ne pas renvoyer la traîne du HP.
+    // Hors lecture : tout part — Gemini Live fait le VAD serveur.
     processor.onaudioprocess = (event) => {
       if (gen !== this.generation) return;
       if (!this.active || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
@@ -328,9 +418,13 @@ export class LiveVoiceSession {
       const peak = peakLevel(input);
       handlers.onLevel?.(peak);
 
-      if (this.player.isPlaying()) {
-        this.noiseFloor = Math.min(this.noiseFloor, peak) * 0.98 + peak * 0.02;
-        const bargeInThreshold = Math.max(BARGE_IN_MIN_PEAK, this.noiseFloor * 3.5);
+      const playing = this.player.isPlaying() || this.assistantSpeaking;
+      if (playing) {
+        // N'apprendre le bruit ambiant QUE hors écho (pics bas).
+        if (peak < 0.04) {
+          this.noiseFloor = this.noiseFloor * 0.9 + peak * 0.1;
+        }
+        const bargeInThreshold = Math.max(BARGE_IN_MIN_PEAK, this.noiseFloor * 4);
         if (peak < bargeInThreshold) {
           this.echoFramesSkipped += 1;
           if (this.echoFramesSkipped % 80 === 0) {
@@ -340,6 +434,9 @@ export class LiveVoiceSession {
           }
           return;
         }
+        handlers.onDebug?.(`Barge-in ${peak.toFixed(3)} ≥ ${bargeInThreshold.toFixed(3)}`);
+      } else if (performance.now() < this.muteUntil) {
+        return;
       } else {
         this.noiseFloor = this.noiseFloor * 0.95 + Math.min(peak, 0.05) * 0.05;
       }
@@ -378,6 +475,8 @@ export class LiveVoiceSession {
     this.generation += 1;
     this.active = false;
     this.assistantSpeaking = false;
+    this.pendingTurnComplete = false;
+    this.muteUntil = 0;
     try {
       if (this.ws?.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ type: "end" }));
@@ -409,6 +508,7 @@ export class LiveVoiceSession {
       this.micCtx = null;
     }
     await this.player.dispose();
+    this.player = new PcmPlayer();
   }
 }
 

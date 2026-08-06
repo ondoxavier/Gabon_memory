@@ -180,6 +180,23 @@ export default function AssistantStage({ notify }: Props) {
     setMicLevel(0);
   }, []);
 
+  // Si la socket meurt sans callback, l'UI ne doit pas rester « Live actif ».
+  useEffect(() => {
+    if (!liveActive) return;
+    const id = window.setInterval(() => {
+      const session = liveRef.current;
+      if (session && !session.isActive) {
+        liveRef.current = null;
+        setLiveActive(false);
+        setListening(false);
+        setSpeaking(false);
+        setMicLevel(0);
+        setStatus("Live interrompu — touchez la bulle pour reprendre");
+      }
+    }, 1500);
+    return () => window.clearInterval(id);
+  }, [liveActive]);
+
   const startLive = useCallback(async () => {
     if (liveRef.current?.isActive || textModeRef.current) return;
     const session = new LiveVoiceSession(apiBaseRef.current);
@@ -261,7 +278,27 @@ export default function AssistantStage({ notify }: Props) {
           setListening(true);
           setStatus("Live — continuez, je vous écoute");
         },
+        onDisconnected: (reason: string) => {
+          // La socket est morte : l'UI ne doit plus afficher « Live actif ».
+          liveRef.current = null;
+          setLiveActive(false);
+          setListening(false);
+          setSpeaking(false);
+          setMicLevel(0);
+          setStatus("Live interrompu — touchez la bulle pour reprendre");
+          notify(reason || "Connexion Live interrompue");
+        },
         onError: (msg: string) => {
+          if (/retouchez la bulle|session live termin/i.test(msg)) {
+            liveRef.current = null;
+            setLiveActive(false);
+            setListening(false);
+            setSpeaking(false);
+            setMicLevel(0);
+            setStatus("Live interrompu — touchez la bulle pour reprendre");
+            notify(msg);
+            return;
+          }
           notify(msg);
           setBackendOnline(false);
           setLiveActive(false);
@@ -272,6 +309,14 @@ export default function AssistantStage({ notify }: Props) {
           if (typeof console !== "undefined") console.debug("[Moov Live]", msg);
         },
       });
+      // Garde-fou : si la session meurt sans passer par onDisconnected
+      // (race stop/close), resynchroniser l'UI.
+      if (!session.isActive && liveRef.current === session) {
+        liveRef.current = null;
+        setLiveActive(false);
+        setListening(false);
+        setSpeaking(false);
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Live indisponible";
       const name = error instanceof DOMException ? error.name : "";

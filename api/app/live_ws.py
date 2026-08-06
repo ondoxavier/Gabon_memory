@@ -653,18 +653,14 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     sc = data.get("serverContent") or {}
                     if sc.get("interrupted"):
                         now = time.monotonic()
-                        # L'ordre d'arrêt part toujours au client : le retenir
-                        # laisserait l'audio déjà tamponné continuer alors que
-                        # l'utilisateur a repris la parole.
-                        await _send(websocket, {"type": "interrupted"})
-                        # Le démontage de la socket ElevenLabs, lui, est coûteux :
-                        # sur une rafale d'interruptions (écho de la voix de
-                        # l'assistante capté par le micro) une seule suffit.
-                        if eleven_bridge:
-                            if now - last_interrupt < _INTERRUPT_DEBOUNCE:
-                                logger.debug("Démontage ElevenLabs ignoré (rafale)")
-                            else:
-                                last_interrupt = now
+                        if now - last_interrupt < _INTERRUPT_DEBOUNCE:
+                            # Rafale d'écho : ne pas spammer le client (chaque
+                            # interrupted coupe la lecture locale).
+                            logger.debug("Interruption Live ignorée (rafale)")
+                        else:
+                            last_interrupt = now
+                            await _send(websocket, {"type": "interrupted"})
+                            if eleven_bridge:
                                 # Attendu, pas en tâche détachée : garantit l'ordre
                                 # avec les envois de texte du tour suivant.
                                 await eleven_bridge.interrupt()
@@ -794,19 +790,36 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             {"type": "error", "message": str(data["error"])},
                         )
 
+            client_task = asyncio.create_task(
+                client_to_gemini(), name="client_to_gemini"
+            )
+            gemini_task = asyncio.create_task(
+                gemini_to_client(), name="gemini_to_client"
+            )
             done, pending = await asyncio.wait(
-                [
-                    asyncio.create_task(client_to_gemini()),
-                    asyncio.create_task(gemini_to_client()),
-                ],
+                [client_task, gemini_task],
                 return_when=asyncio.FIRST_COMPLETED,
             )
             for task in pending:
                 task.cancel()
+            gemini_ended_first = gemini_task in done and gemini_task.exception() is None
             for task in done:
                 exc = task.exception()
                 if exc:
                     raise exc
+            # Gemini a fermé le flux (souvent après une auto-coupure sur écho) :
+            # prévenir le client pour qu'il ne reste pas « Live actif » à vide.
+            if gemini_ended_first:
+                try:
+                    await _send(
+                        websocket,
+                        {
+                            "type": "session_ended",
+                            "message": "Session Live terminée — retouchez la bulle pour reprendre",
+                        },
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
     except WebSocketDisconnect:
         return
     except Exception as exc:  # noqa: BLE001
