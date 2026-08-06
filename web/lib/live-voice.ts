@@ -30,11 +30,17 @@ const BARGE_IN_MIN_PEAK = 0.22;
 /** Après la fin de lecture, silence micro court pour ne pas renvoyer la traîne. */
 const POST_PLAYBACK_MUTE_MS = 280;
 
+/** Une variable Vercel « sensible » est bakée comme `[SENSITIVE]` : à écarter. */
+function usableOrigin(value?: string): string {
+  const trimmed = (value || "").trim();
+  return /^(https?|wss?):\/\//.test(trimmed) ? trimmed : "";
+}
+
 function moovWsOrigin(apiBase?: string): string {
   const http = (
-    apiBase ||
-    process.env.NEXT_PUBLIC_MOOV_API_URL ||
-    process.env.NEXT_PUBLIC_MOOV_WS_ORIGIN ||
+    usableOrigin(apiBase) ||
+    usableOrigin(process.env.NEXT_PUBLIC_MOOV_API_URL) ||
+    usableOrigin(process.env.NEXT_PUBLIC_MOOV_WS_ORIGIN) ||
     (process.env.NODE_ENV === "production" ? DEFAULT_DEPLOYED_API : "http://127.0.0.1:8020")
   ).replace(/\/$/, "");
   if (http.startsWith("ws")) return http;

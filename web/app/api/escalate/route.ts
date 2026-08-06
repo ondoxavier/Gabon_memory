@@ -1,24 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticatedUser } from "../../../lib/server/auth";
-import { moovApiEscalate } from "../../../lib/server/moov-api";
-import { PROVISIONAL_USERS } from "../../../lib/provisional-users";
+import { z } from "zod";
+import { authenticatedUser, serviceUser } from "../../../lib/server/auth";
+import { createTicket } from "../../../lib/server/ticketing";
+import { errorResponse, parseBody } from "../../../lib/server/route";
+import { TICKET_CATEGORIES } from "../../../lib/schemas/support";
+import { customerId } from "../../../lib/schemas/common";
 
+const escalateSchema = z.object({
+  conversationId: z.string().trim().max(120).optional(),
+  reason: z.string().trim().min(3, "Motif d’escalade manquant.").max(2000),
+  summary: z.string().trim().max(160).optional(),
+  category: z.enum(TICKET_CATEGORIES).optional(),
+  customerId,
+});
+
+/**
+ * L'escalade depuis l'assistant crée une réclamation dans le même référentiel
+ * que l'écran Assistance : le client doit retrouver son ticket quel que soit
+ * le canal par lequel il l'a ouvert. L'appel vient soit du navigateur, soit du
+ * service assistant FastAPI porteur de la clé de service.
+ */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const user = await authenticatedUser(request).catch(() => undefined);
-    const provisional = user && Object.values(PROVISIONAL_USERS).find((u) => u.id === user.id);
-    const ticket = await moovApiEscalate({
-      conversationId: body.conversationId,
-      userId: user?.id || provisional?.id || body.userId,
-      reason: body.reason,
-      summary: body.summary,
+    const input = await parseBody(request, escalateSchema);
+    const user = request.headers.get("x-service-key") && input.customerId
+      ? await serviceUser(request, input.customerId)
+      : await authenticatedUser(request, input.customerId);
+    const ticket = await createTicket({
+      customerId: user.phone,
+      category: input.category ?? "autre",
+      description: input.reason,
+      summary: input.summary,
+      conversationId: input.conversationId,
+      channel: "assistant",
     });
-    return NextResponse.json(ticket, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(ticket, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Escalade impossible" },
-      { status: 502 },
-    );
+    return errorResponse(error);
   }
 }

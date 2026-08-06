@@ -7,12 +7,15 @@
     "dev:turbo": "next dev --turbopack",
     "dev:webpack": "next dev --webpack",
     "build": "next build",
+    "vercel-build": "node scripts/migrate-if-configured.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },
   "dependencies": {
@@ -29,6 +32,7 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "tesseract.js": "^7.0.0",
+    "web-push": "^3.6.7",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -36,6 +40,9 @@
     "@types/pg": "^8.20.0",
     "@types/react": "^19.0.3",
     "@types/react-dom": "^19.0.2",
+    "@types/web-push": "^3.6.4",
+    "playwright": "^1.62.1",
+    "tsx": "^4.23.9",
     "typescript": "^5.7.2",
     "vitest": "^4.1.10"
   }

@@ -1,0 +1,165 @@
+{
+  "$comment": "Source unique de verite du mode demonstration Moov Assist. Editer uniquement ce fichier, puis lancer scripts/sync_sandbox_data.sh pour propager vers web/ et api/ (chaque service est deploye depuis son propre sous-dossier).",
+  "version": 1,
+  "currency": "XAF",
+  "demoOtp": "123456",
+  "accounts": [
+    {
+      "id": "user-jean-direl",
+      "displayName": "Jean Direl",
+      "phone": "06123456",
+      "phoneE164": "+24106123456",
+      "initials": "JD",
+      "locale": "fr",
+      "role": "CUSTOMER",
+      "preferredChannel": "voice",
+      "wallet": {
+        "balance": 1248500,
+        "pinStatus": "ok",
+        "pinAttemptsLeft": 3,
+        "simStatus": "active",
+        "pukLocked": false,
+        "segment": "premium",
+        "avgMonthlySpend": 185000,
+        "txPerWeek": 4.2
+      },
+      "transactions": [
+        { "reference": "TX-7842", "label": "Supermarché Mbolo", "amount": 28500, "direction": "DEBIT", "type": "MERCHANT_PAYMENT", "category": "achat", "ageHours": 20 },
+        { "reference": "TX-7794", "label": "Alain N.", "amount": 75000, "direction": "CREDIT", "type": "TRANSFER", "category": "reçu", "ageHours": 38 },
+        { "reference": "TX-7701", "label": "Canal+", "amount": 15000, "direction": "DEBIT", "type": "BILL_PAYMENT", "category": "facture", "provider": "Canal+", "ageHours": 96 },
+        { "reference": "TX-7610", "label": "Recharge *555#", "amount": 5000, "direction": "DEBIT", "type": "AIRTIME", "category": "airtime", "ageHours": 150 },
+        { "reference": "TX-7522", "label": "Marché Mont-Bouët", "amount": 12800, "direction": "DEBIT", "type": "MERCHANT_PAYMENT", "category": "achat", "ageHours": 240 },
+        { "reference": "TX-7400", "label": "Salaire", "amount": 450000, "direction": "CREDIT", "type": "DEPOSIT", "category": "reçu", "ageHours": 500 }
+      ],
+      "notifications": [
+        { "type": "transaction", "title": "Paiement Canal+ confirmé", "body": "15 000 FCFA débités pour votre abonnement Canal+.", "link": "/payments", "severity": "info", "read": true, "ageHours": 52 },
+        { "type": "offer", "title": "Cashback Moov Money", "body": "2 % de cashback sur vos paiements marchands cette semaine.", "link": "/offers", "severity": "success", "read": false, "ageHours": 20 },
+        { "type": "security", "title": "Nouvelle connexion", "body": "Connexion depuis un navigateur Chrome à Libreville.", "link": "/security", "severity": "warning", "read": false, "ageHours": 4 }
+      ],
+      "tickets": [
+        {
+          "reference": "MV-2026-10482",
+          "category": "transfert",
+          "description": "Un transfert de 30 000 FCFA vers le 06555112 est resté en attente depuis hier soir.",
+          "summary": "Transfert en attente de confirmation opérateur",
+          "status": "IN_PROGRESS",
+          "channel": "assistant",
+          "ageHours": 30,
+          "events": [
+            { "status": "OPEN", "note": "Réclamation créée depuis l’assistant Moov Assist.", "author": "assistant", "ageHours": 30 },
+            { "status": "IN_PROGRESS", "note": "Prise en charge par le service client Moov Money.", "author": "Service client Moov Money", "ageHours": 26 },
+            { "status": "IN_PROGRESS", "note": "Vérification du statut auprès de la plateforme de paiement en cours.", "author": "Service client Moov Money", "ageHours": 6 }
+          ]
+        }
+      ],
+      "kyc": {
+        "reference": "KYC-10024881",
+        "documentType": "CNI",
+        "status": "APPROVED",
+        "confidence": 0.94,
+        "ageHours": 720,
+        "events": [
+          { "status": "PENDING_REVIEW", "note": "Dossier soumis avec CNI et justificatif de domicile.", "ageHours": 744 },
+          { "status": "APPROVED", "note": "Identité vérifiée. Plafonds de compte relevés.", "ageHours": 720 }
+        ]
+      }
+    },
+    {
+      "id": "user-christian-beyeme",
+      "displayName": "Christian BEYEME",
+      "phone": "06123457",
+      "phoneE164": "+24106123457",
+      "initials": "CB",
+      "locale": "fr",
+      "role": "ADMIN",
+      "preferredChannel": "voice",
+      "wallet": {
+        "balance": 382750,
+        "pinStatus": "locked",
+        "pinAttemptsLeft": 0,
+        "simStatus": "active",
+        "pukLocked": false,
+        "segment": "standard",
+        "avgMonthlySpend": 96000,
+        "txPerWeek": 2.8
+      },
+      "transactions": [
+        { "reference": "TX-8811", "label": "Uber Eats", "amount": 8200, "direction": "DEBIT", "type": "MERCHANT_PAYMENT", "category": "achat", "ageHours": 14 },
+        { "reference": "TX-8790", "label": "Marie O.", "amount": 25000, "direction": "DEBIT", "type": "TRANSFER", "category": "envoi", "recipient": "06555201", "ageHours": 60 },
+        { "reference": "TX-8702", "label": "SEEG", "amount": 18400, "direction": "DEBIT", "type": "BILL_PAYMENT", "category": "facture", "provider": "SEEG", "ageHours": 180 },
+        { "reference": "TX-8601", "label": "Dépôt agent", "amount": 100000, "direction": "CREDIT", "type": "DEPOSIT", "category": "reçu", "ageHours": 420 }
+      ],
+      "notifications": [
+        { "type": "security", "title": "Code PIN verrouillé", "body": "Trois tentatives incorrectes. Un conseiller doit valider la réinitialisation.", "link": "/support", "severity": "critical", "read": false, "ageHours": 12 },
+        { "type": "transaction", "title": "Facture SEEG réglée", "body": "18 400 FCFA débités pour votre facture SEEG.", "link": "/payments", "severity": "info", "read": true, "ageHours": 500 }
+      ],
+      "tickets": [
+        {
+          "reference": "MV-2026-10517",
+          "category": "pin",
+          "description": "Mon code PIN Moov Money est verrouillé après trois tentatives.",
+          "summary": "Déblocage de code PIN",
+          "status": "WAITING_CUSTOMER",
+          "channel": "app",
+          "ageHours": 11,
+          "events": [
+            { "status": "OPEN", "note": "Réclamation créée depuis l’écran Assistance.", "author": "client", "ageHours": 11 },
+            { "status": "WAITING_CUSTOMER", "note": "Pièce d’identité demandée pour valider la réinitialisation.", "author": "Service client Moov Money", "ageHours": 8 }
+          ]
+        }
+      ],
+      "kyc": {
+        "reference": "KYC-10025104",
+        "documentType": "CNI",
+        "status": "PENDING_REVIEW",
+        "confidence": 0.71,
+        "ageHours": 9,
+        "events": [
+          { "status": "PENDING_REVIEW", "note": "Dossier soumis, en attente de revue par un agent.", "ageHours": 9 }
+        ]
+      }
+    },
+    {
+      "id": "user-xavier-ondo",
+      "displayName": "Xavier Ondo",
+      "phone": "06123458",
+      "phoneE164": "+24106123458",
+      "initials": "XO",
+      "locale": "fr",
+      "role": "CUSTOMER",
+      "preferredChannel": "voice",
+      "wallet": {
+        "balance": 56200,
+        "pinStatus": "ok",
+        "pinAttemptsLeft": 2,
+        "simStatus": "puk_required",
+        "pukLocked": true,
+        "segment": "mass",
+        "avgMonthlySpend": 42000,
+        "txPerWeek": 1.5
+      },
+      "transactions": [
+        { "reference": "TX-9102", "label": "Boutique Owendo", "amount": 3500, "direction": "DEBIT", "type": "MERCHANT_PAYMENT", "category": "achat", "ageHours": 9 },
+        { "reference": "TX-9055", "label": "Transfert reçu", "amount": 20000, "direction": "CREDIT", "type": "TRANSFER", "category": "reçu", "ageHours": 100 },
+        { "reference": "TX-9001", "label": "Airtime", "amount": 2000, "direction": "DEBIT", "type": "AIRTIME", "category": "airtime", "ageHours": 260 }
+      ],
+      "notifications": [
+        { "type": "security", "title": "SIM bloquée — code PUK requis", "body": "Un agent Moov doit vérifier votre identité pour vous communiquer le PUK.", "link": "/support", "severity": "critical", "read": false, "ageHours": 3 }
+      ],
+      "tickets": [],
+      "kyc": null
+    }
+  ],
+  "offerCatalog": [
+    { "id": "hl-5h", "title": "Heures Liberté 5 h", "description": "Appels illimités le week-end vers tous les réseaux Gabon.", "price": "5 000 XAF", "priceAmount": 5000, "color": "orange", "category": "forfait", "segments": ["premium", "standard"] },
+    { "id": "hl-1h", "title": "Heures Liberté 1 h", "description": "Idéal pour rester joignable toute la journée.", "price": "1 000 XAF", "priceAmount": 1000, "color": "blue", "category": "forfait", "segments": ["mass", "standard"] },
+    { "id": "data-3go", "title": "Pass Data 3 Go", "description": "Valable 7 jours. Activation par *555*4#.", "price": "3 000 XAF", "priceAmount": 3000, "color": "blue", "category": "data", "segments": ["premium", "standard"] },
+    { "id": "data-1go", "title": "Pass Data 1 Go", "description": "Valable 24 h. Activation par *555*4#.", "price": "1 000 XAF", "priceAmount": 1000, "color": "blue", "category": "data", "segments": ["standard", "mass"] },
+    { "id": "mm-cashback", "title": "Cashback Moov Money", "description": "2 % reversés sur vos paiements marchands cette semaine.", "price": "Offert", "priceAmount": null, "color": "teal", "category": "moov-money", "segments": ["premium"] },
+    { "id": "airtime-20", "title": "20 % de crédit offert", "description": "Sur votre prochaine recharge de 5 000 FCFA ou plus.", "price": "Offert", "priceAmount": null, "color": "green", "category": "moov-money", "segments": ["premium", "standard", "mass"] },
+    { "id": "savings-school", "title": "Objectif rentrée scolaire", "description": "Mettez automatiquement 10 000 FCFA de côté chaque semaine.", "price": "10 000 XAF / semaine", "priceAmount": 10000, "color": "gold", "category": "epargne", "segments": ["premium", "standard"] },
+    { "id": "canal-free", "title": "Canal+ sans frais", "description": "Réglez votre abonnement depuis Moov Assist sans frais de service.", "price": "Offert", "priceAmount": null, "color": "blue", "category": "facture", "segments": ["premium", "standard"] },
+    { "id": "unlock-assist", "title": "Déblocage du code PIN", "description": "Votre code PIN est verrouillé. Un conseiller peut vous guider pas à pas.", "price": "Assistance", "priceAmount": null, "color": "orange", "category": "assistance", "segments": [], "condition": "pinLocked" },
+    { "id": "sim-help", "title": "Assistance SIM / PUK", "description": "Pour le code PUK, un agent Moov doit d’abord vérifier votre identité.", "price": "Conseiller", "priceAmount": null, "color": "orange", "category": "assistance", "segments": [], "condition": "pukLocked" }
+  ]
+}

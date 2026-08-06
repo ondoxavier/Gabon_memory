@@ -1,78 +1,215 @@
-import { apiFetch, bearerHeaders } from "./http";
+import { apiFetch } from "./http";
 import { db, hasDatabase } from "./db";
 import { audit } from "./audit";
+import { notify } from "./notifications";
+import { isSimulated, liveEndpoint, liveHeaders, requireMode } from "./providers";
+import { applyMovement, listMovements, readWallet, sandboxReference, type Movement } from "./sandbox/ledger";
 
-export type TransactionRequest = { recipient: string; amount: number; idempotencyKey: string; channel: "chat"|"app"; confirmationToken: string };
+export type TransactionRequest = { recipient: string; amount: number; idempotencyKey: string; channel: "chat" | "app"; confirmationToken: string };
+export type BillRequest = { provider: string; reference: string; amount: number; confirmationToken: string; idempotencyKey: string };
+export type AirtimeRequest = { recipient: string; amount: number; confirmationToken: string; idempotencyKey: string };
 
-const mock = {
-  balance: { available: 1248500, currency: "XAF", updatedAt: new Date().toISOString() },
-  transactions: [
-    { id: "TX-2026-7842", label: "Supermarché Mbolo", amount: -28500, status: "completed", createdAt: "2026-07-17T11:42:00Z" },
-    { id: "TX-2026-7794", label: "Alain N.", amount: 75000, status: "completed", createdAt: "2026-07-16T18:10:00Z" },
-  ]
+export type Balance = {
+  available: number;
+  currency: string;
+  updatedAt: string;
+  pinStatus: string;
+  simStatus: string;
+  segment: string;
+  simulated: boolean;
 };
 
-function configured() { return Boolean(process.env.MOOV_MONEY_API_URL && process.env.MOOV_MONEY_API_KEY); }
-function requireConfigured() {
-  if (!configured() && process.env.NODE_ENV === "production") {
-    throw new Error("Moov Money n’est pas configuré. Aucune donnée ou transaction simulée n’est autorisée en production.");
+export type MovementList = { items: Movement[]; simulated: boolean };
+
+export type Receipt = {
+  id: string;
+  reference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  recipient?: string | null;
+  provider?: string | null;
+  createdAt: string;
+  simulated: boolean;
+};
+
+const DOMAIN = "money" as const;
+
+function formatXaf(amount: number) {
+  return `${Math.round(amount).toLocaleString("fr-FR").replace(/\u202f|\u00a0/g, " ")} FCFA`;
+}
+
+export async function getBalance(customerId: string): Promise<Balance> {
+  const mode = requireMode(DOMAIN);
+  if (mode === "live") {
+    const remote = await apiFetch<Omit<Balance, "simulated">>("Moov Money", liveEndpoint(DOMAIN, `/v1/customers/${encodeURIComponent(customerId)}/balance`), { headers: liveHeaders(DOMAIN) });
+    return { ...remote, simulated: false };
   }
-}
-function endpoint(path: string) { return `${process.env.MOOV_MONEY_API_URL}${path}`; }
-function headers() { return bearerHeaders(process.env.MOOV_MONEY_API_KEY); }
-
-export async function getBalance(customerId: string) {
-  requireConfigured();
-  if (!configured()) return { ...mock.balance, mock: true };
-  return apiFetch("Moov Money", endpoint(`/v1/customers/${encodeURIComponent(customerId)}/balance`), { headers: headers() });
-}
-
-export async function getTransactions(customerId: string) {
-  requireConfigured();
-  if (!configured()) return { items: mock.transactions, mock: true };
-  return apiFetch("Moov Money", endpoint(`/v1/customers/${encodeURIComponent(customerId)}/transactions`), { headers: headers() });
+  const wallet = await readWallet(customerId);
+  return {
+    available: wallet.balance,
+    currency: wallet.currency,
+    updatedAt: wallet.updatedAt,
+    pinStatus: wallet.pinStatus,
+    simStatus: wallet.simStatus,
+    segment: wallet.segment,
+    simulated: true,
+  };
 }
 
-export async function initiateTransfer(customerId: string, input: TransactionRequest) {
-  requireConfigured();
-  if (!input.confirmationToken) throw new Error("Une confirmation forte est obligatoire.");
-  const result = configured() ? await apiFetch<{ id: string; status: string }>("Moov Money", endpoint("/v1/transfers"), { method: "POST", headers: { ...headers(), "Idempotency-Key": input.idempotencyKey }, body: JSON.stringify({ customerId, ...input }) }) : { id: `MOOV-${Date.now()}`, status: "completed" };
-  if (hasDatabase()) {
-    const user = await db().user.upsert({ where: { phone: customerId }, update: {}, create: { phone: customerId } });
-    const transaction = await db().transaction.upsert({ where: { idempotencyKey: input.idempotencyKey }, update: { externalId: result.id, status: result.status === "completed" ? "COMPLETED" : "PROCESSING" }, create: { reference: result.id, externalId: result.id, type: "TRANSFER", status: result.status === "completed" ? "COMPLETED" : "PROCESSING", amount: input.amount, recipient: input.recipient, idempotencyKey: input.idempotencyKey, userId: user.id } });
-    await audit("transaction.transfer", "transaction", result.status, { userId: user.id, resourceId: transaction.id, metadata: { reference: result.id, amount: input.amount, recipient: input.recipient } });
+export async function getTransactions(customerId: string, limit = 20): Promise<MovementList> {
+  const mode = requireMode(DOMAIN);
+  if (mode === "live") {
+    const remote = await apiFetch<{ items: Movement[] }>("Moov Money", liveEndpoint(DOMAIN, `/v1/customers/${encodeURIComponent(customerId)}/transactions`), { headers: liveHeaders(DOMAIN) });
+    return { items: remote.items ?? [], simulated: false };
   }
-  return { ...result, amount: input.amount, currency: "XAF", persisted: hasDatabase(), mock: !configured() };
+  return { items: await listMovements(customerId, limit), simulated: true };
 }
 
-export async function payBill(customerId: string, input: { provider: string; reference: string; amount: number; confirmationToken: string; idempotencyKey: string }) {
-  requireConfigured();
-  if (!input.confirmationToken) throw new Error("Une confirmation forte est obligatoire.");
-  const result = configured() ? await apiFetch<{ id: string; status: string }>("Moov Money", endpoint("/v1/bills/payments"), { method: "POST", headers: { ...headers(), "Idempotency-Key": input.idempotencyKey }, body: JSON.stringify({ customerId, ...input }) }) : { id: `BILL-${Date.now()}`, status: "completed" };
-  if (hasDatabase()) {
-    const user = await db().user.upsert({ where: { phone: customerId }, update: {}, create: { phone: customerId } });
-    const transaction = await db().transaction.upsert({ where: { idempotencyKey: input.idempotencyKey }, update: { externalId: result.id, status: result.status === "completed" ? "COMPLETED" : "PROCESSING" }, create: { reference: result.id, externalId: result.id, type: "BILL_PAYMENT", status: result.status === "completed" ? "COMPLETED" : "PROCESSING", amount: input.amount, provider: input.provider, idempotencyKey: input.idempotencyKey, userId: user.id } });
-    await audit("transaction.bill", "transaction", result.status, { userId: user.id, resourceId: transaction.id, metadata: { reference: result.id, amount: input.amount, provider: input.provider } });
-  }
-  return { ...result, provider: input.provider, reference: input.reference, amount: input.amount, currency: "XAF", persisted: hasDatabase(), mock: !configured() };
+async function persistLiveMovement(
+  customerId: string,
+  result: { id: string; status: string },
+  input: { type: "TRANSFER" | "AIRTIME" | "BILL_PAYMENT"; amount: number; recipient?: string; provider?: string; idempotencyKey: string; label: string },
+) {
+  if (!hasDatabase()) return;
+  const user = await db().user.upsert({ where: { phone: customerId }, update: {}, create: { phone: customerId } });
+  const status = result.status === "completed" ? "COMPLETED" : "PROCESSING";
+  const transaction = await db().transaction.upsert({
+    where: { idempotencyKey: input.idempotencyKey },
+    update: { externalId: result.id, status },
+    create: {
+      reference: result.id,
+      externalId: result.id,
+      type: input.type,
+      direction: "DEBIT",
+      status,
+      amount: input.amount,
+      label: input.label,
+      recipient: input.recipient,
+      provider: input.provider,
+      idempotencyKey: input.idempotencyKey,
+      userId: user.id,
+    },
+  });
+  await audit(`transaction.${input.type.toLowerCase()}`, "transaction", result.status, {
+    userId: user.id,
+    resourceId: transaction.id,
+    metadata: { reference: result.id, amount: input.amount, recipient: input.recipient, provider: input.provider },
+  });
 }
 
-export async function purchaseAirtime(customerId: string, input: { recipient: string; amount: number; confirmationToken: string; idempotencyKey: string }) {
-  requireConfigured();
+async function announce(customerId: string, movement: Movement, title: string) {
+  await audit(`transaction.${movement.type.toLowerCase()}`, "transaction", movement.status, {
+    resourceId: movement.id,
+    metadata: { reference: movement.reference, amount: movement.amount, recipient: movement.recipient, provider: movement.provider },
+  });
+  await notify(customerId, {
+    type: "transaction",
+    title,
+    body: `${formatXaf(movement.amount)} · référence ${movement.reference}.`,
+    link: "/payments",
+    severity: "success",
+  });
+}
+
+function receipt(movement: Movement): Receipt {
+  return {
+    id: movement.id,
+    reference: movement.reference,
+    status: movement.status.toLowerCase(),
+    amount: movement.amount,
+    currency: movement.currency,
+    recipient: movement.recipient,
+    provider: movement.provider,
+    createdAt: movement.createdAt,
+    simulated: true,
+  };
+}
+
+export async function initiateTransfer(customerId: string, input: TransactionRequest): Promise<Receipt> {
+  const mode = requireMode(DOMAIN);
   if (!input.confirmationToken) throw new Error("Une confirmation forte est obligatoire.");
-  const result = configured() ? await apiFetch<{ id: string; status: string }>("Moov Money", endpoint("/v1/airtime/purchases"), {
-    method: "POST",
-    headers: { ...headers(), "Idempotency-Key": input.idempotencyKey },
-    body: JSON.stringify({ customerId, recipient: input.recipient, amount: input.amount }),
-  }) : { id: `AIR-${Date.now()}`, status: "completed" };
-  if (hasDatabase()) {
-    const user = await db().user.upsert({ where: { phone: customerId }, update: {}, create: { phone: customerId } });
-    const transaction = await db().transaction.upsert({
-      where: { idempotencyKey: input.idempotencyKey },
-      update: { externalId: result.id, status: result.status === "completed" ? "COMPLETED" : "PROCESSING" },
-      create: { reference: result.id, externalId: result.id, type: "AIRTIME", status: result.status === "completed" ? "COMPLETED" : "PROCESSING", amount: input.amount, recipient: input.recipient, idempotencyKey: input.idempotencyKey, userId: user.id },
+
+  if (mode === "live") {
+    const result = await apiFetch<{ id: string; status: string }>("Moov Money", liveEndpoint(DOMAIN, "/v1/transfers"), {
+      method: "POST",
+      headers: { ...liveHeaders(DOMAIN), "Idempotency-Key": input.idempotencyKey },
+      body: JSON.stringify({ customerId, ...input }),
     });
-    await audit("transaction.airtime", "transaction", result.status, { userId: user.id, resourceId: transaction.id, metadata: { reference: result.id, amount: input.amount, recipient: input.recipient } });
+    await persistLiveMovement(customerId, result, { type: "TRANSFER", amount: input.amount, recipient: input.recipient, idempotencyKey: input.idempotencyKey, label: `Transfert vers ${input.recipient}` });
+    return { id: result.id, reference: result.id, status: result.status, amount: input.amount, currency: "XAF", recipient: input.recipient, createdAt: new Date().toISOString(), simulated: false };
   }
-  return { ...result, recipient: input.recipient, amount: input.amount, currency: "XAF", persisted: hasDatabase(), mock: !configured() };
+
+  const movement = await applyMovement(customerId, {
+    type: "TRANSFER",
+    direction: "DEBIT",
+    amount: input.amount,
+    label: `Transfert vers ${input.recipient}`,
+    category: "envoi",
+    recipient: input.recipient,
+    idempotencyKey: input.idempotencyKey,
+    reference: sandboxReference("MOOV"),
+  });
+  await announce(customerId, movement, "Transfert envoyé");
+  return receipt(movement);
+}
+
+export async function payBill(customerId: string, input: BillRequest): Promise<Receipt> {
+  const mode = requireMode(DOMAIN);
+  if (!input.confirmationToken) throw new Error("Une confirmation forte est obligatoire.");
+
+  if (mode === "live") {
+    const result = await apiFetch<{ id: string; status: string }>("Moov Money", liveEndpoint(DOMAIN, "/v1/bills/payments"), {
+      method: "POST",
+      headers: { ...liveHeaders(DOMAIN), "Idempotency-Key": input.idempotencyKey },
+      body: JSON.stringify({ customerId, ...input }),
+    });
+    await persistLiveMovement(customerId, result, { type: "BILL_PAYMENT", amount: input.amount, provider: input.provider, idempotencyKey: input.idempotencyKey, label: `Facture ${input.provider}` });
+    return { id: result.id, reference: result.id, status: result.status, amount: input.amount, currency: "XAF", provider: input.provider, createdAt: new Date().toISOString(), simulated: false };
+  }
+
+  const movement = await applyMovement(customerId, {
+    type: "BILL_PAYMENT",
+    direction: "DEBIT",
+    amount: input.amount,
+    label: `Facture ${input.provider}`,
+    category: "facture",
+    provider: input.provider,
+    idempotencyKey: input.idempotencyKey,
+    reference: sandboxReference("BILL"),
+  });
+  await announce(customerId, movement, `Facture ${input.provider} réglée`);
+  return receipt(movement);
+}
+
+export async function purchaseAirtime(customerId: string, input: AirtimeRequest): Promise<Receipt> {
+  const mode = requireMode(DOMAIN);
+  if (!input.confirmationToken) throw new Error("Une confirmation forte est obligatoire.");
+
+  if (mode === "live") {
+    const result = await apiFetch<{ id: string; status: string }>("Moov Money", liveEndpoint(DOMAIN, "/v1/airtime/purchases"), {
+      method: "POST",
+      headers: { ...liveHeaders(DOMAIN), "Idempotency-Key": input.idempotencyKey },
+      body: JSON.stringify({ customerId, recipient: input.recipient, amount: input.amount }),
+    });
+    await persistLiveMovement(customerId, result, { type: "AIRTIME", amount: input.amount, recipient: input.recipient, idempotencyKey: input.idempotencyKey, label: `Recharge ${input.recipient}` });
+    return { id: result.id, reference: result.id, status: result.status, amount: input.amount, currency: "XAF", recipient: input.recipient, createdAt: new Date().toISOString(), simulated: false };
+  }
+
+  const movement = await applyMovement(customerId, {
+    type: "AIRTIME",
+    direction: "DEBIT",
+    amount: input.amount,
+    label: `Recharge ${input.recipient}`,
+    category: "airtime",
+    recipient: input.recipient,
+    idempotencyKey: input.idempotencyKey,
+    reference: sandboxReference("AIR"),
+  });
+  await announce(customerId, movement, "Recharge effectuée");
+  return receipt(movement);
+}
+
+export function moneyIsSimulated() {
+  return isSimulated(DOMAIN);
 }

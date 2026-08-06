@@ -7,9 +7,17 @@ const scriptSrc = isDev
   ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
   : "script-src 'self' 'unsafe-inline'";
 
+/**
+ * `vercel pull` écrit le littéral `[SENSITIVE]` pour une variable marquée
+ * sensible sur Vercel : sa valeur n'est lisible qu'au runtime. Une URL qui ne
+ * ressemble pas à une URL est donc ignorée, sinon la CSP part en production
+ * avec le placeholder et le navigateur bloque le WebSocket Live.
+ */
+const moovFromEnv = (process.env.NEXT_PUBLIC_MOOV_API_URL || "").trim();
 const moovHttp = (
-  process.env.NEXT_PUBLIC_MOOV_API_URL ||
-  "https://api-production-c0fd.up.railway.app"
+  /^https?:\/\//.test(moovFromEnv)
+    ? moovFromEnv
+    : "https://api-production-c0fd.up.railway.app"
 ).replace(/\/$/, "");
 const moovWs = moovHttp.replace(/^http/, "ws");
 const connectSrc = isDev
@@ -40,9 +48,25 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(self), geolocation=()",
+            value: "camera=(self), microphone=(self), notifications=(self), geolocation=()",
           },
           { key: "Content-Security-Policy", value: csp },
+        ],
+      },
+      {
+        // Un service worker mis en cache fige l'application sur une version
+        // périmée : il doit être revalidé à chaque chargement.
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+      {
+        source: "/manifest.webmanifest",
+        headers: [
+          { key: "Content-Type", value: "application/manifest+json; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600" },
         ],
       },
     ];

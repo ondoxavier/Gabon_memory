@@ -4,14 +4,17 @@
 
 | Couche | Hébergeur | Source |
 |--------|-----------|--------|
-| Frontend Next.js | Vercel | branche `teste` / `preprod` / `prod` |
-| API FastAPI | Railway | dossier `api/` (même commit) |
+| Frontend Next.js + socle métier | Vercel | branche `teste` / `preprod` / `prod` |
+| API FastAPI (assistant, voix, RAG) | Railway | dossier `api/` (même commit) |
+| PostgreSQL (socle des 9 modules) | Railway | base `moov_assist` du service `pigap-db` |
 
 ```
 Navigateur ──HTTP──► Vercel (Next)
                 │ MOOV_API_URL (server)
-                └──► Railway (FastAPI) /api/chat, /api/voice/…
+                ├──► Railway (FastAPI) /api/chat, /api/voice/…
+                └──► Railway (PostgreSQL) via DATABASE_URL
 Navigateur ──WSS───► Railway /ws/live   (NEXT_PUBLIC_MOOV_API_URL)
+FastAPI ────HTTP───► Vercel /api/escalate  (SOCLE_API_URL + SOCLE_SERVICE_KEY)
 ```
 
 ## Variables
@@ -25,11 +28,15 @@ Voir le guide détaillé : [`docs/SECRETS_ASSISTANT_API.md`](SECRETS_ASSISTANT_A
 | `ASSISTANT_API_KEY` | Railway **et** Vercel | **identique** ; **jamais** `NEXT_PUBLIC_` |
 | `SESSION_SECRET` | Railway | JWT API (≥ 32 chars) |
 | `WS_REQUIRE_API_KEY` | Railway | `0` pour garder Live navigateur |
+| `SERVICE_API_KEY` / `SOCLE_SERVICE_KEY` | Vercel / Railway | **identique** ; autorise l’assistant à créer une réclamation dans le socle |
 
 ### Railway (`api`)
 
 - Clés LLM / voix (voir `api/.env.example`)
 - `CORS_ORIGINS` = URLs Vercel de l’environnement (séparées par des virgules)
+- `SOCLE_API_URL` = URL Vercel de l’environnement, `SOCLE_SERVICE_KEY` = `SERVICE_API_KEY` de Vercel
+
+Sans ces deux dernières variables, `POST /api/escalate` renvoie `persisted: false` : la demande reste un accusé local et n’apparaît pas sur l’écran Assistance. `GET /api/health` expose `ticketing: "socle" | "local"` pour le vérifier.
 
 Sync local → Railway (sans afficher les secrets) :
 
@@ -46,15 +53,77 @@ railway up -y
 | `MOOV_API_URL` | Preview / Production | URL publique Railway (ex. `https://api-….up.railway.app`) |
 | `NEXT_PUBLIC_MOOV_API_URL` | Preview / Production | **même URL** (WebSocket Live côté navigateur) |
 | `ASSISTANT_API_KEY` | Preview / Production / Development | même clé que Railway (serveur only) |
+| `DATABASE_URL` | Preview / Production | chaîne PostgreSQL Railway via proxy TCP (voir ci-dessous) |
+| `SESSION_SECRET`, `OTP_SECRET`, `ADMIN_API_KEY`, `SERVICE_API_KEY` | Preview / Production | secrets indépendants, ≥ 32 caractères |
+| `MOOV_SANDBOX` | Preview / Production | `1` tant que Moov Gabon n’a pas livré les accès API |
+| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | Preview / Production | domaine réel du déploiement (passkeys) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Preview / Production | paire Web Push (`npx web-push generate-vapid-keys`) |
+| `VAPID_SUBJECT` | Preview / Production | `mailto:support@moov-africa.ga` (contact VAPID) |
 
 Après changement d’env Vercel : **redeploy** obligatoire (les `NEXT_PUBLIC_*` sont baked au build ; la clé service est lue au runtime).
+
+### Push web (optionnel)
+
+Sans clés VAPID, les notifications restent **in-app** uniquement (écran Notifications). Avec la paire :
+
+1. Générer : `cd web && npx web-push generate-vapid-keys`
+2. Poser `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` sur Vercel (Preview + Production)
+3. Appliquer la migration `PushSubscription` (automatique au `vercel-build` si `DATABASE_URL` est posé)
+4. Sur un appareil : installer la PWA → Notifications → **Activer**
+
+Les 8 points d’émission métier (`notify()` : transfert, facture, airtime, ticket, KYC, offre) envoient alors aussi un push système.
+
+### Base de données du socle
+
+Les 9 modules (paiements, assistance, identité, sécurité, notifications, offres, profil, administration) écrivent en PostgreSQL. Sans `DATABASE_URL`, ils basculent sur une projection en mémoire du jeu de démonstration : les écrans restent navigables mais rien ne persiste d’une requête à l’autre.
+
+La base tourne sur le service Postgres `pigap-db` du projet Railway `api`, dans une base `moov_assist` et sous un rôle `moov_assist` distincts de ceux de PIGAP : le plan gratuit Railway n’autorise pas un service supplémentaire. L’accès depuis Vercel passe par un proxy TCP sur le port applicatif 5432.
+
+```bash
+# 1. Exposer Postgres vers l’extérieur (une seule fois) — hôte et port dans l’onglet Networking
+railway variables --service pigap-db     # POSTGRES_USER / POSTGRES_PASSWORD (rôle admin)
+
+# 2. Créer la base et le rôle dédiés au socle, isolés de PIGAP
+psql -h <proxy>.rlwy.net -p <port> -U pigap -d pigap \
+  -c "CREATE ROLE moov_assist LOGIN PASSWORD '…';" \
+  -c "CREATE DATABASE moov_assist OWNER moov_assist;"
+
+# 3. Poser DATABASE_URL sur Vercel (Preview + Production)
+vercel env add DATABASE_URL production   # postgresql://moov_assist:…@<proxy>.rlwy.net:<port>/moov_assist
+
+# 4. Charger les comptes de démonstration une première fois
+cd web && DATABASE_URL="postgresql://…" npm run db:migrate && npm run db:seed
+```
+
+Le jour où le compte Railway passe en plan payant, un service Postgres dédié (`railway add --database postgres`) est préférable : seule `DATABASE_URL` change.
+
+Les migrations sont ensuite appliquées automatiquement à chaque build Vercel par `npm run vercel-build` (`scripts/migrate-if-configured.mjs` puis `next build`). Sans `DATABASE_URL`, l’étape est ignorée au lieu de faire échouer le déploiement.
+
+### Bascule vers les API Moov Gabon
+
+Chaque domaine se résout indépendamment : `live` dès que l’URL du domaine (et la clé pour Moov Money) est fournie, sinon `sandbox` si `MOOV_SANDBOX=1`, sinon `disabled`. `MOOV_<DOMAINE>_PROVIDER` force la valeur.
+
+| Domaine | Variables live | Variable de forçage |
+|---------|----------------|---------------------|
+| Moov Money | `MOOV_MONEY_API_URL` + `MOOV_MONEY_API_KEY` | `MOOV_MONEY_PROVIDER` |
+| CRM / offres | `CRM_API_URL`, `CRM_API_KEY` | `MOOV_CRM_PROVIDER` |
+| Ticketing | `TICKETING_API_URL`, `TICKETING_API_KEY` | `MOOV_TICKETING_PROVIDER` |
+| Identité | `KYC_API_URL`, `KYC_API_KEY` | `MOOV_KYC_PROVIDER` |
+| SMS | `SMS_API_URL`, `SMS_API_KEY` | `MOOV_SMS_PROVIDER` |
+| Notifications | `NOTIFICATIONS_API_URL`, `NOTIFICATIONS_API_KEY` | `MOOV_NOTIFICATIONS_PROVIDER` |
+
+Un domaine forcé en `live` sans identifiants passe en `disabled` plutôt que de simuler silencieusement.
 
 ## Smoke test
 
 ```bash
-# API
-curl -s https://api-….up.railway.app/api/health | jq '.auth'
-# attendu : api_key_required: true
+# API assistant
+curl -s https://api-….up.railway.app/api/health | jq '{auth, ticketing}'
+# attendu : api_key_required: true · ticketing: "socle"
+
+# Socle : mode de chaque domaine et présence de la base
+curl -s https://….vercel.app/api/health | jq '{database, providers}'
+# attendu : database: true · providers tous en "sandbox" avant livraison des API Moov
 
 # Front → proxy santé
 curl -s https://….vercel.app/api/assistant/status

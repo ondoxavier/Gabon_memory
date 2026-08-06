@@ -1,15 +1,19 @@
 {
+  "id": "/?source=pwa",
   "name": "Moov Assist — Gabon Telecom",
   "short_name": "Moov Assist",
   "description": "Assistant conversationnel vocal Moov Africa Gabon Telecom",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#0B1F33",
   "theme_color": "#FF6A00",
   "lang": "fr-GA",
+  "dir": "ltr",
   "categories": ["finance", "utilities", "productivity"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon.svg",
@@ -21,26 +25,71 @@
       "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/assistant.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Parler à Ahyème, l'assistante virtuelle"
+    },
+    {
+      "src": "/screenshots/accueil.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Solde Moov Money et raccourcis"
+    },
+    {
+      "src": "/screenshots/paiements.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Transferts, recharges et factures"
     }
   ],
   "shortcuts": [
     {
-      "name": "Assistant",
-      "short_name": "Assist",
+      "name": "Parler à Ahyème",
+      "short_name": "Assistant",
       "url": "/assistant",
-      "description": "Parler à Moov Assist"
+      "description": "Ouvrir l'assistant vocal",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Connexion",
-      "short_name": "Auth",
-      "url": "/auth"
+      "name": "Solde Moov Money",
+      "short_name": "Solde",
+      "url": "/payments",
+      "description": "Consulter le solde et les opérations",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Notifications",
+      "short_name": "Alertes",
+      "url": "/notifications",
+      "description": "Voir les alertes du compte",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

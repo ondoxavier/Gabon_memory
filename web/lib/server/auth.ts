@@ -37,6 +37,30 @@ export async function authenticatedUser(request: NextRequest, developmentPhone?:
   throw new AuthenticationError("Session expirée ou absente.");
 }
 
+/**
+ * Authentifie un appel de service à service — aujourd'hui l'assistant FastAPI
+ * qui escalade une conversation. La clé partagée remplace la session
+ * utilisateur, mais le compte visé doit être désigné explicitement : aucun
+ * service ne peut agir sans savoir pour qui.
+ */
+export async function serviceUser(request: NextRequest, phone: string): Promise<AuthenticatedUser> {
+  const expected = process.env.SERVICE_API_KEY;
+  const provided = request.headers.get("x-service-key");
+  if (!expected || !provided || provided !== expected) throw new AuthenticationError("Clé de service invalide.");
+
+  const normalized = phone.replace(/\s/g, "");
+  const provisional = Object.values(PROVISIONAL_USERS).find((user) => user.phone === normalized);
+  if (hasDatabase()) {
+    return db().user.upsert({
+      where: { phone: normalized },
+      update: {},
+      create: { phone: normalized, displayName: provisional?.displayName, locale: provisional?.locale ?? "fr" },
+      select: { id: true, phone: true },
+    });
+  }
+  return { id: provisional?.id ?? normalized, phone: normalized };
+}
+
 export function authenticationStatus(error: unknown) {
   return error instanceof AuthenticationError ? 401 : 500;
 }

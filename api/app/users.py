@@ -1,36 +1,39 @@
-"""Comptes provisoires Gabon — POC."""
+"""Comptes provisoires Gabon — POC.
+
+Les comptes proviennent de `data/sandbox/accounts.json`, partagé avec le socle
+Next.js, pour qu'un numéro accepté à la connexion soit exactement un numéro
+disposant d'un portefeuille de démonstration.
+"""
 
 from __future__ import annotations
 
-# Clés = numéro national (0XXXXXXXX) sans indicatif
-PROVISIONAL_USERS: dict[str, dict] = {
-    "06123456": {
-        "id": "user-jean-direl",
-        "displayName": "Jean Direl",
-        "phone": "06123456",
-        "phoneE164": "+24106123456",
-        "locale": "fr",
-        "initials": "JD",
-    },
-    "06123457": {
-        "id": "user-christian-beyeme",
-        "displayName": "Christian BEYEME",
-        "phone": "06123457",
-        "phoneE164": "+24106123457",
-        "locale": "fr",
-        "initials": "CB",
-    },
-    "06123458": {
-        "id": "user-xavier-ondo",
-        "displayName": "Xavier Ondo",
-        "phone": "06123458",
-        "phoneE164": "+24106123458",
-        "locale": "fr",
-        "initials": "XO",
-    },
-}
+from functools import lru_cache
 
-DEMO_OTP = "123456"
+from app import sandbox_data
+
+
+@lru_cache(maxsize=1)
+def _users() -> dict[str, dict]:
+    return {
+        seed["phone"]: {
+            "id": seed["id"],
+            "displayName": seed["displayName"],
+            "phone": seed["phone"],
+            "phoneE164": seed["phoneE164"],
+            "locale": seed.get("locale", "fr"),
+            "initials": seed["initials"],
+            "role": seed.get("role", "CUSTOMER"),
+        }
+        for seed in sandbox_data.accounts()
+    }
+
+
+def __getattr__(name: str):
+    if name == "PROVISIONAL_USERS":
+        return _users()
+    if name == "DEMO_OTP":
+        return sandbox_data.demo_otp()
+    raise AttributeError(name)
 
 
 def normalize_phone(raw: str) -> str:
@@ -43,4 +46,4 @@ def normalize_phone(raw: str) -> str:
 
 
 def lookup_user(phone: str) -> dict | None:
-    return PROVISIONAL_USERS.get(normalize_phone(phone))
+    return _users().get(normalize_phone(phone))

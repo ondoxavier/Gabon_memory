@@ -21,7 +21,7 @@ async function consumeChallenge(userId: string, type: "REGISTRATION"|"AUTHENTICA
 
 export async function registrationOptions(phone: string, displayName?: string) {
   const user = await db().user.upsert({ where: { phone }, update: { displayName: displayName || undefined }, create: { phone, displayName } });
-  const credentials = await db().webAuthnCredential.findMany({ where: { userId: user.id } });
+  const credentials = await db().webAuthnCredential.findMany({ where: { userId: user.id, revokedAt: null } });
   const options = await generateRegistrationOptions({
     rpName, rpID, userName: phone, userDisplayName: displayName || phone,
     userID: new TextEncoder().encode(user.id),
@@ -54,7 +54,7 @@ export async function verifyRegistration(phone: string, response: RegistrationRe
 }
 
 export async function authenticationOptions(phone: string, context?: Record<string, unknown>) {
-  const user = await db().user.findUniqueOrThrow({ where: { phone }, include: { credentials: true } });
+  const user = await db().user.findUniqueOrThrow({ where: { phone }, include: { credentials: { where: { revokedAt: null } } } });
   if (!user.credentials.length) throw new Error("Aucune passkey enregistrée pour ce compte.");
   const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: user.credentials.map(item => ({ id: item.credentialId, transports: item.transports as AuthenticatorTransport[] })) });
   await rememberChallenge(user.id, "AUTHENTICATION", options.challenge, context);
@@ -65,6 +65,7 @@ export async function verifyAuthentication(phone: string, response: Authenticati
   const user = await db().user.findUniqueOrThrow({ where: { phone } });
   const credential = await db().webAuthnCredential.findUniqueOrThrow({ where: { credentialId: response.id } });
   if (credential.userId !== user.id) throw new Error("Identifiant biométrique invalide.");
+  if (credential.revokedAt) throw new Error("Cet appareil a été révoqué.");
   const expected = await consumeChallenge(user.id, "AUTHENTICATION");
   const verification = await verifyAuthenticationResponse({
     response, expectedChallenge: expected.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,

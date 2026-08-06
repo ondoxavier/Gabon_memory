@@ -1,0 +1,34 @@
+import { z } from "zod";
+import { confirmationToken, customerId, gabonPhone, idempotencyKey, xafAmount } from "./common";
+
+export const transferSchema = z.object({
+  recipient: gabonPhone,
+  amount: xafAmount,
+  note: z.string().trim().max(140).optional(),
+  idempotencyKey,
+  confirmationToken,
+  customerId,
+});
+
+export const airtimeSchema = z.object({
+  recipient: gabonPhone,
+  amount: xafAmount,
+  idempotencyKey,
+  confirmationToken,
+  customerId,
+});
+
+export const BILL_PROVIDERS = ["SEEG", "Canal+", "Startimes", "Gabon Telecom", "Trésor Public"] as const;
+
+export const billSchema = z.object({
+  provider: z.enum(BILL_PROVIDERS, { message: "Facturier non pris en charge." }),
+  reference: z.string().trim().min(4, "Référence de facture trop courte.").max(40),
+  amount: xafAmount,
+  idempotencyKey,
+  confirmationToken,
+  customerId,
+});
+
+export type TransferInput = z.infer<typeof transferSchema>;
+export type AirtimeInput = z.infer<typeof airtimeSchema>;
+export type BillInput = z.infer<typeof billSchema>;

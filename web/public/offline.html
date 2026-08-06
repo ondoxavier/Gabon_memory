@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FF6A00" />
+    <title>Hors connexion · Moov Assist</title>
+    <!-- Page servie par le service worker quand le réseau est absent : aucune
+         ressource externe, sinon elle échouerait elle aussi. -->
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: #0b1f33;
+        background: linear-gradient(160deg, #fff4ec, #eef4fa 55%, #e9f5f2);
+      }
+      .card {
+        width: min(100%, 420px);
+        padding: 32px 26px;
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.86);
+        border: 1px solid rgba(255, 106, 0, 0.22);
+        box-shadow: 0 24px 64px rgba(11, 31, 51, 0.12);
+        text-align: center;
+      }
+      .mark {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 18px;
+        border-radius: 22px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(145deg, #ff6a00, #0057b8);
+        color: #fff;
+        font-weight: 800;
+        font-size: 26px;
+      }
+      h1 { margin: 0 0 10px; font-size: 22px; letter-spacing: -0.02em; }
+      p { margin: 0 0 8px; line-height: 1.55; color: #4a5b6d; }
+      ul { margin: 18px 0 22px; padding: 0; list-style: none; display: grid; gap: 8px; text-align: left; }
+      li { padding-left: 20px; position: relative; color: #4a5b6d; font-size: 14px; line-height: 1.45; }
+      li::before { content: "•"; position: absolute; left: 6px; color: #ff6a00; font-weight: 700; }
+      button {
+        width: 100%;
+        padding: 14px 20px;
+        border: 0;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #ff6a00, #e85d04);
+        color: #fff;
+        font: 700 16px inherit;
+        cursor: pointer;
+        box-shadow: 0 12px 30px rgba(255, 106, 0, 0.28);
+      }
+      small { display: block; margin-top: 16px; color: #7c8b9c; font-size: 12px; }
+      @media (prefers-color-scheme: dark) {
+        body { color: #eaf1f8; background: linear-gradient(160deg, #0b1f33, #132a42); }
+        .card { background: rgba(19, 42, 66, 0.86); border-color: rgba(255, 106, 0, 0.28); }
+        p, li { color: #a9bccd; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="mark" aria-hidden="true">MA</div>
+      <h1>Vous êtes hors connexion</h1>
+      <p>Moov Assist a besoin du réseau pour joindre Ahyème et votre compte Moov Money.</p>
+      <ul>
+        <li>Vérifiez vos données mobiles ou votre connexion Wi-Fi.</li>
+        <li>En zone de faible couverture, rapprochez-vous d'une fenêtre.</li>
+        <li>Le service 222 reste joignable par appel.</li>
+      </ul>
+      <button type="button" onclick="location.reload()">Réessayer</button>
+      <small>Gabon Telecom — Moov Africa</small>
+    </main>
+    <script>
+      // Reprise automatique dès que la connexion revient.
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>

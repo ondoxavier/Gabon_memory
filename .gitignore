@@ -19,6 +19,7 @@ poc-flutter-django/backend/db.sqlite3/
 # Node / Next
 web/node_modules/
 web/.next/
+.vercel/
 web/.vercel/
 web/tsconfig.tsbuildinfo
 **/node_modules/

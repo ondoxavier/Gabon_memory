@@ -11,6 +11,12 @@ enum ChallengeType {
   AUTHENTICATION
 }
 
+enum UserRole {
+  CUSTOMER
+  AGENT
+  ADMIN
+}
+
 enum KycStatus {
   DRAFT
   OCR_COMPLETE
@@ -41,24 +47,83 @@ enum TransactionType {
   TRANSFER
   AIRTIME
   BILL_PAYMENT
+  MERCHANT_PAYMENT
+  DEPOSIT
+  WITHDRAWAL
+}
+
+enum TransactionDirection {
+  DEBIT
+  CREDIT
 }
 
 model User {
-  id              String               @id @default(cuid())
-  phone           String               @unique
-  displayName     String?
-  locale          String               @default("fr")
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-  credentials     WebAuthnCredential[]
-  refreshTokens   RefreshToken[]
-  pendingUploads  PendingUpload[]
-  challenges      WebAuthnChallenge[]
-  kycApplications KycApplication[]
-  tickets         Ticket[]
-  transactions    Transaction[]
-  notifications   Notification[]
-  auditEvents     AuditEvent[]
+  id                 String               @id @default(cuid())
+  phone              String               @unique
+  displayName        String?
+  locale             String               @default("fr")
+  role               UserRole             @default(CUSTOMER)
+  preferredChannel   String               @default("voice")
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  credentials        WebAuthnCredential[]
+  refreshTokens      RefreshToken[]
+  pendingUploads     PendingUpload[]
+  challenges         WebAuthnChallenge[]
+  kycApplications    KycApplication[]
+  tickets            Ticket[]
+  transactions       Transaction[]
+  notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
+  auditEvents        AuditEvent[]
+  sandboxAccount     SandboxAccount?
+  offerSubscriptions OfferSubscription[]
+}
+
+/// Portefeuille simulé du mode démonstration. Ce modèle n'est lu et écrit que
+/// par le provider `sandbox` : le provider `live` interroge l'API Moov Money.
+model SandboxAccount {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance         Decimal  @db.Decimal(18, 2)
+  currency        String   @default("XAF")
+  pinStatus       String   @default("ok")
+  pinAttemptsLeft Int      @default(3)
+  simStatus       String   @default("active")
+  pukLocked       Boolean  @default(false)
+  segment         String   @default("standard")
+  avgMonthlySpend Decimal  @default(0) @db.Decimal(18, 2)
+  txPerWeek       Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model OfferCatalog {
+  id            String              @id
+  title         String
+  description   String              @db.Text
+  price         String
+  priceAmount   Decimal?            @db.Decimal(18, 2)
+  color         String              @default("orange")
+  category      String              @default("forfait")
+  segments      String[]
+  active        Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  subscriptions OfferSubscription[]
+}
+
+model OfferSubscription {
+  id        String       @id @default(cuid())
+  offerId   String
+  offer     OfferCatalog @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String       @default("active")
+  createdAt DateTime     @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model PendingUpload {
@@ -96,6 +161,8 @@ model WebAuthnCredential {
   counter        BigInt    @default(0)
   transports     String[]
   deviceType     String
+  label          String?
+  revokedAt      DateTime?
   backedUp       Boolean
   webauthnUserId String
   userId         String
@@ -136,11 +203,27 @@ model KycApplication {
   documentType  String
   extractedData Json?
   confidence    Float?
+  reviewNote    String?       @db.Text
+  reviewedAt    DateTime?
   userId        String
   user          User          @relation(fields: [userId], references: [id])
   documents     KycDocument[]
+  events        KycEvent[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model KycEvent {
+  id            String         @id @default(cuid())
+  status        KycStatus
+  note          String?        @db.Text
+  applicationId String
+  application   KycApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  createdAt     DateTime       @default(now())
+
+  @@index([applicationId, createdAt])
 }
 
 model KycDocument {
@@ -157,35 +240,57 @@ model KycDocument {
 }
 
 model Ticket {
-  id             String       @id @default(cuid())
-  reference      String       @unique
+  id             String        @id @default(cuid())
+  reference      String        @unique
   category       String
-  description    String       @db.Text
-  summary        String?      @db.Text
-  status         TicketStatus @default(OPEN)
+  description    String        @db.Text
+  summary        String?       @db.Text
+  status         TicketStatus  @default(OPEN)
+  channel        String        @default("app")
+  assignedTeam   String        @default("Service client Moov Money")
   externalId     String?
   conversationId String?
   userId         String
-  user           User         @relation(fields: [userId], references: [id])
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  user           User          @relation(fields: [userId], references: [id])
+  events         TicketEvent[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model TicketEvent {
+  id        String       @id @default(cuid())
+  status    TicketStatus
+  note      String?      @db.Text
+  author    String       @default("system")
+  ticketId  String
+  ticket    Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@index([ticketId, createdAt])
 }
 
 model Transaction {
-  id             String            @id @default(cuid())
-  reference      String            @unique
+  id             String               @id @default(cuid())
+  reference      String               @unique
   type           TransactionType
-  status         TransactionStatus @default(PENDING)
-  amount         Decimal           @db.Decimal(18, 2)
-  currency       String            @default("XAF")
+  direction      TransactionDirection @default(DEBIT)
+  status         TransactionStatus    @default(PENDING)
+  amount         Decimal              @db.Decimal(18, 2)
+  currency       String               @default("XAF")
+  label          String?
+  category       String?
   recipient      String?
   provider       String?
   externalId     String?
-  idempotencyKey String            @unique
+  idempotencyKey String               @unique
   userId         String
-  user           User              @relation(fields: [userId], references: [id])
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  user           User                 @relation(fields: [userId], references: [id])
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 model Notification {
@@ -193,12 +298,32 @@ model Notification {
   type      String
   title     String
   body      String    @db.Text
+  link      String?
+  severity  String    @default("info")
   readAt    DateTime?
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Abonnement Web Push d'un appareil. L'`endpoint` est fourni par le service
+/// de push du navigateur et identifie l'appareil de façon unique : c'est la
+/// clé de déduplication quand un usager réinstalle la PWA.
+model PushSubscription {
+  id        String    @id @default(cuid())
+  endpoint  String    @unique @db.Text
+  p256dh    String
+  auth      String
+  userAgent String?
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeen  DateTime  @default(now())
+  failedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model AuditEvent {

@@ -1,99 +1,107 @@
 """Comptes Moov Money simulés (POC) — solde, transactions, PIN/PUK, offres.
 
-Aucune donnée réelle : PIN/PUK ne sont jamais exposés en clair.
-Le PUK déclenche une escalade conseiller (CDC).
+Les chiffres proviennent de `data/sandbox/accounts.json`, partagé avec le socle
+Next.js : l'assistant et les écrans annoncent ainsi toujours le même solde.
+Aucune donnée réelle ; PIN et PUK ne sont jamais exposés en clair, et le PUK
+déclenche une escalade conseiller (CDC).
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from functools import lru_cache
 from statistics import mean
 from typing import Any
 
-ACCOUNTS: dict[str, dict[str, Any]] = {
-    "user-jean-direl": {
-        "displayName": "Jean Direl",
-        "phone": "06123456",
-        "balance": 1_248_500,
-        "currency": "XAF",
-        "pinStatus": "ok",
-        "pinAttemptsLeft": 3,
-        "simStatus": "active",
-        "pukLocked": False,
-        "avgMonthlySpend": 185_000,
-        "txPerWeek": 4.2,
-        "segment": "premium",
-        "preferredLanguage": "fr",
-        "transactions": [
-            {"id": "TX-7842", "label": "Supermarché Mbolo", "amount": -28_500, "createdAt": "2026-07-17T11:42:00Z", "category": "achat"},
-            {"id": "TX-7794", "label": "Alain N.", "amount": 75_000, "createdAt": "2026-07-16T18:10:00Z", "category": "reçu"},
-            {"id": "TX-7701", "label": "Canal+", "amount": -15_000, "createdAt": "2026-07-14T09:00:00Z", "category": "facture"},
-            {"id": "TX-7610", "label": "Recharge *555#", "amount": -5_000, "createdAt": "2026-07-12T20:15:00Z", "category": "airtime"},
-            {"id": "TX-7522", "label": "Marché Mont-Bouët", "amount": -12_800, "createdAt": "2026-07-10T13:30:00Z", "category": "achat"},
-            {"id": "TX-7400", "label": "Salaire", "amount": 450_000, "createdAt": "2026-07-01T08:00:00Z", "category": "reçu"},
-        ],
-        "offers": [
-            {"id": "hl-5h", "title": "Heures Liberté 5 h", "text": "5 000 FCFA · appels illimités le week-end", "price": "5 000 XAF", "color": "orange"},
-            {"id": "data-3go", "title": "Pass Data 3 Go", "text": "Valable 7 jours · *555*4#", "price": "3 000 XAF", "color": "blue"},
-            {"id": "mm-cashback", "title": "Cashback Moov Money", "text": "2 % sur vos paiements marchands cette semaine", "price": "Offert", "color": "teal"},
-        ],
-    },
-    "user-christian-beyeme": {
-        "displayName": "Christian BEYEME",
-        "phone": "06123457",
-        "balance": 382_750,
-        "currency": "XAF",
-        "pinStatus": "locked",
-        "pinAttemptsLeft": 0,
-        "simStatus": "active",
-        "pukLocked": False,
-        "avgMonthlySpend": 96_000,
-        "txPerWeek": 2.8,
-        "segment": "standard",
-        "preferredLanguage": "fr",
-        "transactions": [
-            {"id": "TX-8811", "label": "Uber Eats", "amount": -8_200, "createdAt": "2026-07-20T19:40:00Z", "category": "achat"},
-            {"id": "TX-8790", "label": "Marie O.", "amount": -25_000, "createdAt": "2026-07-19T12:05:00Z", "category": "envoi"},
-            {"id": "TX-8702", "label": "SEEG", "amount": -18_400, "createdAt": "2026-07-15T10:00:00Z", "category": "facture"},
-            {"id": "TX-8601", "label": "Dépôt agent", "amount": 100_000, "createdAt": "2026-07-08T16:20:00Z", "category": "reçu"},
-        ],
-        "offers": [
-            {"id": "unlock-assist", "title": "Déblocage PIN", "text": "Votre PIN est verrouillé — un conseiller peut vous guider", "price": "Assistance", "color": "orange"},
-            {"id": "data-1go", "title": "Pass Data 1 Go", "text": "Valable 24 h · *555*4#", "price": "1 000 XAF", "color": "blue"},
-        ],
-    },
-    "user-xavier-ondo": {
-        "displayName": "Xavier Ondo",
-        "phone": "06123458",
-        "balance": 56_200,
-        "currency": "XAF",
-        "pinStatus": "ok",
-        "pinAttemptsLeft": 2,
-        "simStatus": "puk_required",
-        "pukLocked": True,
-        "avgMonthlySpend": 42_000,
-        "txPerWeek": 1.5,
-        "segment": "mass",
-        "preferredLanguage": "fr",
-        "transactions": [
-            {"id": "TX-9102", "label": "Boutique Owendo", "amount": -3_500, "createdAt": "2026-07-21T08:15:00Z", "category": "achat"},
-            {"id": "TX-9055", "label": "Transfert reçu", "amount": 20_000, "createdAt": "2026-07-18T14:00:00Z", "category": "reçu"},
-            {"id": "TX-9001", "label": "Airtime", "amount": -2_000, "createdAt": "2026-07-11T21:00:00Z", "category": "airtime"},
-        ],
-        "offers": [
-            {"id": "sim-help", "title": "Assistance SIM / PUK", "text": "Pour le PUK, un agent Moov doit vérifier votre identité", "price": "Conseiller", "color": "orange"},
-            {"id": "hl-1h", "title": "Heures Liberté 1 h", "text": "1 000 FCFA · idéal pour rester joignable", "price": "1 000 XAF", "color": "blue"},
-        ],
-    },
-}
+from app import sandbox_data
+
+_FALLBACK_OFFERS = [
+    {"id": "hl-5h", "title": "Heures Liberté 5 h", "text": "5 000 FCFA", "price": "5 000 XAF", "color": "orange"},
+    {"id": "data-3go", "title": "Pass Data 3 Go", "text": "*555*4#", "price": "3 000 XAF", "color": "blue"},
+]
+
+
+def _transaction(raw: dict[str, Any]) -> dict[str, Any]:
+    # Le socle stocke un montant positif et un sens ; l'assistant raisonne sur
+    # un montant signé, plus lisible dans un fil de conversation.
+    amount = int(raw["amount"])
+    return {
+        "id": raw["reference"],
+        "label": raw["label"],
+        "amount": -amount if raw["direction"] == "DEBIT" else amount,
+        "createdAt": sandbox_data.hours_ago(raw["ageHours"]).isoformat(),
+        "category": raw.get("category", ""),
+    }
+
+
+def _offers_for(wallet: dict[str, Any]) -> list[dict[str, Any]]:
+    """Même règle de sélection que le module Offres : segment du client, et
+    offres d'assistance quand le compte est en difficulté."""
+    segment = wallet.get("segment", "standard")
+    pin_locked = wallet.get("pinStatus") == "locked"
+    puk_locked = bool(wallet.get("pukLocked"))
+    selected = []
+    for offer in sandbox_data.offer_catalog():
+        condition = offer.get("condition")
+        if condition == "pinLocked" and not pin_locked:
+            continue
+        if condition == "pukLocked" and not puk_locked:
+            continue
+        segments = offer.get("segments") or []
+        if not condition and segments and segment not in segments:
+            continue
+        selected.append(
+            {
+                "id": offer["id"],
+                "title": offer["title"],
+                "text": offer["description"],
+                "price": offer["price"],
+                "color": offer.get("color", "orange"),
+                "recommended": bool(condition),
+            }
+        )
+    selected.sort(key=lambda offer: not offer["recommended"])
+    return selected
+
+
+@lru_cache(maxsize=1)
+def _accounts() -> dict[str, dict[str, Any]]:
+    built: dict[str, dict[str, Any]] = {}
+    for seed in sandbox_data.accounts():
+        wallet = seed["wallet"]
+        built[seed["id"]] = {
+            "displayName": seed["displayName"],
+            "phone": seed["phone"],
+            "balance": wallet["balance"],
+            "currency": sandbox_data.currency(),
+            "pinStatus": wallet["pinStatus"],
+            "pinAttemptsLeft": wallet["pinAttemptsLeft"],
+            "simStatus": wallet["simStatus"],
+            "pukLocked": wallet["pukLocked"],
+            "avgMonthlySpend": wallet["avgMonthlySpend"],
+            "txPerWeek": wallet["txPerWeek"],
+            "segment": wallet["segment"],
+            "preferredLanguage": seed.get("locale", "fr"),
+            "transactions": [_transaction(tx) for tx in seed["transactions"]],
+            "offers": _offers_for(wallet),
+        }
+    return built
+
+
+def __getattr__(name: str):
+    # `ACCOUNTS` reste accessible pour les appelants historiques, mais reste
+    # construit à la demande depuis le jeu de données partagé.
+    if name == "ACCOUNTS":
+        return _accounts()
+    raise AttributeError(name)
 
 
 def resolve_account_id(user_id: str | None) -> str | None:
     if not user_id:
         return None
-    if user_id in ACCOUNTS:
+    accounts = _accounts()
+    if user_id in accounts:
         return user_id
-    for aid, acc in ACCOUNTS.items():
+    for aid, acc in accounts.items():
         if acc["phone"] == user_id or str(user_id).endswith(acc["phone"]):
             return aid
     return None
@@ -101,7 +109,7 @@ def resolve_account_id(user_id: str | None) -> str | None:
 
 def get_account(user_id: str | None) -> dict[str, Any] | None:
     aid = resolve_account_id(user_id)
-    return ACCOUNTS.get(aid) if aid else None
+    return _accounts().get(aid) if aid else None
 
 
 def format_xaf(amount: int) -> str:
@@ -135,7 +143,7 @@ def account_summary(user_id: str | None) -> dict[str, Any] | None:
         "segment": acc["segment"],
         "preferredLanguage": acc["preferredLanguage"],
         "mock": True,
-        "updatedAt": datetime.now(timezone.utc).isoformat(),
+        "updatedAt": sandbox_data.hours_ago(0).isoformat(),
     }
 
 
@@ -149,10 +157,7 @@ def list_transactions(user_id: str | None, limit: int = 10) -> list[dict[str, An
 def list_offers(user_id: str | None) -> list[dict[str, Any]]:
     acc = get_account(user_id)
     if not acc:
-        return [
-            {"id": "hl-5h", "title": "Heures Liberté 5 h", "text": "5 000 FCFA", "price": "5 000 XAF", "color": "orange"},
-            {"id": "data-3go", "title": "Pass Data 3 Go", "text": "*555*4#", "price": "3 000 XAF", "color": "blue"},
-        ]
+        return list(_FALLBACK_OFFERS)
     return list(acc["offers"])
 
 

@@ -1,5 +1,7 @@
 /** Comptes provisoires Gabon — POC Moov Assist */
 
+import { SANDBOX_DATASET } from "./sandbox-dataset";
+
 export type ProvisionalUser = {
   id: string;
   displayName: string;
@@ -9,34 +11,25 @@ export type ProvisionalUser = {
   initials: string;
 };
 
-export const PROVISIONAL_USERS: Record<string, ProvisionalUser> = {
-  "06123456": {
-    id: "user-jean-direl",
-    displayName: "Jean Direl",
-    phone: "06123456",
-    phoneE164: "+24106123456",
-    locale: "fr",
-    initials: "JD",
-  },
-  "06123457": {
-    id: "user-christian-beyeme",
-    displayName: "Christian BEYEME",
-    phone: "06123457",
-    phoneE164: "+24106123457",
-    locale: "fr",
-    initials: "CB",
-  },
-  "06123458": {
-    id: "user-xavier-ondo",
-    displayName: "Xavier Ondo",
-    phone: "06123458",
-    phoneE164: "+24106123458",
-    locale: "fr",
-    initials: "XO",
-  },
-};
+/**
+ * Dérivés du jeu de données de démonstration : un numéro accepté à la connexion
+ * est exactement un numéro disposant d'un portefeuille simulé.
+ */
+export const PROVISIONAL_USERS: Record<string, ProvisionalUser> = Object.fromEntries(
+  SANDBOX_DATASET.accounts.map((account) => [
+    account.phone,
+    {
+      id: account.id,
+      displayName: account.displayName,
+      phone: account.phone,
+      phoneE164: account.phoneE164,
+      locale: account.locale,
+      initials: account.initials,
+    },
+  ]),
+);
 
-export const DEMO_OTP = "123456";
+export const DEMO_OTP = SANDBOX_DATASET.demoOtp;
 
 export function normalizeGabonPhone(raw: string): string {
   let digits = (raw || "").replace(/\D/g, "");

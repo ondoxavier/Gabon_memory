@@ -162,9 +162,9 @@ jobs:
     name: Deploy Web (Vercel)
     needs: [deploy-api]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
+    # Les commandes Vercel tournent à la racine du dépôt : le projet a `web`
+    # comme répertoire racine, donc les lancer depuis web/ les ferait chercher
+    # un web/web inexistant.
     environment:
       name: ${{ github.event.inputs.target }}
       url: ${{ steps.deploy.outputs.url }}
@@ -267,4 +267,24 @@ jobs:
             print("::error::Frontend ne voit pas l'API Railway")
             sys.exit(1)
           print("OK online", d.get("api_url"), d.get("voice_mode"))
+          PY
+
+      - name: Smoke socle
+        env:
+          WEB_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set -euo pipefail
+          curl -sS -m 30 -o /tmp/socle.json "${WEB_URL}/api/health"
+          cat /tmp/socle.json
+          python3 - <<'PY'
+          import json,sys
+          d=json.load(open("/tmp/socle.json"))
+          modes=d.get("providers") or {}
+          closed=[k for k,v in modes.items() if v=="disabled"]
+          if closed:
+            print(f"::error::Domaines fermés : {', '.join(closed)} — posez MOOV_SANDBOX=1 ou les accès API Moov")
+            sys.exit(1)
+          if not d.get("database"):
+            print("::warning::DATABASE_URL absente — le socle tourne en mémoire, rien ne persiste")
+          print("OK socle", modes)
           PY

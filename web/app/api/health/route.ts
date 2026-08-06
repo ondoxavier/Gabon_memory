@@ -1,5 +1,24 @@
 import { NextResponse } from "next/server";
+import { providerSummary } from "../../../lib/server/providers";
+import { hasDatabase } from "../../../lib/server/db";
 
+/**
+ * Décrit l'état réel du socle : quel domaine parle aux API Moov, lequel est en
+ * démonstration, lequel est fermé — c'est ce qui permet de vérifier une
+ * bascule après déploiement sans ouvrir l'application.
+ */
 export function GET() {
-  return NextResponse.json({ status: "ok", timestamp: new Date().toISOString(), integrations: { chatbase: Boolean(process.env.CHATBASE_API_KEY && process.env.CHATBASE_AGENT_ID), moovMoney: Boolean(process.env.MOOV_MONEY_API_URL), ticketing: Boolean(process.env.TICKETING_API_URL) } });
+  const providers = providerSummary();
+  return NextResponse.json(
+    {
+      status: "ok",
+      timestamp: new Date().toISOString(),
+      database: hasDatabase(),
+      providers,
+      live: Object.entries(providers)
+        .filter(([, mode]) => mode === "live")
+        .map(([domain]) => domain),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

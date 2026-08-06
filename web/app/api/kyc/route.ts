@@ -1,23 +1,62 @@
 import { NextRequest, NextResponse } from "next/server";
-import { submitKyc } from "../../../lib/server/kyc";
-import { authenticatedUser, authenticationStatus } from "../../../lib/server/auth";
+import { getKycApplication, submitKyc } from "../../../lib/server/kyc";
+import { authenticatedUser } from "../../../lib/server/auth";
 import { db, hasDatabase } from "../../../lib/server/db";
+import { DomainError, errorResponse, parseBody, requestedCustomerId } from "../../../lib/server/route";
+import { submitKycSchema } from "../../../lib/schemas/identity";
+
+export async function GET(request: NextRequest) {
+  try {
+    const user = await authenticatedUser(request, requestedCustomerId(request));
+    return NextResponse.json({ application: await getKycApplication(user.phone) });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    if (!body.documentType || !body.identityFileName || !body.addressFileName || !body.sha256) return NextResponse.json({ error: "Dossier KYC incomplet ou OCR non exécuté" }, { status: 400 });
-    const user = await authenticatedUser(request, body.customerId || "demo-user");
-    let identityStorageKey: string | undefined; let addressStorageKey: string | undefined;
+    const input = await parseBody(request, submitKycSchema);
+    const user = await authenticatedUser(request, input.customerId);
+
+    let identityStorageKey: string | undefined;
+    let addressStorageKey: string | undefined;
+
     if (hasDatabase()) {
-      const uploads = await db().pendingUpload.findMany({ where: { id: { in: [body.identityUploadId, body.addressUploadId].filter(Boolean) }, userId: user.id, consumedAt: null } });
-      const identity = uploads.find(item => item.kind === "identity" && item.id === body.identityUploadId);
-      const address = uploads.find(item => item.kind === "address" && item.id === body.addressUploadId);
-      if (!identity || !address || identity.sha256 !== body.sha256 || address.sha256 !== body.addressSha256) return NextResponse.json({ error: "Les documents ne correspondent pas à la session KYC" }, { status: 400 });
-      identityStorageKey = identity.storageKey || undefined; addressStorageKey = address.storageKey || undefined;
+      const ids = [input.identityUploadId, input.addressUploadId].filter(Boolean) as string[];
+      const uploads = await db().pendingUpload.findMany({ where: { id: { in: ids }, userId: user.id, consumedAt: null } });
+      const identity = uploads.find((item) => item.kind === "identity" && item.id === input.identityUploadId);
+      const address = uploads.find((item) => item.kind === "address" && item.id === input.addressUploadId);
+      if (!identity || !address || identity.sha256 !== input.sha256 || address.sha256 !== input.addressSha256) {
+        throw new DomainError("Les documents ne correspondent pas à la session en cours.");
+      }
+      identityStorageKey = identity.storageKey || undefined;
+      addressStorageKey = address.storageKey || undefined;
     }
-    const result = await submitKyc({ customerId: user.phone, documentType: body.documentType, identityFileName: body.identityFileName, identityMimeType: body.identityMimeType, identityStorageKey, addressFileName: body.addressFileName, addressMimeType: body.addressMimeType, addressStorageKey, addressSha256: body.addressSha256, ocrText: body.ocrText, confidence: body.confidence, sha256: body.sha256, extractedData: body.extractedData });
-    if (hasDatabase()) await db().pendingUpload.updateMany({ where: { id: { in: [body.identityUploadId, body.addressUploadId] }, userId: user.id }, data: { consumedAt: new Date() } });
-    return NextResponse.json(result, { status: 202 });
-  } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Soumission impossible" }, { status: authenticationStatus(error) }); }
+
+    const application = await submitKyc({
+      customerId: user.phone,
+      documentType: input.documentType,
+      identityFileName: input.identityFileName,
+      identityMimeType: input.identityMimeType,
+      identityStorageKey,
+      addressFileName: input.addressFileName,
+      addressMimeType: input.addressMimeType,
+      addressStorageKey,
+      addressSha256: input.addressSha256,
+      ocrText: input.ocrText,
+      confidence: input.confidence,
+      sha256: input.sha256,
+      extractedData: input.extractedData,
+    });
+
+    if (hasDatabase()) {
+      const ids = [input.identityUploadId, input.addressUploadId].filter(Boolean) as string[];
+      await db().pendingUpload.updateMany({ where: { id: { in: ids }, userId: user.id }, data: { consumedAt: new Date() } });
+    }
+
+    return NextResponse.json(application, { status: 202 });
+  } catch (error) {
+    return errorResponse(error);
+  }
 }
