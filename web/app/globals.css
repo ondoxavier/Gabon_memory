@@ -161,6 +161,25 @@ nav a:hover{transform:translateX(2px)}
 .assist-escalate-actions{display:flex;flex-wrap:wrap;gap:8px}
 .assist-escalate-actions .primary{display:inline-flex;align-items:center;gap:8px}
 .assist-escalate-inline{display:inline-flex;align-items:center;gap:6px;margin-top:10px;border:1px solid rgba(255,106,0,.4);background:rgba(255,106,0,.12);color:var(--accent);border-radius:999px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:13px}
+.ussd-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(8,16,24,.72);backdrop-filter:blur(10px);padding:16px}
+.ussd-phone{width:min(100%,380px);border-radius:28px;background:#0b1f33;color:#e8f1f8;border:1px solid rgba(255,106,0,.35);box-shadow:0 24px 60px rgba(0,0,0,.4);padding:16px 16px 20px;display:grid;gap:10px}
+.ussd-bar{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9bb0c3}
+.ussd-bar b{margin-left:auto;color:#ff6a00;font-size:16px;letter-spacing:.04em}
+.ussd-close{border:0;background:transparent;color:#9bb0c3;cursor:pointer}
+.ussd-title{margin:4px 0 0;font:700 18px Nunito}
+.ussd-recap{margin:0;display:grid;gap:6px}
+.ussd-recap div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.ussd-recap dt{color:#9bb0c3}
+.ussd-recap dd{margin:0;font-weight:700}
+.ussd-hint{margin:0;font-size:13px;color:#9bb0c3}
+.ussd-dots{display:flex;justify-content:center;gap:12px;padding:8px 0}
+.ussd-dots i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,106,0,.5);background:transparent}
+.ussd-dots i.on{background:#ff6a00}
+.ussd-error{margin:0;color:#ffb703;font-size:13px;text-align:center}
+.ussd-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ussd-pad button{border:1px solid rgba(255,255,255,.12);background:#132a42;color:#e8f1f8;border-radius:14px;min-height:48px;font-weight:700;cursor:pointer}
+.ussd-pad button:hover{border-color:rgba(255,106,0,.45)}
+.ussd-phone .sandbox-badge{margin:0}
 .assist-sources{margin-top:10px;font-size:12px;color:var(--muted)}
 .assist-sources summary{cursor:pointer;font-weight:600;color:var(--text)}
 .assist-sources ul{margin:8px 0 0;padding-left:18px}

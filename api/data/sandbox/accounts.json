@@ -3,6 +3,13 @@
   "version": 1,
   "currency": "XAF",
   "demoOtp": "241897653",
+  "demoPin": "2410",
+  "agencies": [
+    { "id": "agence-bessieux", "name": "Agence agréée Bessieux", "city": "Libreville", "matricule": "M001", "aliases": ["bessieux"] },
+    { "id": "agence-cocotier", "name": "Agence agréée Cocotier", "city": "Libreville", "matricule": "M002", "aliases": ["cocotier", "cocotiers"] },
+    { "id": "agence-bitam", "name": "Agence agréée Bitam", "city": "Bitam", "matricule": "M003", "aliases": ["bitam"] },
+    { "id": "agence-owendo", "name": "Agence agréée Owendo", "city": "Owendo", "matricule": "MXXXA", "aliases": ["owendo"] }
+  ],
   "accounts": [
     {
       "id": "user-jean-direl",
@@ -13,6 +20,10 @@
       "locale": "fr",
       "role": "CUSTOMER",
       "preferredChannel": "voice",
+      "beneficiaries": [
+        { "alias": "papa", "displayName": "Papa", "phone": "06555112" },
+        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" }
+      ],
       "wallet": {
         "balance": 1248500,
         "pinStatus": "ok",
@@ -23,7 +34,11 @@
         "avgMonthlySpend": 185000,
         "txPerWeek": 4.2
       },
+      "meters": [
+        { "provider": "SEEG", "label": "Compteur domicile", "reference": "123456789890" }
+      ],
       "transactions": [
+        { "reference": "TX-7901", "label": "Retrait agence Bessieux", "amount": 40000, "direction": "DEBIT", "type": "WITHDRAWAL", "category": "retrait", "provider": "M001", "ageHours": 8 },
         { "reference": "TX-7842", "label": "Supermarché Mbolo", "amount": 28500, "direction": "DEBIT", "type": "MERCHANT_PAYMENT", "category": "achat", "ageHours": 20 },
         { "reference": "TX-7794", "label": "Alain N.", "amount": 75000, "direction": "CREDIT", "type": "TRANSFER", "category": "reçu", "ageHours": 38 },
         { "reference": "TX-7701", "label": "Canal+", "amount": 15000, "direction": "DEBIT", "type": "BILL_PAYMENT", "category": "facture", "provider": "Canal+", "ageHours": 96 },
@@ -73,6 +88,10 @@
       "locale": "fr",
       "role": "ADMIN",
       "preferredChannel": "voice",
+      "beneficiaries": [
+        { "alias": "papa", "displayName": "Papa", "phone": "06555112" },
+        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" }
+      ],
       "wallet": {
         "balance": 382750,
         "pinStatus": "locked",
@@ -83,10 +102,13 @@
         "avgMonthlySpend": 96000,
         "txPerWeek": 2.8
       },
+      "meters": [
+        { "provider": "SEEG", "label": "Compteur domicile", "reference": "987654321012" }
+      ],
       "transactions": [
         { "reference": "TX-8811", "label": "Uber Eats", "amount": 8200, "direction": "DEBIT", "type": "MERCHANT_PAYMENT", "category": "achat", "ageHours": 14 },
         { "reference": "TX-8790", "label": "Marie O.", "amount": 25000, "direction": "DEBIT", "type": "TRANSFER", "category": "envoi", "recipient": "06555201", "ageHours": 60 },
-        { "reference": "TX-8702", "label": "SEEG", "amount": 18400, "direction": "DEBIT", "type": "BILL_PAYMENT", "category": "facture", "provider": "SEEG", "ageHours": 180 },
+        { "reference": "TX-8702", "label": "SEEG", "amount": 18400, "direction": "DEBIT", "type": "BILL_PAYMENT", "category": "facture", "provider": "SEEG", "meterRef": "987654321012", "ageHours": 180 },
         { "reference": "TX-8601", "label": "Dépôt agent", "amount": 100000, "direction": "CREDIT", "type": "DEPOSIT", "category": "reçu", "ageHours": 420 }
       ],
       "notifications": [
@@ -128,6 +150,10 @@
       "locale": "fr",
       "role": "CUSTOMER",
       "preferredChannel": "voice",
+      "beneficiaries": [
+        { "alias": "papa", "displayName": "Papa", "phone": "06555112" },
+        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" }
+      ],
       "wallet": {
         "balance": 56200,
         "pinStatus": "ok",

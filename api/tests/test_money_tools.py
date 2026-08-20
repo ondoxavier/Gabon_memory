@@ -1,0 +1,137 @@
+"""Outils Money sandbox : extraire, proposer, ne jamais débiter sans PIN."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.assistant import compose_chat  # noqa: E402
+from app.intents import classify  # noqa: E402
+from app.money_tools import handle_utterance, resolve_contact  # noqa: E402
+
+
+JEAN = "user-jean-direl"
+LOCKED = "user-christian-beyeme"
+
+
+def test_resolve_papa_and_koumba():
+    papa = resolve_contact(JEAN, "papa")
+    koumba = resolve_contact(JEAN, "koumba")
+    assert papa and papa["phone"] == "06555112"
+    assert koumba and koumba["phone"].startswith("06")
+
+
+def test_send_to_papa_proposes_transfer():
+    out = handle_utterance("Envoie 5000 à papa", JEAN)
+    assert out["engine"] == "money-propose"
+    pending = out["pendingAction"]
+    assert pending["type"] == "transfer"
+    assert pending["amount"] == 5000
+    assert pending["recipient"] == "06555112"
+    assert out["message"].lower().find("jamais") >= 0
+    assert "2410" not in out["message"]
+
+
+def test_send_to_number():
+    out = handle_utterance("Transfère 15000 au 06555112", JEAN)
+    assert out["pendingAction"]["recipient"] == "06555112"
+    assert out["pendingAction"]["amount"] == 15000
+
+
+def test_cash_out_bessieux():
+    out = handle_utterance("Retrait 20000 à Bessieux", JEAN)
+    assert out["pendingAction"]["type"] == "cash_out"
+    assert out["pendingAction"]["agencyId"] == "M001"
+
+
+def test_cash_out_matricule():
+    out = handle_utterance("Retrait 20000 M001", JEAN)
+    assert out["pendingAction"]["type"] == "cash_out"
+    assert out["pendingAction"]["agencyId"] == "M001"
+
+
+def test_cash_out_new_matricule():
+    out = handle_utterance("Retrait 20000 MXXXA", JEAN)
+    assert out["pendingAction"]["agencyId"] == "MXXXA"
+
+
+def test_cash_out_unknown_new_agent():
+    out = handle_utterance("Retrait 15000 M009", JEAN)
+    assert out["pendingAction"]["agencyId"] == "M009"
+    assert "M009" in out["pendingAction"]["label"]
+
+
+def test_cash_out_invalid_matricule_clarifies():
+    out = handle_utterance("Retrait 20000 XYZ", JEAN)
+    assert out["pendingAction"] is None
+    assert out["engine"] == "money-clarify"
+    assert "matricule" in out["message"].lower()
+
+
+def test_cash_out_agent_is_not_escalate():
+    assert classify("Retrait 20000 agent Moov M001") == "money"
+    assert classify("Parler à un agent") == "escalate"
+
+
+def test_electricity_meter():
+    out = handle_utterance("Payer électricité 15000 compteur 123 456 789 890", JEAN)
+    assert out["pendingAction"]["type"] == "bill"
+    assert out["pendingAction"]["provider"] == "SEEG"
+    assert out["pendingAction"]["reference"] == "123456789890"
+
+
+def test_electricity_recent_meter():
+    out = handle_utterance("Payer électricité 15000 avec le compteur récent", JEAN)
+    assert out["pendingAction"]["type"] == "bill"
+    assert out["pendingAction"]["reference"] == "123456789890"
+
+
+def test_buy_pass_data():
+    out = handle_utterance("Achete un Pass Data", JEAN)
+    assert out["pendingAction"]["type"] == "airtime"
+    assert out["pendingAction"]["amount"] == 3000
+    assert out["pendingAction"]["product"] == "pass-data"
+
+
+def test_missing_amount_clarifies():
+    out = handle_utterance("Envoie de l'argent à papa", JEAN)
+    assert out["pendingAction"] is None
+    assert out["engine"] == "money-clarify"
+
+
+def test_login_required():
+    out = handle_utterance("Envoie 5000 à papa", None)
+    assert out["pendingAction"] is None
+    assert out["engine"] == "money-login"
+
+
+def test_pin_spoken_in_chat_refused():
+    out = handle_utterance("envoie 5000 à papa pin 1234", JEAN)
+    assert out["engine"] == "money-pin-refuse"
+    assert out["pendingAction"] is None
+    assert classify("envoie 5000 à papa pin 1234") == "money"
+
+
+def test_locked_pin_escalates():
+    out = handle_utterance("Envoie 5000 à koumba", LOCKED)
+    assert out["escalate"] is True
+    assert out["pendingAction"] is None
+
+
+def test_compose_chat_exposes_pending_action():
+    out = compose_chat(
+        "Envoie 5000 à papa",
+        conversation_id=None,
+        user_id=JEAN,
+        language_hint="auto",
+        include_audio=False,
+    )
+    assert out.pendingAction
+    assert out.pendingAction["type"] == "transfer"
+    assert "menu *555#" in out.message.lower() or "*555#" in out.message
+
+
+def test_faq_pass_data_not_a_purchase():
+    assert classify("Comment activer un Pass Data ?") != "money"

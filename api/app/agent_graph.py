@@ -22,7 +22,7 @@ from app.guardrails import (
 )
 from app.knowledge import answer as knowledge_fallback
 from app.knowledge import doc_text, search
-from app.language import FANG_UNKNOWN
+from app.language import frame_reply
 from app.llm_router import begin_turn, end_turn, generate_text
 
 
@@ -159,7 +159,7 @@ def node_draft(state: AgentState) -> dict[str, Any]:
             }
         fr_text, sources = knowledge_fallback(state["query"], language="fr")
         steps.append("draft_fang_fallback")
-        draft = f"{FANG_UNKNOWN} {fr_text}".strip()
+        draft = frame_reply(fr_text, "fang")
         return {
             "draft": draft,
             "sources": state.get("sources") or sources,

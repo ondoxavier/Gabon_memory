@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
         cards: result.cards || [],
         escalate: Boolean(result.escalate),
         escalateReason: result.escalateReason || "",
+        pendingAction: result.pendingAction || null,
         mock: result.mock,
       },
       { headers: { "Cache-Control": "no-store" } },

@@ -178,7 +178,8 @@ FANG_CLARIFY = _FANG_FALLBACKS.get(
     "clarify",
     "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, couverture réseau, to o nsua agent ?",
 )
-FANG_UNKNOWN = _FANG_FALLBACKS.get("unknown", "Ma kobo foulassi, guess abime :")
+FANG_UNKNOWN = _FANG_FALLBACKS.get("unknown", "Ma kobo foulassi.")
+FANG_CLOSE = _FANG_FALLBACKS.get("close", "O bele dzam à affe ?")
 FANG_UNSAFE = _FANG_FALLBACKS.get(
     "unsafe",
     "Ma se kobo code PIN gueki PUK. O ne kobo agent, fitde ye 222.",
@@ -204,7 +205,8 @@ def phrasebook_prompt(language: str = "fr") -> str:
         return (
             "RÉPONDS EN FANG. N'utilise que les formules validées ci-dessous et les "
             "blocs [FANG validé] du contexte. N'invente JAMAIS d'autre fang. "
-            f"Hors corpus : dis « {FANG_UNKNOWN} » puis le français.\n"
+            f"Hors corpus : ouvre par « {FANG_UNKNOWN} », fond en français, "
+            f"ferme par « {FANG_CLOSE} ». N'invente pas de fang.\n"
             + body
         )
     if language == "en":
@@ -416,8 +418,69 @@ def vernacular_greeting(lang: str) -> str:
     return VERNACULAR_GREETING.get(lang, "")
 
 
+# Ouverture / clôture natives pour une réponse dont le fond est en français.
+# Fang unknown = « je parle français » ; jamais de formule inventée.
+VERNACULAR_OPEN = {
+    "fang": FANG_UNKNOWN,
+    "punu": "Mbolo.",
+    "bakota": "Mbolo.",
+    "myene": "Mbolo.",
+}
+VERNACULAR_CLOSE = {
+    "fang": FANG_CLOSE,
+    "punu": "Matondu.",
+    "bakota": "Mbolo.",
+    "myene": "Akéwa.",
+}
+
+
+def _starts_with_formula(text: str, formula: str) -> bool:
+    t = (text or "").strip().lower()
+    f = (formula or "").strip().lower().rstrip(" .,:;!?")
+    return bool(f) and t.startswith(f)
+
+
+def _ends_with_formula(text: str, formula: str) -> bool:
+    t = (text or "").strip().lower().rstrip(" .,:;!?")
+    f = (formula or "").strip().lower().rstrip(" .,:;!?")
+    return bool(f) and t.endswith(f)
+
+
+def frame_reply(body: str, lang: str, *, fully_native: bool = False) -> str:
+    """Ouvre et ferme dans la langue de l'interlocuteur.
+
+    Si le fond n'est pas validé dans cette langue, il reste en français (ou
+    anglais) entre deux formules natives. Idempotent : ne double pas le cadre.
+    """
+    text = re.sub(r"(?i),?\s*guess\s+abime\s*:?", " ", body or "")
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    if not text:
+        return ""
+    if lang not in VERNACULAR_LANGS or fully_native:
+        return text
+    opening = (VERNACULAR_OPEN.get(lang) or "").strip()
+    closing = (VERNACULAR_CLOSE.get(lang) or "").strip()
+    core = text
+    if opening and _starts_with_formula(core, opening):
+        core = core[len(opening.rstrip(" .,:;!?")) :].lstrip(" .,:;!—-")
+    if closing and _ends_with_formula(core, closing):
+        stem = closing.lower().rstrip(" .,:;!?")
+        idx = core.lower().rfind(stem)
+        if idx >= 0:
+            core = core[:idx].rstrip(" :;—-")
+    parts = [p for p in (opening, core.strip(), closing) if p]
+    return " ".join(parts)
+
+
 def vernacular_stub(lang: Lang) -> str | None:
     """Réponse complète quand le client se contente de saluer dans sa langue."""
-    if lang in VERNACULAR_REPLY:
-        return VERNACULAR_REPLY[lang]
+    if lang == "fang":
+        return INTRO_FANG
+    if lang in VERNACULAR_OPEN:
+        return frame_reply(
+            "Je suis Ayem, l’assistante virtuelle de Gabon Telecom — Moov Africa. "
+            f"Je vous réponds en français pour rester précise. {_SOON} "
+            "Comment puis-je vous aider ?",
+            lang,
+        )
     return None

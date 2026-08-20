@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getBalance, getTransactions, initiateTransfer, payBill, purchaseAirtime } from "../lib/server/moov-money";
+import { getBalance, getTransactions, initiateTransfer, payBill, purchaseAirtime, cashOut } from "../lib/server/moov-money";
 import { listNotifications } from "../lib/server/notifications";
 import { SandboxAccountError } from "../lib/server/sandbox/ledger";
 
@@ -56,6 +56,36 @@ describe("paiements en mode démonstration", () => {
     const balance = await getBalance(CUSTOMER);
     await expect(
       payBill(CUSTOMER, { provider: "SEEG", reference: "SEEG-9912", amount: balance.available + 1, confirmationToken: "confirmed", idempotencyKey: key("bill") }),
+    ).rejects.toBeInstanceOf(SandboxAccountError);
+  });
+
+  it("simule un retrait en agence agréée", async () => {
+    const before = await getBalance(CUSTOMER);
+    const receipt = await cashOut(CUSTOMER, {
+      agencyId: "agence-bessieux",
+      amount: 2_000,
+      confirmationToken: "confirmed",
+      idempotencyKey: key("cash"),
+    });
+    expect(receipt).toMatchObject({ status: "completed", amount: 2_000, simulated: true });
+    expect((await getBalance(CUSTOMER)).available).toBe(before.available - 2_000);
+  });
+
+    it("simule un retrait vers un nouveau matricule d’agent", async () => {
+      const before = await getBalance(CUSTOMER);
+      const receipt = await cashOut(CUSTOMER, {
+        agencyId: "M009",
+        amount: 1_000,
+        confirmationToken: "confirmed",
+        idempotencyKey: key("cash-m009"),
+      });
+      expect(receipt).toMatchObject({ status: "completed", amount: 1_000, simulated: true });
+      expect((await getBalance(CUSTOMER)).available).toBe(before.available - 1_000);
+    });
+
+    it("refuse un retrait vers une agence inconnue", async () => {
+    await expect(
+      cashOut(CUSTOMER, { agencyId: "agence-inconnue", amount: 1_000, confirmationToken: "confirmed", idempotencyKey: key("badag") }),
     ).rejects.toBeInstanceOf(SandboxAccountError);
   });
 

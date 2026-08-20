@@ -1,19 +1,22 @@
 import type { NextRequest } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { authenticatedUser, type AuthenticatedUser } from "./auth";
 import { db, hasDatabase } from "./db";
 import { createConfirmationToken, verifyConfirmationToken } from "./session";
 import { DomainError } from "./route";
 import { modeFor } from "./providers";
-import { DEMO_OTP, normalizeOtp } from "../provisional-users";
+import { DEMO_OTP, DEMO_PIN, normalizeOtp } from "../provisional-users";
 
 export type OperationContext =
   | { type: "transfer"; amount: number; recipient: string }
   | { type: "airtime"; amount: number; recipient: string }
-  | { type: "bill"; amount: number; provider: string; reference: string };
+  | { type: "bill"; amount: number; provider: string; reference: string }
+  | { type: "cash_out"; amount: number; agencyId: string };
 
 export function contextLabel(context: OperationContext) {
   if (context.type === "transfer") return `Transfert de ${context.amount} FCFA vers ${context.recipient}`;
   if (context.type === "airtime") return `Recharge de ${context.amount} FCFA pour ${context.recipient}`;
+  if (context.type === "cash_out") return `Retrait de ${context.amount} FCFA (${context.agencyId})`;
   return `Facture ${context.provider} de ${context.amount} FCFA (${context.reference})`;
 }
 
@@ -22,6 +25,7 @@ function contextMatches(claim: Record<string, unknown> | undefined, context: Ope
   if (claim.type !== context.type) return false;
   if (Number(claim.amount) !== context.amount) return false;
   if (context.type === "bill") return claim.provider === context.provider && claim.reference === context.reference;
+  if (context.type === "cash_out") return claim.agencyId === context.agencyId;
   return claim.recipient === context.recipient;
 }
 
@@ -77,4 +81,21 @@ export async function issueDemoConfirmation(user: AuthenticatedUser, context: Op
     throw new DomainError("Code de confirmation incorrect.", 401);
   }
   return createConfirmationToken(user.id, { ...context, method: "demo-otp" });
+}
+
+/**
+ * PIN USSD simulé (4 chiffres). Jamais loggé. Distinct de l’OTP de connexion.
+ */
+export async function issueDemoPinConfirmation(user: AuthenticatedUser, context: OperationContext, pin: string) {
+  if (modeFor("money") !== "sandbox") {
+    throw new DomainError("La confirmation par PIN n’est disponible qu’en mode démonstration.", 403);
+  }
+  const expected = DEMO_PIN;
+  const actual = normalizeOtp(pin);
+  const left = Buffer.from(actual);
+  const right = Buffer.from(expected);
+  if (!expected || expected.length !== 4 || left.length !== right.length || !timingSafeEqual(left, right)) {
+    throw new DomainError("Code PIN incorrect.", 401);
+  }
+  return createConfirmationToken(user.id, { ...context, method: "ussd-pin" });
 }

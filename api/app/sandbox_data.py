@@ -57,6 +57,19 @@ def demo_otp() -> str:
     return from_env or re.sub(r"\D", "", str(dataset().get("demoOtp", "")))
 
 
+def demo_pin() -> str:
+    """PIN sandbox 4 chiffres — jamais loggé ni renvoyé au client."""
+    import os
+    import re
+
+    from_env = re.sub(r"\D", "", os.getenv("DEMO_PIN") or "")
+    return from_env or re.sub(r"\D", "", str(dataset().get("demoPin", "")))
+
+
+def agencies() -> list[dict[str, Any]]:
+    return list(dataset().get("agencies") or [])
+
+
 def hours_ago(hours: float) -> datetime:
     """Les dates du jeu de données sont relatives pour que la démo ne vieillisse pas."""
     return datetime.now(timezone.utc) - timedelta(hours=hours)

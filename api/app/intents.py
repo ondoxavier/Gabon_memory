@@ -6,9 +6,12 @@ import re
 from typing import Any
 
 from app import mock_accounts as accounts
+from app import money_tools
+from app import ticket_tools
 
 _ESC = re.compile(
-    r"(?i)\b(agent|conseiller|humain|opérateur|operateur|parler (à|a) quelqu|escalade|plainte|réclamation|reclamation)\b",
+    r"(?i)\b(agent|conseiller|humain|opérateur|operateur|parler (à|a) (un )?(agent|quelqu)|"
+    r"escalade|déposer une (plainte|réclamation|reclamation)|ouvrir une réclamation)\b",
 )
 _BAL = re.compile(r"(?i)\b(solde|balance|combien (j.?ai|il me reste)|argent (sur|disponible)|available)\b")
 _TX = re.compile(
@@ -20,26 +23,26 @@ _OFFER = re.compile(
     r"(?i)\b(offre|forfaits?|pass data|pass internet|heures? liberté|heures? liberte|"
     r"promo|promotion|internet|data|connexion|go\b|méga|mega)\b",
 )
-_TRANSFER = re.compile(
-    r"(?i)\b(envoyer|transfert|transférer|transferer|envoi d.?argent|"
-    r"argent (à|a) (mes )?parents|envoyer de l.?argent)\b",
-)
 
 
 def classify(message: str) -> str | None:
     t = message or ""
+    if money_tools.looks_like_money(t):
+        return "money"
+    if ticket_tools.looks_like_status_query(t):
+        return "ticket_status"
     if _ESC.search(t):
         return "escalate"
     if _PUK.search(t):
         return "puk"
-    if _PIN.search(t):
+    if _PIN.search(t) and not money_tools.looks_like_money(t):
         return "pin"
     if _BAL.search(t):
         return "balance"
     if _TX.search(t):
         return "transactions"
-    if _TRANSFER.search(t):
-        return "transfer_guide"
+    if money_tools.classify_money(t):
+        return "money"
     if _OFFER.search(t):
         return "offers"
     return None
@@ -49,13 +52,24 @@ def _quick_fr(*items: str) -> list[str]:
     return list(items)
 
 
-def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dict[str, Any]:
+def handle_intent(
+    intent: str,
+    user_id: str | None,
+    language: str = "fr",
+    utterance: str = "",
+) -> dict[str, Any]:
     en = language == "en"
     fang = language == "fang"
     summary = accounts.account_summary(user_id)
     cards: list[dict[str, Any]] = []
     escalate = False
     escalate_reason = ""
+
+    if intent == "money":
+        return money_tools.handle_utterance(utterance or "", user_id, language=language)
+
+    if intent == "ticket_status":
+        return ticket_tools.handle_utterance(utterance or "", user_id, language=language)
 
     if intent == "escalate":
         escalate = True
@@ -350,41 +364,6 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
             ),
             "cards": cards,
             "engine": "account-offers",
-        }
-
-    if intent == "transfer_guide":
-        if fang:
-            msg = (
-                "Envoi d’argent : o kobo *555# to application Moov Money "
-                "(menu Transfert). O se kobo PIN ai Ayem — confirmation sur le téléphone. "
-                "Écran Paiements (démo) ai Moov Assist."
-            )
-        elif en:
-            msg = (
-                "To send money to family: dial *555# or use the Moov Money app (Transfer). "
-                "Never share your PIN with Ayem — confirm only on your phone. "
-                "The Payments screen in Moov Assist is a demo sandbox."
-            )
-        else:
-            msg = (
-                "Pour envoyer de l’argent à vos parents : composez *555# ou ouvrez "
-                "l’application Moov Money (Transfert). Ne communiquez jamais votre PIN "
-                "à Ayem — la confirmation se fait uniquement sur votre téléphone. "
-                "L’écran Paiements de Moov Assist propose une simulation (démo)."
-            )
-        return {
-            "message": msg,
-            "spoken": msg,
-            "escalate": False,
-            "quickReplies": (
-                ["Moov Money *555#", "Solde", "Kobo 222"]
-                if fang
-                else ["Moov Money *555#", "Mon solde", "Parler à un agent"]
-                if not en
-                else ["Moov Money *555#", "My balance", "Talk to an agent"]
-            ),
-            "cards": [],
-            "engine": "account-transfer-guide",
         }
 
     return {

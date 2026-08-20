@@ -122,9 +122,9 @@ describe("diagnostics", () => {
 describe("analyse financière", () => {
   it("ne compte que les débits des trente derniers jours", async () => {
     const insights = await financialInsights(PREMIUM, PREMIUM);
-    // 28 500 + 15 000 + 5 000 + 12 800 : le salaire et les crédits sont exclus.
-    expect(insights.monthlySpend).toBe(61_300);
-    expect(insights.categories.map((category) => category.type).sort()).toEqual(["AIRTIME", "BILL_PAYMENT", "MERCHANT_PAYMENT"]);
+    // 40 000 + 28 500 + 15 000 + 5 000 + 12 800 : le salaire et les crédits sont exclus.
+    expect(insights.monthlySpend).toBe(101_300);
+    expect(insights.categories.map((category) => category.type).sort()).toEqual(["AIRTIME", "BILL_PAYMENT", "MERCHANT_PAYMENT", "WITHDRAWAL"]);
   });
 
   it("retourne une analyse neutre pour un compte inconnu", async () => {

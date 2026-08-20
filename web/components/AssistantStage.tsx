@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
 import { appendLiveTranscript } from "../lib/live-transcript";
+import { api, formatXaf, newIdempotencyKey } from "../lib/api-client";
 import AhyemeAvatar from "./AhyemeAvatar";
+import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
   type?: string;
@@ -57,6 +59,47 @@ type HistoryItem = {
   messageCount: number;
 };
 
+function asPendingMoney(raw: unknown): PendingMoneyAction | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const type = String(row.type || "");
+  if (!["transfer", "cash_out", "airtime", "bill"].includes(type)) return null;
+  const amount = Number(row.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return {
+    type: type as PendingMoneyAction["type"],
+    amount,
+    currency: typeof row.currency === "string" ? row.currency : "XAF",
+    label: String(row.label || "Opération Moov Money"),
+    ussdMenu: typeof row.ussdMenu === "string" ? row.ussdMenu : "*555#",
+    recipient: typeof row.recipient === "string" ? row.recipient : undefined,
+    recipientName: typeof row.recipientName === "string" ? row.recipientName : undefined,
+    agencyId: typeof row.agencyId === "string" ? row.agencyId : undefined,
+    agencyName: typeof row.agencyName === "string" ? row.agencyName : undefined,
+    provider: typeof row.provider === "string" ? row.provider : undefined,
+    reference: typeof row.reference === "string" ? row.reference : undefined,
+    product: typeof row.product === "string" ? row.product : undefined,
+  };
+}
+
+function moneyContext(action: PendingMoneyAction) {
+  if (action.type === "cash_out") {
+    return { type: "cash_out" as const, amount: action.amount, agencyId: action.agencyId || "" };
+  }
+  if (action.type === "bill") {
+    return {
+      type: "bill" as const,
+      amount: action.amount,
+      provider: action.provider || "SEEG",
+      reference: action.reference || `DEMO-${action.amount}`,
+    };
+  }
+  if (action.type === "airtime") {
+    return { type: "airtime" as const, amount: action.amount, recipient: action.recipient || "" };
+  }
+  return { type: "transfer" as const, amount: action.amount, recipient: action.recipient || "" };
+}
+
 /** Langues natales reconnues — libellés affichés au client. */
 const VERNACULAR_LABELS: Record<string, string> = {
   fang: "fang",
@@ -70,6 +113,7 @@ const SUGGESTIONS = [
   "Mes transactions",
   "Voir mes offres",
   "Parler à un agent",
+  "Statut de ma réclamation",
   "Forfaits Heures Liberté",
   "Contacter le 222",
 ];
@@ -83,6 +127,14 @@ const SUGGESTIONS_FANG = [
 ];
 
 const SILENCE_MS = 3000;
+
+const TICKET_STATUS_FR: Record<string, string> = {
+  OPEN: "ouverte",
+  IN_PROGRESS: "en cours de traitement",
+  WAITING_CUSTOMER: "en attente de votre réponse",
+  RESOLVED: "résolue",
+  CLOSED: "clôturée",
+};
 
 type Props = {
   notify: (s: string) => void;
@@ -125,6 +177,10 @@ export default function AssistantStage({ notify }: Props) {
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [feedback, setFeedback] = useState<Record<number, "up" | "down">>({});
   const [pendingEscalate, setPendingEscalate] = useState<{ reason?: string } | null>(null);
+  const [pendingUssd, setPendingUssd] = useState<PendingMoneyAction | null>(null);
+  const [ussdOpen, setUssdOpen] = useState(false);
+  const [ussdError, setUssdError] = useState("");
+  const [ussdBusy, setUssdBusy] = useState(false);
   const [quickReplies, setQuickReplies] = useState<string[]>(SUGGESTIONS);
   const chatEnd = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -144,12 +200,58 @@ export default function AssistantStage({ notify }: Props) {
   const apiBaseRef = useRef<string | undefined>(undefined);
   /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
   const liveTokenRef = useRef<string>("");
+  const liveStartingRef = useRef(false);
+  const liveUserIdRef = useRef("");
   /** true seulement si le health FastAPI impose le mode tour. */
   const forceTurnRef = useRef(false);
+  const ticketSigRef = useRef<string | null>(null);
 
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const pollTickets = async () => {
+      const result = await api.get<{
+        items?: Array<{
+          reference: string;
+          status: string;
+          updatedAt: string;
+          summary?: string | null;
+        }>;
+      }>("/api/tickets");
+      if (cancelled || !result.ok) return;
+      const items = result.data.items || [];
+      const sig = items.map((ticket) => `${ticket.reference}:${ticket.status}:${ticket.updatedAt}`).join("|");
+      const previous = ticketSigRef.current;
+      ticketSigRef.current = sig;
+      if (previous === null || previous === sig) return;
+      const previousStatus = new Map(
+        previous
+          .split("|")
+          .filter(Boolean)
+          .map((row) => {
+            const [reference, status] = row.split(":");
+            return [reference, status];
+          }),
+      );
+      for (const ticket of items) {
+        const oldStatus = previousStatus.get(ticket.reference);
+        if (!oldStatus || oldStatus === ticket.status) continue;
+        const label = TICKET_STATUS_FR[ticket.status] || ticket.status;
+        const text = `Votre réclamation ${ticket.reference} est maintenant ${label}.`;
+        notify(text);
+        setMessages((current) => [...current, { role: "assistant", text }]);
+      }
+    };
+    void pollTickets();
+    const timer = window.setInterval(pollTickets, 20_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [notify]);
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -210,8 +312,19 @@ export default function AssistantStage({ notify }: Props) {
   }, [liveActive]);
 
   const startLive = useCallback(async () => {
-    if (liveRef.current?.isActive || textModeRef.current) return;
-    const session = new LiveVoiceSession(apiBaseRef.current, liveTokenRef.current || undefined);
+    if (textModeRef.current || liveStartingRef.current) return;
+    if (liveRef.current?.isActive) return;
+    liveStartingRef.current = true;
+    const previous = liveRef.current;
+    if (previous) {
+      await previous.stop();
+      if (liveRef.current === previous) liveRef.current = null;
+    }
+    const session = new LiveVoiceSession(
+      apiBaseRef.current,
+      liveTokenRef.current || undefined,
+      liveUserIdRef.current || undefined,
+    );
     liveRef.current = session;
     setLiveActive(true);
     setListening(true);
@@ -271,6 +384,18 @@ export default function AssistantStage({ notify }: Props) {
         onNotice: (msg: string) => {
           notify(msg);
         },
+        onPendingAction: (raw, message) => {
+          const pending = asPendingMoney(raw);
+          if (pending) {
+            setPendingUssd(pending);
+            setUssdOpen(true);
+            setUssdError("");
+            return;
+          }
+          if (message?.trim()) {
+            setMessages((old) => [...old, { role: "assistant", text: message.trim(), mode: "live" }]);
+          }
+        },
         onTurnComplete: () => {
           const user = liveUserPartial.current.trim();
           const assistant = liveAssistantPartial.current.trim();
@@ -283,7 +408,13 @@ export default function AssistantStage({ notify }: Props) {
             return next;
           });
           // Escalade en Live : demandée par le client ou proposée par Ayem.
-          if (/\b(agents?|conseill\w*|humain\w*|op[ée]rateur\w*|r[ée]clamation\w*)\b/i.test(user)) {
+          if (/\b(statut|suivi)\b/i.test(user) && /\b(ticket|r[ée]clamation|plainte)\b/i.test(user)) {
+            /* suivi de ticket — pas une escalade */
+          } else if (
+            /\b(parler à un agent|conseiller humain|conseiller|op[ée]rateur)\b/i.test(user) &&
+            !/\b(retrait|retirer|matricule|agence agr)\b/i.test(user) &&
+            !/\bM[A-Z0-9]{2,6}\b/.test(user)
+          ) {
             setPendingEscalate({ reason: "Demande d’un conseiller (Live)" });
           } else if (/parler à un agent|conseiller humain|ticket d.assistance/i.test(assistant)) {
             setPendingEscalate({ reason: "Proposé par Ayem (Live)" });
@@ -349,6 +480,8 @@ export default function AssistantStage({ notify }: Props) {
       }
       setVoiceMode("turn");
       setStatus("Mode tour — touchez la bulle pour parler (voix Ayem)");
+    } finally {
+      liveStartingRef.current = false;
     }
   }, [notify]);
 
@@ -362,10 +495,12 @@ export default function AssistantStage({ notify }: Props) {
           voice_mode?: string;
           api_url?: string;
           live_token?: string;
+          userId?: string;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
         if (data.live_token) liveTokenRef.current = data.live_token;
+        if (data.userId) liveUserIdRef.current = data.userId;
         setBackendOnline(Boolean(data.online));
         // Live par défaut dès que l’API est joignable ; turn seulement si forcé.
         const forcedTurn = data.online === true && data.voice_mode === "turn";
@@ -454,6 +589,7 @@ export default function AssistantStage({ notify }: Props) {
     escalate?: boolean;
     escalateReason?: string;
     detectedLanguage?: string;
+    pendingAction?: PendingMoneyAction | null;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
@@ -462,6 +598,12 @@ export default function AssistantStage({ notify }: Props) {
     const spoken = (payload.spoken || reply).trim();
     if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
     if (payload.escalate) setPendingEscalate({ reason: payload.escalateReason });
+    const pending = asPendingMoney(payload.pendingAction);
+    if (pending) {
+      setPendingUssd(pending);
+      setUssdOpen(true);
+      setUssdError("");
+    }
     setMessages((old) => [
       ...old,
       {
@@ -564,6 +706,20 @@ export default function AssistantStage({ notify }: Props) {
     const prompt = (promptRaw ?? message).trim();
     if (!prompt || loading || sendingRef.current) return;
 
+    if (/^(confirmer|confirm)\s*\*555#?$/i.test(prompt) && pendingUssd) {
+      setUssdOpen(true);
+      setMessage("");
+      return;
+    }
+    if (/^annuler$/i.test(prompt) && pendingUssd) {
+      setPendingUssd(null);
+      setUssdOpen(false);
+      setUssdError("");
+      setMessage("");
+      setMessages((old) => [...old, { role: "user", text: prompt }, { role: "assistant", text: "Opération annulée. Rien n’a été débité." }]);
+      return;
+    }
+
     if (liveActive && liveRef.current?.isActive && !textMode) {
       setMessages((old) => [...old, { role: "user", text: prompt, mode: "live" }]);
       setMessage("");
@@ -603,6 +759,77 @@ export default function AssistantStage({ notify }: Props) {
     } finally {
       setLoading(false);
       sendingRef.current = false;
+    }
+  };
+
+  const confirmUssd = async (pin: string) => {
+    if (!pendingUssd || ussdBusy) return;
+    setUssdBusy(true);
+    setUssdError("");
+    try {
+      const operation = moneyContext(pendingUssd);
+      const issued = await api.post<{ confirmationToken: string }>("/api/payments/confirmation", {
+        operation,
+        pin,
+      });
+      if (!issued.ok) throw new Error(issued.error);
+      const confirmationToken = issued.data.confirmationToken;
+      const idempotencyKey = newIdempotencyKey();
+      let result;
+      if (pendingUssd.type === "cash_out") {
+        result = await api.post<{ reference: string; amount: number; simulated?: boolean }>(
+          "/api/moov-money/cash-out",
+          {
+            agencyId: pendingUssd.agencyId,
+            agencyName: pendingUssd.agencyName,
+            amount: pendingUssd.amount,
+            confirmationToken,
+            idempotencyKey,
+          },
+        );
+      } else if (pendingUssd.type === "bill") {
+        result = await api.post<{ reference: string; amount: number; simulated?: boolean }>(
+          "/api/moov-money/bills",
+          {
+            provider: pendingUssd.provider,
+            reference: pendingUssd.reference || `DEMO-${pendingUssd.amount}`,
+            amount: pendingUssd.amount,
+            confirmationToken,
+            idempotencyKey,
+          },
+        );
+      } else if (pendingUssd.type === "airtime") {
+        result = await api.post<{ reference: string; amount: number; simulated?: boolean }>(
+          "/api/moov-money/airtime",
+          {
+            recipient: pendingUssd.recipient,
+            amount: pendingUssd.amount,
+            confirmationToken,
+            idempotencyKey,
+          },
+        );
+      } else {
+        result = await api.post<{ reference: string; amount: number; simulated?: boolean }>(
+          "/api/moov-money/transactions",
+          {
+            recipient: pendingUssd.recipient,
+            amount: pendingUssd.amount,
+            confirmationToken,
+            idempotencyKey,
+            channel: "chat",
+          },
+        );
+      }
+      if (!result.ok) throw new Error(result.error);
+      const receipt = `Opération confirmée (simulation) : ${pendingUssd.label} — ${formatXaf(result.data.amount)}. Réf. ${result.data.reference}.`;
+      setMessages((old) => [...old, { role: "assistant", text: receipt, mode: textMode ? "text" : "live" }]);
+      setPendingUssd(null);
+      setUssdOpen(false);
+      notify("Opération simulée confirmée.");
+    } catch (cause) {
+      setUssdError(cause instanceof Error ? cause.message : "Validation impossible.");
+    } finally {
+      setUssdBusy(false);
     }
   };
 
@@ -1095,6 +1322,19 @@ export default function AssistantStage({ notify }: Props) {
         </div>
       )}
 
+      {ussdOpen && pendingUssd && (
+        <UssdPinModal
+          action={pendingUssd}
+          submitting={ussdBusy}
+          error={ussdError}
+          onCancel={() => {
+            setUssdOpen(false);
+            setUssdError("");
+          }}
+          onConfirm={(pin) => void confirmUssd(pin)}
+        />
+      )}
+
       {listening && voiceMode === "turn" && (
         <button
           type="button"
@@ -1126,10 +1366,15 @@ export default function AssistantStage({ notify }: Props) {
               {!!m.cards?.length && (
                 <div className={`assist-cards ${m.cards.some((c) => c.type === "offer") ? "carousel" : ""}`}>
                   {m.cards.map((card, ci) => (
-                    <article key={`${card.id || card.title}-${ci}`} className={`assist-card color-${card.color || "orange"}`}>
+                      <article key={`${card.id || card.title}-${ci}`} className={`assist-card color-${card.color || "orange"}`}>
                       <h4>{card.title}</h4>
                       <p>{card.text}</p>
                       {(card.price || card.meta) && <small>{card.price || card.meta}</small>}
+                      {card.type === "money" && pendingUssd && (
+                        <button type="button" className="assist-escalate-inline" onClick={() => setUssdOpen(true)}>
+                          Confirmer *555#
+                        </button>
+                      )}
                     </article>
                   ))}
                 </div>

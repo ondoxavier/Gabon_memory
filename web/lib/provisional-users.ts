@@ -33,6 +33,9 @@ export const PROVISIONAL_USERS: Record<string, ProvisionalUser> = Object.fromEnt
 /** OTP de démonstration (jamais renvoyé ni affiché par l’API / l’UI). */
 export const DEMO_OTP = (process.env.DEMO_OTP?.replace(/\D/g, "") || SANDBOX_DATASET.demoOtp).replace(/\D/g, "");
 
+/** PIN Moov Money démo 4 chiffres (jamais renvoyé ni affiché par l’API / l’UI). */
+export const DEMO_PIN = (process.env.DEMO_PIN?.replace(/\D/g, "") || SANDBOX_DATASET.demoPin || "").replace(/\D/g, "");
+
 /** Normalise un OTP saisi (« 241 897 653 » → « 241897653 »). */
 export function normalizeOtp(raw: string): string {
   return String(raw || "").replace(/\D/g, "");

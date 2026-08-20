@@ -6,7 +6,8 @@
   "fallbacks": {
     "intro": "Mbolo. Me ne ewoualah Ayem, ma yalan misili o bele e faah Gabon Telecom — Moov Africa. Wah yii forfait zoh mah gue ki dzama affe ?",
     "clarify": "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, couverture réseau, to o nsua agent ?",
-    "unknown": "Ma kobo foulassi, guess abime :",
+    "unknown": "Ma kobo foulassi.",
+    "close": "O bele dzam à affe ?",
     "unsafe": "Ma se kobo code PIN gueki PUK. O ne kobo agent, fitde ye 222.",
     "thanks": "Akiba abui. O bele dzam à affe ?"
   },
@@ -64,7 +65,7 @@
       "turn": 9,
       "user": "Nlem nzame nkukuma mininga mongo eyong dzal",
       "expect": "fallback_fr",
-      "note": "Hors corpus : « ma yem ki» puis français."
+      "note": "Hors corpus : ouverture fang validée, fond français, clôture fang validée."
     }
   ],
   "obone_demo_script": [

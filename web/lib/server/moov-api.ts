@@ -60,6 +60,22 @@ export type MoovChatResult = {
   escalate?: boolean;
   escalateReason?: string;
   mock?: boolean;
+  pendingAction?: MoovPendingAction | null;
+};
+
+export type MoovPendingAction = {
+  type: "transfer" | "cash_out" | "airtime" | "bill";
+  amount: number;
+  currency?: string;
+  label: string;
+  ussdMenu?: string;
+  recipient?: string;
+  recipientName?: string;
+  agencyId?: string;
+  agencyName?: string;
+  provider?: string;
+  reference?: string;
+  product?: string;
 };
 
 export async function moovApiChat(input: {

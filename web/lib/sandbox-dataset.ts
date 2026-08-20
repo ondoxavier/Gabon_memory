@@ -27,6 +27,13 @@ export type SandboxTransaction = {
   ageHours: number;
   recipient?: string;
   provider?: string;
+  meterRef?: string;
+};
+
+export type SandboxMeter = {
+  provider: string;
+  label: string;
+  reference: string;
 };
 
 export type SandboxNotification = {
@@ -61,6 +68,20 @@ export type SandboxKyc = {
   events: { status: string; note: string; ageHours: number }[];
 } | null;
 
+export type SandboxBeneficiary = {
+  alias: string;
+  displayName: string;
+  phone: string;
+};
+
+export type SandboxAgency = {
+  id: string;
+  name: string;
+  city: string;
+  matricule?: string;
+  aliases: string[];
+};
+
 export type SandboxAccountSeed = {
   id: string;
   displayName: string;
@@ -70,6 +91,8 @@ export type SandboxAccountSeed = {
   locale: string;
   role: "CUSTOMER" | "AGENT" | "ADMIN";
   preferredChannel: string;
+  beneficiaries?: SandboxBeneficiary[];
+  meters?: SandboxMeter[];
   wallet: SandboxWallet;
   transactions: SandboxTransaction[];
   notifications: SandboxNotification[];
@@ -93,6 +116,8 @@ export type SandboxDataset = {
   version: number;
   currency: string;
   demoOtp: string;
+  demoPin?: string;
+  agencies?: SandboxAgency[];
   accounts: SandboxAccountSeed[];
   offerCatalog: SandboxOffer[];
 };
@@ -111,6 +136,30 @@ export function sandboxAccountSeed(phoneOrId: string): SandboxAccountSeed | unde
 
 export function sandboxOffer(offerId: string): SandboxOffer | undefined {
   return SANDBOX_DATASET.offerCatalog.find((offer) => offer.id === offerId);
+}
+
+export function sandboxAgencies(): SandboxAgency[] {
+  return SANDBOX_DATASET.agencies ?? [];
+}
+
+export function isAgencyMatricule(value: string): boolean {
+  return /^M[A-Z0-9]{2,6}$/i.test((value || "").trim());
+}
+
+export function sandboxAgency(idOrAlias: string): SandboxAgency | undefined {
+  const needle = (idOrAlias || "").trim().toLowerCase();
+  if (!needle) return undefined;
+  return sandboxAgencies().find(
+    (agency) =>
+      agency.id.toLowerCase() === needle ||
+      (agency.matricule || "").toLowerCase() === needle ||
+      agency.name.toLowerCase().includes(needle) ||
+      agency.aliases.some((alias) => alias.toLowerCase() === needle),
+  );
+}
+
+export function demoPin(): string {
+  return (process.env.DEMO_PIN?.replace(/\D/g, "") || SANDBOX_DATASET.demoPin || "").replace(/\D/g, "");
 }
 
 /** Les dates du jeu de données sont relatives pour que la démo reste crédible dans le temps. */

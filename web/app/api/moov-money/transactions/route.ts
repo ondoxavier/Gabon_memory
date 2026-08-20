@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const receipt = await initiateTransfer(user.phone, {
       recipient: input.recipient,
       amount: input.amount,
-      channel: "app",
+      channel: input.channel || "app",
       confirmationToken: input.confirmationToken as string,
       idempotencyKey: input.idempotencyKey,
     });

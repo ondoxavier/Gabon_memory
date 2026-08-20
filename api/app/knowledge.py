@@ -699,11 +699,14 @@ def answer(query: str, language: str = "fr") -> tuple[str, list[dict]]:
                 sources,
             )
         if language == "fang":
-            from app.language import FANG_UNKNOWN
+            from app.language import frame_reply
 
             return (
-                f"{FANG_UNKNOWN} Je n'ai pas trouvé d'information précise. "
-                "Reformulez, ou composez le 222 depuis un mobile Moov.",
+                frame_reply(
+                    "Je n'ai pas trouvé d'information précise. "
+                    "Reformulez, ou composez le 222 depuis un mobile Moov.",
+                    "fang",
+                ),
                 sources,
             )
         return (
@@ -714,7 +717,7 @@ def answer(query: str, language: str = "fr") -> tuple[str, list[dict]]:
     best = hits[0][0]
     text = doc_text(best, language)
     if language == "fang" and not best.content_fang.strip():
-        from app.language import FANG_UNKNOWN
+        from app.language import frame_reply
 
-        text = f"{FANG_UNKNOWN} {best.content.strip()}"
+        text = frame_reply(best.content.strip(), "fang")
     return text.strip(), sources

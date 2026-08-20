@@ -6,8 +6,10 @@ import { createLiveToken } from "../../../../lib/server/session";
 /** Santé FastAPI + URL WebSocket Live pour le client navigateur. */
 export async function GET(request: NextRequest) {
   let liveToken = "";
+  let userId = "";
   try {
     const user = await authenticatedUser(request);
+    userId = user.id;
     liveToken = await createLiveToken(user.id);
   } catch (error) {
     return NextResponse.json(
@@ -42,6 +44,7 @@ export async function GET(request: NextRequest) {
       llm_providers: data.llm_providers,
       service: data.service,
       live_token: liveToken,
+      userId,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "API indisponible";

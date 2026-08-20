@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from app import conversations as conv_store
 from app import intents as account_intents
 from app import mock_accounts
+from app import ticket_tools
 from app.agent_graph import run_agent
 from app.deps import want_audio
 from app.language import (
@@ -23,10 +24,10 @@ from app.language import (
     VERNACULAR_LANGS,
     coerce_llm_language,
     detect_language,
+    frame_reply,
     is_greeting_only,
     is_thanks_only,
     tts_language,
-    vernacular_greeting,
     vernacular_stub,
 )
 from app.voice import maybe_tts_b64
@@ -62,6 +63,22 @@ def _quick_replies(lang: str) -> list[str]:
     if lang == "fang":
         return list(DEFAULT_QUICK_FANG)
     return list(DEFAULT_QUICK_FR)
+
+
+def _with_ticket_notice(
+    user_id: str | None,
+    msg: str,
+    spoken: str,
+    *,
+    skip: bool = False,
+) -> tuple[str, str]:
+    if skip:
+        ticket_tools.remember_snapshot(user_id)
+        return msg, spoken
+    notice = ticket_tools.status_change_notice(user_id)
+    if not notice:
+        return msg, spoken
+    return f"{notice}\n\n{msg}", f"{notice}. {spoken}"
 
 
 def _emit(out: ChatOut) -> ChatOut:
@@ -100,6 +117,7 @@ class ChatOut(BaseModel):
     cards: list[dict] = Field(default_factory=list)
     escalate: bool = False
     escalateReason: str = ""
+    pendingAction: dict | None = None
 
 
 def compose_chat(
@@ -123,8 +141,7 @@ def compose_chat(
 
     cid = conv_store.ensure(conversation_id, user_id)
 
-    # Fang : réponses natives validées. Autres vernaculaires : salut + français.
-    vern_prefix = ""
+    # Fang : réponses natives validées. Autres vernaculaires : cadre natal + français.
     if detected in VERNACULAR_LANGS:
         if detected == "fang" and is_thanks_only(text):
             vern = FANG_THANKS
@@ -165,10 +182,6 @@ def compose_chat(
                 mock=True,
                 **audio,
             ))
-        if detected != "fang":
-            greeting = vernacular_greeting(detected)
-            if greeting:
-                vern_prefix = f"{greeting} "
 
     llm_lang = coerce_llm_language(detected)
     intent = account_intents.classify(text)
@@ -176,9 +189,14 @@ def compose_chat(
     if intent == "offers" and detected == "fang":
         intent = None
     if intent:
-        handled = account_intents.handle_intent(intent, user_id, language=llm_lang)
-        msg = vern_prefix + handled["message"]
-        spoken = vern_prefix + (handled.get("spoken") or handled["message"])
+        handled = account_intents.handle_intent(
+            intent, user_id, language=llm_lang, utterance=text
+        )
+        msg = frame_reply(handled["message"], detected)
+        spoken = frame_reply(handled.get("spoken") or handled["message"], detected)
+        msg, spoken = _with_ticket_notice(
+            user_id, msg, spoken, skip=intent == "ticket_status"
+        )
         conv_store.append(cid, "user", text, language=detected, user_id=user_id)
         conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
         audio = maybe_tts_b64(
@@ -195,6 +213,7 @@ def compose_chat(
             cards=handled.get("cards") or [],
             escalate=bool(handled.get("escalate")),
             escalateReason=handled.get("escalateReason") or "",
+            pendingAction=handled.get("pendingAction"),
             mock=True,
             steps=["intent:" + intent],
             **audio,
@@ -231,8 +250,20 @@ def compose_chat(
         history=hist,
         account_context=acct,
     )
-    spoken = vern_prefix + (result.get("spoken") or result.get("message") or "")
-    msg = vern_prefix + result["message"]
+    fully_native = result.get("engine") in {
+        "fang-canned",
+        "clarify",
+        "vernacular-greeting",
+        "vernacular-thanks",
+        "intro",
+    }
+    spoken = frame_reply(
+        result.get("spoken") or result.get("message") or "",
+        detected,
+        fully_native=fully_native,
+    )
+    msg = frame_reply(result["message"], detected, fully_native=fully_native)
+    msg, spoken = _with_ticket_notice(user_id, msg, spoken)
     escalate = bool(result.get("escalate")) or bool(
         re.search(r"(?i)\b(222|conseiller|agent|escalad)\b", msg)
         and re.search(

@@ -17,6 +17,8 @@ export type LiveVoiceHandlers = {
   onDebug?: (message: string) => void;
   /** Socket fermée alors que la session devait rester ouverte (UI ≠ réalité). */
   onDisconnected?: (reason: string) => void;
+  /** Proposition d’opération Money (confirmation PIN côté client uniquement). */
+  onPendingAction?: (action: Record<string, unknown> | null, message?: string) => void;
 };
 
 const DEFAULT_DEPLOYED_API = "https://api-production-c0fd.up.railway.app";
@@ -203,10 +205,12 @@ export class LiveVoiceSession {
   private echoFramesSkipped = 0;
   private readonly apiBase?: string;
   private readonly accessToken?: string;
+  private readonly userId?: string;
 
-  constructor(apiBase?: string, accessToken?: string) {
+  constructor(apiBase?: string, accessToken?: string, userId?: string) {
     this.apiBase = apiBase?.replace(/\/$/, "") || undefined;
     this.accessToken = accessToken || undefined;
+    this.userId = userId || undefined;
   }
 
   get isActive() {
@@ -270,7 +274,7 @@ export class LiveVoiceSession {
 
       ws.onopen = () => {
         if (gen !== this.generation) return;
-        ws.send(JSON.stringify({ type: "start", language }));
+        ws.send(JSON.stringify({ type: "start", language, userId: this.userId || "" }));
       };
       ws.onmessage = (ev) => {
         if (gen !== this.generation) return;
@@ -323,6 +327,15 @@ export class LiveVoiceSession {
           const lang = typeof msg.lang === "string" ? msg.lang : "";
           const label = typeof msg.label === "string" ? msg.label : lang;
           if (lang) handlers.onLanguage?.(lang, label);
+          return;
+        }
+        if (type === "pending_action") {
+          const pending = msg.pendingAction;
+          const message = typeof msg.message === "string" ? msg.message : "";
+          handlers.onPendingAction?.(
+            pending && typeof pending === "object" ? (pending as Record<string, unknown>) : null,
+            message,
+          );
           return;
         }
         if (type === "turn_complete") {

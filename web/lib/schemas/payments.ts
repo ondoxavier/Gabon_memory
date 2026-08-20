@@ -8,6 +8,7 @@ export const transferSchema = z.object({
   idempotencyKey,
   confirmationToken,
   customerId,
+  channel: z.enum(["chat", "app"]).optional(),
 });
 
 export const airtimeSchema = z.object({
@@ -29,6 +30,16 @@ export const billSchema = z.object({
   customerId,
 });
 
+export const cashOutSchema = z.object({
+  agencyId: z.string().trim().min(3).max(64),
+  agencyName: z.string().trim().min(3).max(80).optional(),
+  amount: xafAmount,
+  idempotencyKey,
+  confirmationToken,
+  customerId,
+});
+
 export type TransferInput = z.infer<typeof transferSchema>;
 export type AirtimeInput = z.infer<typeof airtimeSchema>;
 export type BillInput = z.infer<typeof billSchema>;
+export type CashOutInput = z.infer<typeof cashOutSchema>;

@@ -117,11 +117,12 @@ def grounded_or_refuse(
                 "I can connect you to an advisor, or you can dial 222."
             )
         elif language == "fang":
-            from app.language import FANG_UNKNOWN
+            from app.language import frame_reply
 
-            safe = (
-                f"{FANG_UNKNOWN} Je n’ai pas de réponse fiable dans la documentation Moov. "
-                "Composez le 222, ou demandez un conseiller."
+            safe = frame_reply(
+                "Je n’ai pas de réponse fiable dans la documentation Moov. "
+                "Composez le 222, ou demandez un conseiller.",
+                "fang",
             )
         else:
             safe = (

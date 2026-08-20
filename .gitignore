@@ -43,3 +43,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Assets intermédiaires du générateur PowerPoint
+docs/.pptx-assets/

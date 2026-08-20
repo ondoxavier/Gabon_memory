@@ -3,11 +3,12 @@ import { db, hasDatabase } from "./db";
 import { audit } from "./audit";
 import { notify } from "./notifications";
 import { isSimulated, liveEndpoint, liveHeaders, requireMode } from "./providers";
-import { applyMovement, listMovements, readWallet, sandboxReference, type Movement } from "./sandbox/ledger";
+import { applyMovement, listMovements, readWallet, sandboxReference, SandboxAccountError, type Movement } from "./sandbox/ledger";
+import { isAgencyMatricule, sandboxAgency } from "../sandbox-dataset";
 
 export type TransactionRequest = { recipient: string; amount: number; idempotencyKey: string; channel: "chat" | "app"; confirmationToken: string };
 export type BillRequest = { provider: string; reference: string; amount: number; confirmationToken: string; idempotencyKey: string };
-export type AirtimeRequest = { recipient: string; amount: number; confirmationToken: string; idempotencyKey: string };
+export type CashOutRequest = { agencyId: string; agencyName?: string; amount: number; confirmationToken: string; idempotencyKey: string };
 
 export type Balance = {
   available: number;
@@ -69,7 +70,7 @@ export async function getTransactions(customerId: string, limit = 20): Promise<M
 async function persistLiveMovement(
   customerId: string,
   result: { id: string; status: string },
-  input: { type: "TRANSFER" | "AIRTIME" | "BILL_PAYMENT"; amount: number; recipient?: string; provider?: string; idempotencyKey: string; label: string },
+  input: { type: "TRANSFER" | "AIRTIME" | "BILL_PAYMENT" | "WITHDRAWAL"; amount: number; recipient?: string; provider?: string; idempotencyKey: string; label: string },
 ) {
   if (!hasDatabase()) return;
   const user = await db().user.upsert({ where: { phone: customerId }, update: {}, create: { phone: customerId } });
@@ -207,6 +208,46 @@ export async function purchaseAirtime(customerId: string, input: AirtimeRequest)
     reference: sandboxReference("AIR"),
   });
   await announce(customerId, movement, "Recharge effectuée");
+  return receipt(movement);
+}
+
+export async function cashOut(customerId: string, input: CashOutRequest): Promise<Receipt> {
+  const mode = requireMode(DOMAIN);
+  if (!input.confirmationToken) throw new Error("Une confirmation forte est obligatoire.");
+  const agency = sandboxAgency(input.agencyId);
+  const matricule = (agency?.matricule || input.agencyId || "").trim().toUpperCase();
+  if (!isAgencyMatricule(matricule)) {
+    throw new SandboxAccountError("Matricule d’agence invalide (ex. M001, MXXXA).");
+  }
+  const label = agency ? `Retrait ${agency.name} (${matricule})` : `Retrait agent ${matricule}`;
+
+  if (mode === "live") {
+    const result = await apiFetch<{ id: string; status: string }>("Moov Money", liveEndpoint(DOMAIN, "/v1/withdrawals"), {
+      method: "POST",
+      headers: { ...liveHeaders(DOMAIN), "Idempotency-Key": input.idempotencyKey },
+      body: JSON.stringify({ customerId, agencyId: agency?.id || matricule, amount: input.amount }),
+    });
+    await persistLiveMovement(customerId, result, {
+      type: "WITHDRAWAL",
+      amount: input.amount,
+      provider: matricule,
+      idempotencyKey: input.idempotencyKey,
+      label,
+    });
+    return { id: result.id, reference: result.id, status: result.status, amount: input.amount, currency: "XAF", provider: agency?.name || matricule, createdAt: new Date().toISOString(), simulated: false };
+  }
+
+  const movement = await applyMovement(customerId, {
+    type: "WITHDRAWAL",
+    direction: "DEBIT",
+    amount: input.amount,
+    label,
+    category: "retrait",
+    provider: matricule,
+    idempotencyKey: input.idempotencyKey,
+    reference: sandboxReference("CASH"),
+  });
+  await announce(customerId, movement, "Retrait confirmé");
   return receipt(movement);
 }
 

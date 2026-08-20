@@ -11,11 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.assistant import compose_chat  # noqa: E402
 from app.knowledge import reload_docs, search  # noqa: E402
 from app.language import (  # noqa: E402
+    FANG_CLOSE,
     FANG_POC,
     FANG_UNKNOWN,
     INTRO_FANG,
     coerce_llm_language,
     detect_language,
+    frame_reply,
     tts_language,
 )
 from app.live_ws import _system_instruction  # noqa: E402
@@ -82,14 +84,33 @@ def test_obone_pass_data_fang_not_intro():
     assert "ewoualah" not in out.message.lower()
 
 
+def test_unknown_fallback_has_no_guess_abime():
+    assert "guess abime" not in FANG_UNKNOWN.lower()
+    assert "guess abime" not in (FANG_POC.get("fallbacks") or {}).get("unknown", "").lower()
+    assert "guess abime" not in FANG_CLOSE.lower()
+
+
+def test_frame_reply_opens_and_closes_in_fang():
+    out = frame_reply("Composez le 222 depuis un mobile Moov.", "fang")
+    assert out.lower().startswith("ma kobo foulassi")
+    assert "guess abime" not in out.lower()
+    assert out.rstrip().endswith("?") or "o bele dzam" in out.lower()
+    assert "222" in out
+    # Idempotent
+    assert frame_reply(out, "fang") == out
+
+
 def test_out_of_corpus_falls_back_to_french():
     out = _chat("Nlem nzame nkukuma mininga mongo eyong dzal")
     assert out.detectedLanguage == "fang"
+    assert "guess abime" not in out.message.lower()
     assert (
-        FANG_UNKNOWN.split(":")[0].strip() in out.message
+        FANG_UNKNOWN.rstrip(" .") in out.message
         or "foulassi" in out.message.lower()
         or "Ma se yem" in out.message
     )
+    if out.engine == "fang-fallback":
+        assert FANG_CLOSE.rstrip(" ?")[:12].lower() in out.message.lower() or "bele dzam" in out.message.lower()
     assert out.engine in {"fang-fallback", "clarify", "langgraph-faq", "fang-canned"}
 
 
@@ -106,7 +127,9 @@ def test_live_prompt_asks_fang_reply():
     text = _system_instruction("fang", "")
     assert "RÉPONDS EN FANG" in text or "Réponds EN FANG" in text or "RÉPONDS EN FANG" in text.upper()
     assert "[FANG validé]" in text or "FANG validé" in text
+    assert "guess abime" not in text.lower()
     assert FANG_UNKNOWN.strip(" :")[:12] in text or "foulassi" in text.lower()
+    assert FANG_CLOSE[:8] in text or "ferme par" in text.lower()
 
 
 def test_demo_script_utterances_detected_as_fang():

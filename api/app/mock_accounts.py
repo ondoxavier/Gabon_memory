@@ -30,6 +30,9 @@ def _transaction(raw: dict[str, Any]) -> dict[str, Any]:
         "amount": -amount if raw["direction"] == "DEBIT" else amount,
         "createdAt": sandbox_data.hours_ago(raw["ageHours"]).isoformat(),
         "category": raw.get("category", ""),
+        "type": raw.get("type", ""),
+        "provider": raw.get("provider", ""),
+        "meterRef": raw.get("meterRef", ""),
     }
 
 
@@ -81,6 +84,9 @@ def _accounts() -> dict[str, dict[str, Any]]:
             "txPerWeek": wallet["txPerWeek"],
             "segment": wallet["segment"],
             "preferredLanguage": seed.get("locale", "fr"),
+            "beneficiaries": list(seed.get("beneficiaries") or []),
+            "meters": list(seed.get("meters") or []),
+            "tickets": list(seed.get("tickets") or []),
             "transactions": [_transaction(tx) for tx in seed["transactions"]],
             "offers": _offers_for(wallet),
         }
@@ -159,6 +165,43 @@ def list_offers(user_id: str | None) -> list[dict[str, Any]]:
     if not acc:
         return list(_FALLBACK_OFFERS)
     return list(acc["offers"])
+
+
+def list_beneficiaries(user_id: str | None) -> list[dict[str, Any]]:
+    acc = get_account(user_id)
+    if not acc:
+        return []
+    return list(acc.get("beneficiaries") or [])
+
+
+def list_meters(user_id: str | None) -> list[dict[str, Any]]:
+    acc = get_account(user_id)
+    if not acc:
+        return []
+    return list(acc.get("meters") or [])
+
+
+def list_tickets(user_id: str | None) -> list[dict[str, Any]]:
+    acc = get_account(user_id)
+    if not acc:
+        return []
+    out: list[dict[str, Any]] = []
+    for raw in acc.get("tickets") or []:
+        events = list(raw.get("events") or [])
+        last = events[-1] if events else {}
+        age = last.get("ageHours", raw.get("ageHours", 0))
+        out.append(
+            {
+                "reference": str(raw.get("reference") or ""),
+                "category": str(raw.get("category") or ""),
+                "description": str(raw.get("description") or ""),
+                "summary": str(raw.get("summary") or ""),
+                "status": str(raw.get("status") or "OPEN"),
+                "updatedAt": sandbox_data.hours_ago(float(age or 0)).isoformat(),
+                "lastNote": str(last.get("note") or ""),
+            }
+        )
+    return out
 
 
 def knowledge_block(user_id: str | None) -> str:
