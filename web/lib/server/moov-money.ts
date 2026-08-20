@@ -8,6 +8,7 @@ import { isAgencyMatricule, sandboxAgency } from "../sandbox-dataset";
 
 export type TransactionRequest = { recipient: string; amount: number; idempotencyKey: string; channel: "chat" | "app"; confirmationToken: string };
 export type BillRequest = { provider: string; reference: string; amount: number; confirmationToken: string; idempotencyKey: string };
+export type AirtimeRequest = { recipient: string; amount: number; confirmationToken: string; idempotencyKey: string };
 export type CashOutRequest = { agencyId: string; agencyName?: string; amount: number; confirmationToken: string; idempotencyKey: string };
 
 export type Balance = {
