@@ -16,26 +16,28 @@ from app import mock_accounts
 from app.agent_graph import run_agent
 from app.deps import want_audio
 from app.language import (
+    FANG_QUICK_REPLIES,
+    FANG_THANKS,
+    INTRO_FANG,
     SUPPORTED_LANGS,
     VERNACULAR_LANGS,
     coerce_llm_language,
     detect_language,
     is_greeting_only,
+    is_thanks_only,
+    tts_language,
     vernacular_greeting,
     vernacular_stub,
 )
 from app.voice import maybe_tts_b64
 
 INTRO_FR = (
-    "Bonjour et bienvenue. Je suis Ahyème, l'assistante virtuelle de Gabon Telecom — Moov Africa. "
-    "Je peux vous renseigner sur les forfaits, Moov Money, l'assistance et nos offres, "
-    "et vous mettre en relation avec un conseiller si nécessaire. "
-    "Vous pouvez me parler ou m'écrire. Comment puis-je vous aider ?"
+    "Bonjour. Je suis Ayem, l’assistante de Gabon Telecom — Moov Africa. "
+    "Forfaits, Moov Money, assistance — à la voix ou par écrit. Comment puis-je vous aider ?"
 )
 INTRO_EN = (
-    "Welcome. I'm Ahyème, the virtual assistant of Gabon Telecom — Moov Africa. "
-    "I can help with plans, Moov Money, support and offers, and connect you to an advisor "
-    "if needed. You may speak or type. How can I help you?"
+    "Hi. I'm Ayem, the Gabon Telecom Moov Africa assistant. "
+    "Plans, Moov Money, support. Speak or type. How can I help?"
 )
 
 DEFAULT_QUICK_FR = [
@@ -50,6 +52,15 @@ DEFAULT_QUICK_EN = [
     "See offers",
     "Talk to an agent",
 ]
+DEFAULT_QUICK_FANG = list(FANG_QUICK_REPLIES)
+
+
+def _quick_replies(lang: str) -> list[str]:
+    if lang == "en":
+        return list(DEFAULT_QUICK_EN)
+    if lang == "fang":
+        return list(DEFAULT_QUICK_FANG)
+    return list(DEFAULT_QUICK_FR)
 
 
 class ChatIn(BaseModel):
@@ -102,39 +113,67 @@ def compose_chat(
 
     cid = conv_store.ensure(conversation_id, user_id)
 
-    # Langue natale reconnue : on salue dans la langue du client, puis on
-    # traite réellement sa demande en français (au lieu de la refuser).
+    # Fang : réponses natives validées. Autres vernaculaires : salut + français.
     vern_prefix = ""
     if detected in VERNACULAR_LANGS:
-        if is_greeting_only(text):
-            vern = vernacular_stub(detected) or ""
+        if detected == "fang" and is_thanks_only(text):
+            vern = FANG_THANKS
             conv_store.append(cid, "user", text, language=detected, user_id=user_id)
             conv_store.append(cid, "assistant", vern, language=detected, user_id=user_id)
-            audio = maybe_tts_b64(vern, "fr", enabled=want_audio(include_audio))
+            audio = maybe_tts_b64(
+                vern, tts_language("fang"), enabled=want_audio(include_audio)
+            )
             return ChatOut(
                 message=vern,
                 spoken=vern,
                 conversationId=cid,
-                language="fr",
+                language="fang",
                 detectedLanguage=detected,
-                engine="vernacular-greeting",
-                quickReplies=DEFAULT_QUICK_FR,
+                engine="vernacular-thanks",
+                quickReplies=_quick_replies("fang"),
                 mock=True,
                 **audio,
             )
-        greeting = vernacular_greeting(detected)
-        if greeting:
-            vern_prefix = f"{greeting} "
+        if is_greeting_only(text):
+            vern = vernacular_stub(detected) or ""
+            if detected == "fang":
+                vern = INTRO_FANG
+            conv_store.append(cid, "user", text, language=detected, user_id=user_id)
+            conv_store.append(cid, "assistant", vern, language=detected, user_id=user_id)
+            out_lang = "fang" if detected == "fang" else "fr"
+            audio = maybe_tts_b64(
+                vern, tts_language(out_lang), enabled=want_audio(include_audio)
+            )
+            return ChatOut(
+                message=vern,
+                spoken=vern,
+                conversationId=cid,
+                language=out_lang,
+                detectedLanguage=detected,
+                engine="vernacular-greeting",
+                quickReplies=_quick_replies(out_lang),
+                mock=True,
+                **audio,
+            )
+        if detected != "fang":
+            greeting = vernacular_greeting(detected)
+            if greeting:
+                vern_prefix = f"{greeting} "
 
     llm_lang = coerce_llm_language(detected)
     intent = account_intents.classify(text)
+    # Fang FAQ produit (Heures Liberté, etc.) : laisser le RAG canned, pas le carrousel compte.
+    if intent == "offers" and detected == "fang":
+        intent = None
     if intent:
         handled = account_intents.handle_intent(intent, user_id, language=llm_lang)
         msg = vern_prefix + handled["message"]
         spoken = vern_prefix + (handled.get("spoken") or handled["message"])
         conv_store.append(cid, "user", text, language=detected, user_id=user_id)
         conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
-        audio = maybe_tts_b64(spoken, llm_lang, enabled=want_audio(include_audio))
+        audio = maybe_tts_b64(
+            spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
+        )
         return ChatOut(
             message=msg,
             spoken=spoken,
@@ -142,9 +181,7 @@ def compose_chat(
             language=llm_lang,
             detectedLanguage=detected,
             engine=handled.get("engine") or "account-intent",
-            quickReplies=handled.get("quickReplies") or (
-                DEFAULT_QUICK_EN if llm_lang == "en" else DEFAULT_QUICK_FR
-            ),
+            quickReplies=handled.get("quickReplies") or _quick_replies(llm_lang),
             cards=handled.get("cards") or [],
             escalate=bool(handled.get("escalate")),
             escalateReason=handled.get("escalateReason") or "",
@@ -154,10 +191,17 @@ def compose_chat(
         )
 
     if not text or re.fullmatch(r"(bonjour|salut|bonsoir|hello|hi|hey)\b.*", text.lower()):
-        reply = INTRO_EN if llm_lang == "en" else INTRO_FR
+        if llm_lang == "en":
+            reply = INTRO_EN
+        elif llm_lang == "fang":
+            reply = INTRO_FANG
+        else:
+            reply = INTRO_FR
         conv_store.append(cid, "user", text or "bonjour", language=detected, user_id=user_id)
         conv_store.append(cid, "assistant", reply, language=detected, user_id=user_id)
-        audio = maybe_tts_b64(reply, llm_lang, enabled=want_audio(include_audio))
+        audio = maybe_tts_b64(
+            reply, tts_language(llm_lang), enabled=want_audio(include_audio)
+        )
         return ChatOut(
             message=reply,
             spoken=reply,
@@ -165,7 +209,7 @@ def compose_chat(
             language=llm_lang,
             detectedLanguage=detected,
             engine="intro",
-            quickReplies=DEFAULT_QUICK_EN if llm_lang == "en" else DEFAULT_QUICK_FR,
+            quickReplies=_quick_replies(llm_lang),
             **audio,
         )
 
@@ -190,7 +234,9 @@ def compose_chat(
         escalate = False
     conv_store.append(cid, "user", text, language=detected, user_id=user_id)
     conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
-    audio = maybe_tts_b64(spoken, llm_lang, enabled=want_audio(include_audio))
+    audio = maybe_tts_b64(
+        spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
+    )
     offers = mock_accounts.list_offers(user_id)[:3]
     cards = [
         {
@@ -203,19 +249,19 @@ def compose_chat(
         }
         for o in offers
     ] if re.search(r"(?i)forfait|offre|pass|liberté|liberte", text) else []
-    quick = DEFAULT_QUICK_EN if llm_lang == "en" else DEFAULT_QUICK_FR
+    quick = _quick_replies(llm_lang)
     if escalate:
-        quick = (
-            ["Talk to an agent", "My balance", "See offers"]
-            if llm_lang == "en"
-            else ["Parler à un agent", "Mon solde", "Voir mes offres"]
-        )
+        if llm_lang == "en":
+            quick = ["Talk to an agent", "My balance", "See offers"]
+        elif llm_lang == "fang":
+            quick = ["Kobo 222", "Solde", "Offres"]
+        else:
+            quick = ["Parler à un agent", "Mon solde", "Voir mes offres"]
     elif result.get("engine") == "clarify":
-        quick = (
-            ["My balance", "See offers", "Talk to an agent", "Network coverage"]
-            if llm_lang == "en"
-            else ["Mon solde", "Voir mes offres", "Parler à un agent", "Couverture réseau"]
-        )
+        if llm_lang == "en":
+            quick = ["My balance", "See offers", "Talk to an agent", "Network coverage"]
+        else:
+            quick = _quick_replies(llm_lang)
     return ChatOut(
         message=msg,
         spoken=spoken,

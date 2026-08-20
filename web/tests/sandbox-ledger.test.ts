@@ -13,7 +13,7 @@ beforeEach(() => {
 describe("jeu de données du mode démonstration", () => {
   it("expose trois comptes cohérents avec les identifiants documentés", () => {
     expect(SANDBOX_DATASET.accounts.map((account) => account.phone)).toEqual(["06123456", "06123457", "06123458"]);
-    expect(SANDBOX_DATASET.demoOtp).toBe("123456");
+    expect(SANDBOX_DATASET.demoOtp).toBe("241897653");
   });
 
   it("retrouve un compte par identifiant, numéro local ou format international", () => {

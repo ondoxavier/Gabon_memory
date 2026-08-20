@@ -77,6 +77,10 @@ def clarification_message(language: str = "fr") -> str:
             "I want to help precisely. Could you clarify: is this about Moov Money balance, "
             "a plan/offer, network coverage, or speaking with an agent?"
         )
+    if language == "fang":
+        from app.language import FANG_CLARIFY
+
+        return FANG_CLARIFY
     return (
         "Pour vous répondre précisément : parlez-vous du solde Moov Money, "
         "d’un forfait/offre, de la couverture réseau, ou souhaitez-vous un conseiller ?"
@@ -97,20 +101,33 @@ def grounded_or_refuse(
     """
     text = (draft or "").strip()
     if _UNSAFE_CLAIM.search(text):
-        safe = (
-            "I can’t share sensitive codes here. Please contact an advisor or dial 222."
-            if language == "en"
-            else "Je ne peux pas communiquer de codes sensibles ici. Contactez un conseiller ou le 222."
-        )
+        if language == "en":
+            safe = "I can’t share sensitive codes here. Please contact an advisor or dial 222."
+        elif language == "fang":
+            from app.language import FANG_UNSAFE
+
+            safe = FANG_UNSAFE
+        else:
+            safe = "Je ne peux pas communiquer de codes sensibles ici. Contactez un conseiller ou le 222."
         return safe, True, True
     if not approved or top_score < 0.2:
-        safe = (
-            "I don’t have a reliable answer in Moov documentation for that. "
-            "I can connect you to an advisor, or you can dial 222."
-            if language == "en"
-            else "Je n’ai pas de réponse fiable dans la documentation Moov pour cela. "
-            "Je peux vous orienter vers un conseiller, ou composez le 222."
-        )
+        if language == "en":
+            safe = (
+                "I don’t have a reliable answer in Moov documentation for that. "
+                "I can connect you to an advisor, or you can dial 222."
+            )
+        elif language == "fang":
+            from app.language import FANG_UNKNOWN
+
+            safe = (
+                f"{FANG_UNKNOWN} Je n’ai pas de réponse fiable dans la documentation Moov. "
+                "Composez le 222, ou demandez un conseiller."
+            )
+        else:
+            safe = (
+                "Je n’ai pas de réponse fiable dans la documentation Moov pour cela. "
+                "Je peux vous orienter vers un conseiller, ou composez le 222."
+            )
         return safe, True, True
     return text, False, False
 

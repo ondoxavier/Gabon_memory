@@ -17,5 +17,5 @@
 - Ne **pas** servir le frontend React depuis FastAPI — deux services séparés.
 - Branding Gabon Telecom / Moov Africa (orange + bleu).
 - Pages non branchées → `ComingSoonBarrier`.
-- Auth démo : `06123456` / `06123457` / `06123458` + OTP `123456`.
+- Auth démo : mot de passe d’accès (`DEMO_ACCESS_PASSWORD`) + OTP (jamais affiché dans l’UI) + numéros sandbox.
 - Skills : `.cursor/skills/moov-assist-dev`, `moov-cdc-scope`, etc. (à relire après déplacement des chemins).

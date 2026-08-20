@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import { ArrowLeft, Check, ChevronRight, KeyRound, Phone, Smartphone } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, KeyRound, Lock, Smartphone } from "lucide-react";
 import { api } from "../lib/api-client";
 import MoovLogo from "./MoovLogo";
 
@@ -33,6 +33,7 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [step, setStep] = useState(0);
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [biometrics, setBiometrics] = useState(true);
@@ -57,19 +58,26 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
    * l'enrôlement biométrique est naturellement proposé.
    */
   const next = async () => {
-    if (step === 0 && !validPhone) return notify("Saisissez un numéro gabonais valide.");
+    if (step === 0) {
+      if (!password.trim()) return notify("Saisissez le mot de passe d’accès.");
+      if (!validPhone) return notify("Saisissez un numéro gabonais valide.");
+    }
     setLoading(true);
 
     if (step === 0) {
-      const result = await api.post<{ hint?: string }>("/api/auth/otp", { phone });
+      const result = await api.post<{ provisional?: boolean }>("/api/auth/otp", { phone, password });
       setLoading(false);
       if (!result.ok) return notify(result.error);
-      if (result.data.hint) notify(result.data.hint);
+      notify("Code de vérification demandé.");
       return setStep(1);
     }
 
     if (step === 1) {
-      const result = await api.post<{ verified: boolean; user?: { displayName?: string } }>("/api/auth/otp", { phone, code: otp });
+      const result = await api.post<{ verified: boolean; user?: { displayName?: string } }>("/api/auth/otp", {
+        phone,
+        password,
+        code: otp.replace(/\D/g, ""),
+      });
       setLoading(false);
       if (!result.ok || !result.data.verified) return notify(result.ok ? "Code incorrect." : result.error);
       notify(`Bienvenue ${result.data.user?.displayName ?? ""}`.trim());
@@ -84,14 +92,20 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
       }
       try {
         if (mode === "register") {
-          const options = await api.post<{ options: Parameters<typeof startRegistration>[0]["optionsJSON"] }>("/api/webauthn/register/options", { phone });
+          const options = await api.post<{ options: Parameters<typeof startRegistration>[0]["optionsJSON"] }>(
+            "/api/webauthn/register/options",
+            { phone },
+          );
           if (!options.ok) throw new Error(options.error);
           const credential = await startRegistration({ optionsJSON: options.data.options });
           const verification = await api.post("/api/webauthn/register/verify", { phone, response: credential });
           if (!verification.ok) throw new Error(verification.error);
           notify("Passkey créée sur cet appareil.");
         } else {
-          const options = await api.post<{ options: Parameters<typeof startAuthentication>[0]["optionsJSON"] }>("/api/webauthn/authenticate/options", { phone });
+          const options = await api.post<{ options: Parameters<typeof startAuthentication>[0]["optionsJSON"] }>(
+            "/api/webauthn/authenticate/options",
+            { phone },
+          );
           if (!options.ok) throw new Error(options.error);
           const credential = await startAuthentication({ optionsJSON: options.data.options });
           const verification = await api.post("/api/webauthn/authenticate/verify", { phone, response: credential });
@@ -137,23 +151,32 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
           Créer un compte
         </button>
       </div>
-      <Steps current={step} labels={["Téléphone", "Vérification", "Sécurité"]} />
+      <Steps current={step} labels={["Accès", "Vérification", "Sécurité"]} />
       <section className="glass form-card">
         {step === 0 && (
           <>
             <span className="form-icon">
-              <Phone />
+              <Lock />
             </span>
             <h2>{mode === "login" ? "Ravi de vous revoir" : "Rejoignez Moov Assist"}</h2>
-            <p>Comptes de démonstration Gabon Telecom — Moov Africa.</p>
-            <Field label="Numéro de téléphone" hint="06123456 Jean Direl · 06123457 Christian BEYEME · 06123458 Xavier Ondo">
+            <p>Connexion sécurisée Gabon Telecom — Moov Africa.</p>
+            <Field label="Mot de passe d’accès">
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="••••••••"
+              />
+            </Field>
+            <Field label="Numéro de téléphone" hint="Format local : 06 XX XX XX">
               <div className="phone-input">
                 <b>+241</b>
                 <input
                   inputMode="numeric"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value.replace(/[^0-9 ]/g, ""))}
-                  placeholder="06 12 34 56"
+                  placeholder="06 XX XX XX"
                 />
               </div>
             </Field>
@@ -166,9 +189,17 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
               <Smartphone />
             </span>
             <h2>Confirmez votre numéro</h2>
-            <p>Un code à six chiffres a été envoyé au +241 {phone}.</p>
-            <Field label="Code de vérification" hint="Code de démonstration : 123456">
-              <input className="otp" inputMode="numeric" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} placeholder="••••••" />
+            <p>Saisissez le code de vérification associé à votre accès.</p>
+            <Field label="Code de vérification">
+              <input
+                className="otp"
+                inputMode="numeric"
+                maxLength={11}
+                value={otp}
+                onChange={(event) => setOtp(event.target.value.replace(/[^\d ]/g, ""))}
+                placeholder="••• ••• •••"
+                autoComplete="one-time-code"
+              />
             </Field>
           </>
         )}

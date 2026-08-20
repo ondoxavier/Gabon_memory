@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { customerId } from "./common";
 
-export const LOCALES = ["fr", "en"] as const;
+export const LOCALES = ["fr", "en", "fang"] as const;
 export const CHANNELS = ["voice", "text"] as const;
 
 export const LOCALE_LABELS: Record<(typeof LOCALES)[number], string> = {
   fr: "Français",
   en: "English",
+  fang: "Fang",
 };
 
 export const CHANNEL_LABELS: Record<(typeof CHANNELS)[number], string> = {

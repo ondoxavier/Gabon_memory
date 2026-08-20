@@ -54,16 +54,14 @@ export default function WelcomeScreen() {
             <Lock size={13} strokeWidth={2.4} />
             Mode démonstration sécurisé
           </span>
-          <p className="pulse-eyebrow">Gabon Telecom présente Ahyème</p>
+          <p className="pulse-eyebrow">Gabon Telecom présente Ayem</p>
           <h1 className="pulse-title">
             <span>Tout Moov.</span>
             <span className="pulse-title-accent">En un battement.</span>
           </h1>
           <p className="pulse-lead">
-            Votre voix devient une action. Envoyez, vérifiez, comprenez et
-            résolvez — avec <b>Ahyème</b>, l’assistante virtuelle de Moov Africa
-            Gabon Telecom ; son nom signifie « connaître » en fang. Elle reconnaît
-            le fang, le yipunu, l’ikota et le myènè, et vous répond en français.
+            Votre voix devient une action. Avec <b>Ayem</b> — « connaître » en fang —
+            forfaits, Moov Money et assistance, en français, anglais et fang (POC).
           </p>
           <div className="pulse-actions">
             <Link className="pulse-btn-primary" href="/auth?mode=login">
@@ -91,12 +89,12 @@ export default function WelcomeScreen() {
           <div className="pulse-orbit pulse-orbit-b" />
           <div className="pulse-orbit pulse-orbit-c" />
           <div className="pulse-orb">
-            <span>Ahyème</span>
+            <span>Ayem</span>
           </div>
           <div className="pulse-chip pulse-chip-ahyeme">
             <AhyemeAvatar size={38} ring priority />
             <div>
-              <strong>Ahyème</strong>
+              <strong>Ayem</strong>
               <small>Assistante virtuelle · vocale</small>
             </div>
           </div>
@@ -133,7 +131,7 @@ export default function WelcomeScreen() {
           <p className="pulse-journey-kicker">Une expérience continue</p>
           <h2>De votre intention à la solution.</h2>
           <p>
-            Plus qu’un simple assistant, Ahyème (Moov Assist) réunit tous vos
+            Plus qu’un simple assistant, Ayem (Moov Assist) réunit tous vos
             services derrière un seul interlocuteur, disponible à toute heure.
           </p>
         </div>
@@ -161,10 +159,6 @@ export default function WelcomeScreen() {
 
       <footer className="pulse-foot">
         <InstallPrompt compact />
-        <p>
-          Démo POC : <code>06123456</code> · <code>06123457</code> ·{" "}
-          <code>06123458</code> — OTP <code>123456</code>
-        </p>
         <p className="assist-cdc">POC Kimba Connect · CDC-MM-BOT-2026-03</p>
       </footer>
     </div>

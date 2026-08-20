@@ -50,7 +50,11 @@ def currency() -> str:
 
 
 def demo_otp() -> str:
-    return dataset().get("demoOtp", "123456")
+    import os
+    import re
+
+    from_env = re.sub(r"\D", "", os.getenv("DEMO_OTP") or "")
+    return from_env or re.sub(r"\D", "", str(dataset().get("demoOtp", "")))
 
 
 def hours_ago(hours: float) -> datetime:

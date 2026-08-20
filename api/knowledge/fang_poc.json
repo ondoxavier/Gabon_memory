@@ -1,0 +1,70 @@
+{
+  "language": "fang",
+  "status": "validated",
+  "register": "Fang de service : salutations et clôtures natales ; chiffres, codes USSD, e-mails et marques restent identiques au français (source of truth).",
+  "note": "POC palier 1. Relecture native prévue. Hors de ce fichier et de content_fang, Ayem refuse d’inventer du fang.",
+  "fallbacks": {
+    "intro": "Mbolo we. Ma ne Ayem, assistance ya Gabon Telecom — Moov Africa. Ayem e ne « connaître » en fang. Ma kobo fang. Nge o nsua forfait, Moov Money to assistance, o kobo. O nsua dzam ve ?",
+    "clarify": "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, couverture réseau, to o nsua agent ?",
+    "unknown": "Ma se yem abo ai fang. Ma kobo frança :",
+    "unsafe": "Ma se kobo code PIN to PUK. O kobo agent, to o kobo 222.",
+    "thanks": "Akiba abui. O nsua dzam ve ?"
+  },
+  "quick_replies": ["Solde", "Moov Money *555#", "Kobo 222", "Offres", "Mbolo"],
+  "demo_script": [
+    {
+      "turn": 1,
+      "user": "Mbolo",
+      "expect": "intro",
+      "note": "Salutation seule → intro fang."
+    },
+    {
+      "turn": 2,
+      "user": "Mbolo we, ye wa yem mon solde ?",
+      "expect": "balance_or_faq",
+      "note": "Mixte fang + solde."
+    },
+    {
+      "turn": 3,
+      "user": "Ma nsua Moov Money *555#",
+      "expect": "faq_moov_money",
+      "note": "Code USSD ancré."
+    },
+    {
+      "turn": 4,
+      "user": "Ma nsua kobo 222",
+      "expect": "faq_222",
+      "note": "Contact service clients."
+    },
+    {
+      "turn": 5,
+      "user": "Ye wa yem forfait Heures Liberté ?",
+      "expect": "faq_heures_liberte",
+      "note": "Tarifs identiques au seed FR."
+    },
+    {
+      "turn": 6,
+      "user": "Ma nsua recharge *222#",
+      "expect": "faq_recharge",
+      "note": "Recharge / solde USSD."
+    },
+    {
+      "turn": 7,
+      "user": "Ye wa yem agence Libreville ?",
+      "expect": "faq_agences",
+      "note": "Couverture et boutiques."
+    },
+    {
+      "turn": 8,
+      "user": "Akiba",
+      "expect": "thanks",
+      "note": "Remerciement → clôture fang."
+    },
+    {
+      "turn": 9,
+      "user": "Nlem nzame nkukuma mininga mongo eyong dzal",
+      "expect": "fallback_fr",
+      "note": "Hors corpus : « ma se yem » puis français."
+    }
+  ]
+}

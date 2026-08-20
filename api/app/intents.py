@@ -42,6 +42,7 @@ def _quick_fr(*items: str) -> list[str]:
 
 def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dict[str, Any]:
     en = language == "en"
+    fang = language == "fang"
     summary = accounts.account_summary(user_id)
     cards: list[dict[str, Any]] = []
     escalate = False
@@ -50,19 +51,27 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
     if intent == "escalate":
         escalate = True
         escalate_reason = "Demande explicite d’un conseiller"
-        msg = (
-            "I can connect you with a Moov Africa advisor. Tap “Talk to an agent” or dial 222."
-            if en
-            else "Je peux vous orienter vers un conseiller Moov Africa. Touchez « Parler à un agent » ou composez le 222."
-        )
+        if fang:
+            msg = (
+                "Ma yem. Nge o nsua conseiller, o kobo « Parler à un agent » ai écran, "
+                "to o kobo 222."
+            )
+        elif en:
+            msg = "I can connect you with a Moov Africa advisor. Tap “Talk to an agent” or dial 222."
+        else:
+            msg = "Je peux vous orienter vers un conseiller Moov Africa. Touchez « Parler à un agent » ou composez le 222."
         return {
             "message": msg,
             "spoken": msg,
             "escalate": True,
             "escalateReason": escalate_reason,
-            "quickReplies": _quick_fr("Parler à un agent", "Mon solde", "Voir mes offres")
-            if not en
-            else ["Talk to an agent", "My balance", "See offers"],
+            "quickReplies": (
+                ["Kobo 222", "Solde", "Offres"]
+                if fang
+                else _quick_fr("Parler à un agent", "Mon solde", "Voir mes offres")
+                if not en
+                else ["Talk to an agent", "My balance", "See offers"]
+            ),
             "cards": [],
             "engine": "account-escalate",
         }
@@ -71,21 +80,33 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
         escalate = True
         escalate_reason = "Demande PUK / SIM — sécurité"
         name = summary["displayName"] if summary else ("Customer" if en else "Client")
-        msg = (
-            f"{name}, for security Moov Assist never shares a PUK code. "
-            "An agent must verify your identity. Tap “Talk to an agent” or dial 222."
-            if en
-            else f"{name}, pour votre sécurité Moov Assist ne communique jamais un code PUK. "
-            "Un conseiller doit vérifier votre identité. Touchez « Parler à un agent » ou le 222."
-        )
+        if fang:
+            msg = (
+                f"{name}, Ayem se kobo code PUK. Conseiller e ne o yen identité. "
+                "O kobo « Parler à un agent » to 222."
+            )
+        elif en:
+            msg = (
+                f"{name}, for security Moov Assist never shares a PUK code. "
+                "An agent must verify your identity. Tap “Talk to an agent” or dial 222."
+            )
+        else:
+            msg = (
+                f"{name}, pour votre sécurité Moov Assist ne communique jamais un code PUK. "
+                "Un conseiller doit vérifier votre identité. Touchez « Parler à un agent » ou le 222."
+            )
         return {
             "message": msg,
             "spoken": msg,
             "escalate": True,
             "escalateReason": escalate_reason,
-            "quickReplies": ["Parler à un agent", "Statut de ma SIM", "Aide PIN"]
-            if not en
-            else ["Talk to an agent", "SIM status", "PIN help"],
+            "quickReplies": (
+                ["Kobo 222", "Solde"]
+                if fang
+                else ["Parler à un agent", "Statut de ma SIM", "Aide PIN"]
+                if not en
+                else ["Talk to an agent", "SIM status", "PIN help"]
+            ),
             "cards": [
                 {
                     "type": "security",
@@ -99,11 +120,12 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
 
     if intent == "pin":
         if not summary:
-            msg = (
-                "Sign in with a demo account to see your simulated PIN status."
-                if en
-                else "Connectez-vous avec un compte démo pour voir le statut PIN simulé."
-            )
+            if fang:
+                msg = "O so compte démo nge o nsua yen PIN simulé."
+            elif en:
+                msg = "Sign in with a demo account to see your simulated PIN status."
+            else:
+                msg = "Connectez-vous avec un compte démo pour voir le statut PIN simulé."
             return {
                 "message": msg,
                 "spoken": msg,
@@ -116,22 +138,38 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
         if locked:
             escalate = True
             escalate_reason = "PIN Moov Money verrouillé"
-            msg = (
-                f"Your Moov Money PIN appears locked (simulation). "
-                f"Attempts left: {summary['pinAttemptsLeft']}. An agent can guide the unlock — we never ask for your PIN here."
-                if en
-                else f"Votre code PIN Moov Money semble verrouillé (simulation). "
-                f"Tentatives restantes : {summary['pinAttemptsLeft']}. "
-                "Un conseiller peut vous guider — nous ne demandons jamais votre PIN ici."
-            )
+            if fang:
+                msg = (
+                    f"PIN Moov Money e ne verrouillé (simulation). "
+                    f"Tentatives : {summary['pinAttemptsLeft']}. O kobo agent — ma se nsua PIN."
+                )
+            elif en:
+                msg = (
+                    f"Your Moov Money PIN appears locked (simulation). "
+                    f"Attempts left: {summary['pinAttemptsLeft']}. An agent can guide the unlock — we never ask for your PIN here."
+                )
+            else:
+                msg = (
+                    f"Votre code PIN Moov Money semble verrouillé (simulation). "
+                    f"Tentatives restantes : {summary['pinAttemptsLeft']}. "
+                    "Un conseiller peut vous guider — nous ne demandons jamais votre PIN ici."
+                )
         else:
-            msg = (
-                f"PIN status: OK · {summary['pinAttemptsLeft']} attempts left (simulation). "
-                "Never share your PIN in chat. If locked, ask for an agent."
-                if en
-                else f"Statut PIN : OK · {summary['pinAttemptsLeft']} tentative(s) restante(s) (simulation). "
-                "Ne communiquez jamais votre PIN dans le chat. S’il est bloqué, demandez un agent."
-            )
+            if fang:
+                msg = (
+                    f"PIN : OK · {summary['pinAttemptsLeft']} tentative(s) (simulation). "
+                    "O se kobo PIN ai chat."
+                )
+            elif en:
+                msg = (
+                    f"PIN status: OK · {summary['pinAttemptsLeft']} attempts left (simulation). "
+                    "Never share your PIN in chat. If locked, ask for an agent."
+                )
+            else:
+                msg = (
+                    f"Statut PIN : OK · {summary['pinAttemptsLeft']} tentative(s) restante(s) (simulation). "
+                    "Ne communiquez jamais votre PIN dans le chat. S’il est bloqué, demandez un agent."
+                )
         cards.append(
             {
                 "type": "security",
@@ -146,7 +184,9 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
             "escalate": escalate,
             "escalateReason": escalate_reason,
             "quickReplies": (
-                ["Parler à un agent", "Mon solde", "PUK / SIM"]
+                ["Kobo 222", "Solde"]
+                if fang
+                else ["Parler à un agent", "Mon solde", "PUK / SIM"]
                 if not en
                 else ["Talk to an agent", "My balance", "PUK / SIM"]
             ),
@@ -156,21 +196,31 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
 
     if intent == "balance":
         if not summary:
-            msg = (
-                "No simulated wallet linked. Use a demo login first."
-                if en
-                else "Aucun portefeuille simulé lié. Connectez-vous d’abord avec un compte démo."
-            )
+            if fang:
+                msg = "O so compte démo nge o nsua yen solde."
+            elif en:
+                msg = "No simulated wallet linked. Use a demo login first."
+            else:
+                msg = "Aucun portefeuille simulé lié. Connectez-vous d’abord avec un compte démo."
             return {"message": msg, "spoken": msg, "escalate": False, "quickReplies": [], "cards": [], "engine": "account-balance"}
-        msg = (
-            f"{summary['displayName']}, your Moov Money balance is {summary['balanceLabel']} "
-            f"(POC simulation). Average monthly spend: {summary['avgMonthlySpendLabel']} · "
-            f"about {summary['txPerWeek']} transactions per week."
-            if en
-            else f"{summary['displayName']}, votre solde Moov Money est de {summary['balanceLabel']} "
-            f"(simulation POC). Dépenses moyennes : {summary['avgMonthlySpendLabel']} · "
-            f"environ {summary['txPerWeek']} opérations par semaine."
-        )
+        if fang:
+            msg = (
+                f"Mbolo we. {summary['displayName']}, solde Moov Money e ne {summary['balanceLabel']} "
+                f"(simulation POC). Dépenses : {summary['avgMonthlySpendLabel']} · "
+                f"{summary['txPerWeek']} opérations / semaine."
+            )
+        elif en:
+            msg = (
+                f"{summary['displayName']}, your Moov Money balance is {summary['balanceLabel']} "
+                f"(POC simulation). Average monthly spend: {summary['avgMonthlySpendLabel']} · "
+                f"about {summary['txPerWeek']} transactions per week."
+            )
+        else:
+            msg = (
+                f"{summary['displayName']}, votre solde Moov Money est de {summary['balanceLabel']} "
+                f"(simulation POC). Dépenses moyennes : {summary['avgMonthlySpendLabel']} · "
+                f"environ {summary['txPerWeek']} opérations par semaine."
+            )
         cards.append(
             {
                 "type": "balance",
@@ -185,7 +235,9 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
             "spoken": msg,
             "escalate": False,
             "quickReplies": (
-                ["Mes transactions", "Voir mes offres", "Parler à un agent"]
+                ["Moov Money *555#", "Offres", "Kobo 222"]
+                if fang
+                else ["Mes transactions", "Voir mes offres", "Parler à un agent"]
                 if not en
                 else ["My transactions", "See offers", "Talk to an agent"]
             ),
@@ -195,7 +247,13 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
 
     if intent == "transactions":
         if not summary:
-            msg = "Connectez-vous pour voir l’historique simulé." if not en else "Sign in to see simulated history."
+            msg = (
+                "O so compte nge o nsua yen historique."
+                if fang
+                else "Connectez-vous pour voir l’historique simulé."
+                if not en
+                else "Sign in to see simulated history."
+            )
             return {"message": msg, "spoken": msg, "escalate": False, "quickReplies": [], "cards": [], "engine": "account-tx"}
         txs = accounts.list_transactions(user_id, 5)
         lines = []
@@ -211,19 +269,29 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
                     "color": "blue" if t["amount"] > 0 else "orange",
                 }
             )
-        msg = (
-            f"Here is your recent activity (simulation). Average outflow ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
-            f"Cadence ≈ {summary['txPerWeek']}/week.\n" + "\n".join(lines)
-            if en
-            else f"Voici vos opérations récentes (simulation). Sortie moyenne ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
-            f"Rythme ≈ {summary['txPerWeek']}/semaine.\n" + "\n".join(lines)
-        )
+        if fang:
+            msg = (
+                f"Opérations récentes (simulation). Sortie ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
+                f"Rythme ≈ {summary['txPerWeek']}/semaine.\n" + "\n".join(lines)
+            )
+        elif en:
+            msg = (
+                f"Here is your recent activity (simulation). Average outflow ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
+                f"Cadence ≈ {summary['txPerWeek']}/week.\n" + "\n".join(lines)
+            )
+        else:
+            msg = (
+                f"Voici vos opérations récentes (simulation). Sortie moyenne ≈ {accounts.format_xaf(summary['avgOutflow'])}. "
+                f"Rythme ≈ {summary['txPerWeek']}/semaine.\n" + "\n".join(lines)
+            )
         return {
             "message": msg,
             "spoken": msg.split("\n")[0],
             "escalate": False,
             "quickReplies": (
-                ["Mon solde", "Voir mes offres", "Parler à un agent"]
+                ["Solde", "Offres", "Kobo 222"]
+                if fang
+                else ["Mon solde", "Voir mes offres", "Parler à un agent"]
                 if not en
                 else ["My balance", "See offers", "Talk to an agent"]
             ),
@@ -244,17 +312,20 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
                     "color": o.get("color", "orange"),
                 }
             )
-        msg = (
-            "Here are personalized offers for you (POC carousel)."
-            if en
-            else "Voici des offres personnalisées pour vous (carrousel POC)."
-        )
+        if fang:
+            msg = "Mbolo we. Offres personnalisées (carrousel POC)."
+        elif en:
+            msg = "Here are personalized offers for you (POC carousel)."
+        else:
+            msg = "Voici des offres personnalisées pour vous (carrousel POC)."
         return {
             "message": msg,
             "spoken": msg,
             "escalate": False,
             "quickReplies": (
-                ["Heures Liberté", "Pass Data", "Mon solde"]
+                ["Heures Liberté", "Solde", "Kobo 222"]
+                if fang
+                else ["Heures Liberté", "Pass Data", "Mon solde"]
                 if not en
                 else ["Call plans", "Data pass", "My balance"]
             ),

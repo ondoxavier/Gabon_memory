@@ -4,7 +4,7 @@ import { db, hasDatabase } from "./db";
 import { createConfirmationToken, verifyConfirmationToken } from "./session";
 import { DomainError } from "./route";
 import { modeFor } from "./providers";
-import { DEMO_OTP } from "../provisional-users";
+import { DEMO_OTP, normalizeOtp } from "../provisional-users";
 
 export type OperationContext =
   | { type: "transfer"; amount: number; recipient: string }
@@ -63,8 +63,8 @@ export async function requireConfirmedCustomer(
 }
 
 /**
- * Second facteur du mode démonstration : réservé aux comptes sans passkey, il
- * reprend le code OTP documenté du POC et reste lié à l'opération demandée.
+ * Second facteur du mode démonstration : réservé aux comptes sans passkey.
+ * Le code n’est jamais affiché dans l’UI.
  */
 export async function issueDemoConfirmation(user: AuthenticatedUser, context: OperationContext, code: string) {
   if (modeFor("money") !== "sandbox") {
@@ -73,7 +73,7 @@ export async function issueDemoConfirmation(user: AuthenticatedUser, context: Op
   if (await hasEnrolledPasskey(user.id)) {
     throw new DomainError("Une passkey est enrôlée sur ce compte : utilisez la confirmation biométrique.", 409);
   }
-  if (code !== DEMO_OTP) {
+  if (normalizeOtp(code) !== DEMO_OTP) {
     throw new DomainError("Code de confirmation incorrect.", 401);
   }
   return createConfirmationToken(user.id, { ...context, method: "demo-otp" });

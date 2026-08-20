@@ -45,8 +45,8 @@ describe("validation des entrées de domaine", () => {
     expect(submitKycSchema.parse({ ...base, sha256: "abc123" }).documentType).toBe("CNI");
   });
 
-  it("n’autorise que les langues et canaux réellement supportés", () => {
-    expect(() => updateProfileSchema.parse({ locale: "fang" })).toThrow();
+  it("autorise le français, l’anglais et le fang", () => {
+    expect(updateProfileSchema.parse({ locale: "fang" })).toMatchObject({ locale: "fang" });
     expect(updateProfileSchema.parse({ locale: "en", preferredChannel: "text" })).toMatchObject({ locale: "en", preferredChannel: "text" });
   });
 });

@@ -13,7 +13,7 @@ d’un adaptateur ou d’un écran sous `ComingSoonBarrier` ne vaut pas mise en 
 | FAQ 200+ | Corpus chargé | Volume différent d’une validation de qualité |
 | FR | Fonctionnel | Évaluation métier requise |
 | EN | Partiel | Corpus anglais incomplet |
-| Fang / Myene | Non implémenté | Collecte et modèles linguistiques nécessaires |
+| Fang | POC corpus validé (texte + Live) | STT/TTS dédiés, hors corpus → FR ; Myene non implémenté |
 | Diagnostic / tickets | Écran Assistance ouvert, réclamations persistées | Aucune escalade vers le système d’agents Moov de production |
 | Paiements / airtime / factures | Écran Paiements ouvert en mode démonstration | Aucun mouvement d’argent réel : attend `MOOV_MONEY_API_URL` + clé |
 | KYC / OCR / passkeys | Écrans Identité et Sécurité ouverts, OCR local réel | Validation de dossier simulée : attend `KYC_API_URL` |

@@ -217,7 +217,7 @@ export class LiveVoiceSession {
     return this.chunksSent;
   }
 
-  async start(language: "fr" | "en", handlers: LiveVoiceHandlers = {}) {
+  async start(language: "fr" | "en" | "fang", handlers: LiveVoiceHandlers = {}) {
     await this.stop();
     const gen = ++this.generation;
     this.active = true;
@@ -328,7 +328,7 @@ export class LiveVoiceSession {
         if (type === "turn_complete") {
           // Le serveur a fini, mais le tampon local peut encore parler 1–2 s.
           // On n'annonce la fin du tour qu'après la vraie fin de lecture —
-          // sinon l'UI dit « j'écoute » alors qu'Ahyème parle encore, et le
+          // sinon l'UI dit « j'écoute » alors qu'Ayem parle encore, et le
           // micro se rouvre sur l'écho → Gemini coupe la session.
           if (this.player.isPlaying()) {
             this.pendingTurnComplete = true;

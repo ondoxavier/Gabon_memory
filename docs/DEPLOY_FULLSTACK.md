@@ -55,6 +55,9 @@ railway up -y
 | `ASSISTANT_API_KEY` | Preview / Production / Development | même clé que Railway (serveur only) |
 | `DATABASE_URL` | Preview / Production | chaîne PostgreSQL Railway via proxy TCP (voir ci-dessous) |
 | `SESSION_SECRET`, `OTP_SECRET`, `ADMIN_API_KEY`, `SERVICE_API_KEY` | Preview / Production | secrets indépendants, ≥ 32 caractères |
+| `ALLOW_DEMO_AUTH` | Preview / Production | `true` pour autoriser les comptes sandbox en production |
+| `DEMO_ACCESS_PASSWORD` | Preview / Production | mot de passe d’accès au POC (jamais exposé côté client) |
+| `DEMO_OTP` | Preview / Production | optionnel — surcharge l’OTP sandbox (jamais affiché dans l’UI) |
 | `MOOV_SANDBOX` | Preview / Production | `1` tant que Moov Gabon n’a pas livré les accès API |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | Preview / Production | domaine réel du déploiement (passkeys) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Preview / Production | paire Web Push (`npx web-push generate-vapid-keys`) |

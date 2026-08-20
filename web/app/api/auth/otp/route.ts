@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clientKey, rateLimit } from "../../../../lib/server/rate-limit";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { clientKey, rateLimit } from "../../../../lib/server/rate-limit";
 import { db, hasDatabase } from "../../../../lib/server/db";
 import { sendOtp } from "../../../../lib/server/sms";
 import { createRefreshToken, createSessionToken, refreshCookie, sessionCookie } from "../../../../lib/server/session";
-import { DEMO_OTP, lookupProvisional, normalizeGabonPhone } from "../../../../lib/provisional-users";
+import {
+  DEMO_OTP,
+  demoAccessPassword,
+  lookupProvisional,
+  normalizeGabonPhone,
+  normalizeOtp,
+  passwordMatches,
+} from "../../../../lib/provisional-users";
 
 function hash(code: string) {
   const secret = process.env.OTP_SECRET || process.env.SESSION_SECRET || "development-only-secret-moov-assist-32chars!";
@@ -15,8 +22,22 @@ function demoAuthAllowed() {
   return process.env.NODE_ENV !== "production" || process.env.ALLOW_DEMO_AUTH === "true";
 }
 
+/** Accès POC : mot de passe d’accès obligatoire dès qu’il est configuré. */
+function requireAccessPassword(body: { password?: unknown }): NextResponse | null {
+  if (!demoAccessPassword()) {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Accès non configuré." }, { status: 503 });
+    }
+    // En local sans DEMO_ACCESS_PASSWORD, on laisse passer pour ne pas bloquer le dev.
+    return null;
+  }
+  if (!passwordMatches(body.password)) {
+    return NextResponse.json({ error: "Mot de passe d’accès incorrect." }, { status: 401 });
+  }
+  return null;
+}
+
 async function provisionalSession(userId: string, request: NextRequest, extra: Record<string, unknown>) {
-  // SESSION_SECRET optionnel en démo : injecter une valeur de développement
   if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
     process.env.SESSION_SECRET = "development-only-secret-moov-assist-32chars!";
   }
@@ -41,23 +62,24 @@ export async function POST(request: NextRequest) {
   const body = await request.json();
   const phone = normalizeGabonPhone(String(body.phone || ""));
   const provisional = lookupProvisional(phone);
+
+  const passwordGate = requireAccessPassword(body);
+  if (passwordGate) return passwordGate;
+
   if (provisional && !demoAuthAllowed()) {
-    return NextResponse.json(
-      { error: "Les comptes de démonstration sont désactivés." },
-      { status: 403 },
-    );
+    return NextResponse.json({ error: "Les comptes de démonstration sont désactivés." }, { status: 403 });
   }
 
-  // Format local POC : 0 + indicatif 1–7 + 6 ou 7 chiffres (ex. 06123456)
   if (!/^0[1-7]\d{6,7}$/.test(phone)) {
     return NextResponse.json({ error: "Numéro gabonais invalide" }, { status: 400 });
   }
 
   // ——— Vérification code ———
   if (body.code) {
+    const code = normalizeOtp(body.code);
     if (provisional) {
-      if (String(body.code).trim() !== DEMO_OTP) {
-        return NextResponse.json({ error: "Code invalide (démo : 123456)", verified: false }, { status: 400 });
+      if (code !== DEMO_OTP) {
+        return NextResponse.json({ error: "Code invalide.", verified: false }, { status: 400 });
       }
       return provisionalSession(provisional.id, request, {
         user: provisional,
@@ -69,11 +91,7 @@ export async function POST(request: NextRequest) {
       if (process.env.NODE_ENV === "production") {
         return NextResponse.json({ error: "Service d’authentification non configuré" }, { status: 503 });
       }
-      return NextResponse.json({
-        verified: false,
-        error:
-          "Sur ce POC, utilisez +241 06123456 (Jean Direl), +241 06123457 (Christian BEYEME) ou +241 06123458 (Xavier Ondo).",
-      }, { status: 403 });
+      return NextResponse.json({ verified: false, error: "Numéro non autorisé sur ce POC." }, { status: 403 });
     }
 
     const challenge = await db().otpChallenge.findFirst({
@@ -83,7 +101,7 @@ export async function POST(request: NextRequest) {
     if (!challenge || challenge.attempts >= 5) {
       return NextResponse.json({ error: "Code expiré ou trop de tentatives" }, { status: 400 });
     }
-    const actual = Buffer.from(hash(String(body.code)));
+    const actual = Buffer.from(hash(code));
     const expected = Buffer.from(challenge.codeHash);
     const verified = actual.length === expected.length && timingSafeEqual(actual, expected);
     await db().otpChallenge.update({
@@ -103,13 +121,7 @@ export async function POST(request: NextRequest) {
 
   // ——— Envoi OTP ———
   if (!provisional && !hasDatabase()) {
-    return NextResponse.json(
-      {
-        error:
-          "Numéro non autorisé sur ce POC. Comptes provisoires : +241 06123456 (Jean Direl), +241 06123457 (Christian BEYEME), +241 06123458 (Xavier Ondo).",
-      },
-      { status: 403 },
-    );
+    return NextResponse.json({ error: "Numéro non autorisé sur ce POC." }, { status: 403 });
   }
 
   const code = provisional || process.env.NODE_ENV !== "production" ? DEMO_OTP : String(randomInt(100000, 1000000));
@@ -125,22 +137,15 @@ export async function POST(request: NextRequest) {
     challengeId = challenge.id;
   }
 
-  const delivery = provisional
-    ? { mock: true }
-    : await sendOtp(phone, code);
+  const delivery = provisional ? { mock: true } : await sendOtp(phone, code);
 
+  // Aucun hint contenant l’OTP : le code n’est jamais communiqué par l’application.
   return NextResponse.json(
     {
       challengeId,
       expiresIn: 300,
       mock: "mock" in delivery ? delivery.mock : true,
-      ...(provisional
-        ? {
-            provisional: true,
-            userPreview: provisional.displayName,
-            hint: `Code démo pour ${provisional.displayName} : ${DEMO_OTP}`,
-          }
-        : {}),
+      ...(provisional ? { provisional: true, userPreview: provisional.displayName } : {}),
     },
     { status: 201 },
   );

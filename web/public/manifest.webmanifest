@@ -52,7 +52,7 @@
       "sizes": "780x1688",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Parler à Ahyème, l'assistante virtuelle"
+      "label": "Parler à Ayem, l'assistante virtuelle"
     },
     {
       "src": "/screenshots/accueil.png",
@@ -71,7 +71,7 @@
   ],
   "shortcuts": [
     {
-      "name": "Parler à Ahyème",
+      "name": "Parler à Ayem",
       "short_name": "Assistant",
       "url": "/assistant",
       "description": "Ouvrir l'assistant vocal",

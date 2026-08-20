@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           online: false,
-          voice_mode: "turn",
+          voice_mode: "live",
           ws_url: `${wsOrigin}/ws/live`,
           error: data.detail || data.error || `HTTP ${res.status}`,
         },
@@ -33,7 +33,8 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({
       online: true,
-      voice_mode: data.voice_mode === "live" ? "live" : "turn",
+      // Live par défaut ; turn seulement si l’API l’impose explicitement.
+      voice_mode: data.voice_mode === "turn" ? "turn" : "live",
       live_ws: data.live_ws || "/ws/live",
       api_url: base,
       ws_url: `${wsOrigin}/ws/live`,
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         online: false,
-        voice_mode: "turn",
+        voice_mode: "live",
         ws_url: `${wsOrigin}/ws/live`,
         error: message,
       },

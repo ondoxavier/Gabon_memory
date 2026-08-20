@@ -56,3 +56,23 @@ def want_audio(flag: bool | None = True) -> bool:
     if flag is False:
         return False
     return (os.getenv("VOICE_TTS_ENABLED", "1") or "1").strip() not in ("0", "false", "False")
+
+
+def outbound_trust_env() -> bool:
+    """httpx doit-il respecter HTTP(S)_PROXY / ALL_PROXY ?
+
+    Par défaut non : les VPN locaux (SOCKS) provoquent souvent des 403
+    (ElevenLabs, Mistral, OpenRouter) et cassent Gemini. Opt-in :
+    OUTBOUND_TRUST_ENV=1 ou LIVE_WS_USE_PROXY=1.
+    """
+    for name in ("OUTBOUND_TRUST_ENV", "LIVE_WS_USE_PROXY"):
+        if (os.getenv(name) or "").strip().lower() in {"1", "true", "yes", "on"}:
+            return True
+    return False
+
+
+def httpx_client_kwargs(**extra: object) -> dict:
+    """Kwargs communs pour les clients httpx sortants (LLM / STT / TTS)."""
+    kw: dict = {"trust_env": outbound_trust_env()}
+    kw.update(extra)
+    return kw

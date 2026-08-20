@@ -1,5 +1,6 @@
 /** Comptes provisoires Gabon — POC Moov Assist */
 
+import { timingSafeEqual } from "node:crypto";
 import { SANDBOX_DATASET } from "./sandbox-dataset";
 
 export type ProvisionalUser = {
@@ -29,7 +30,13 @@ export const PROVISIONAL_USERS: Record<string, ProvisionalUser> = Object.fromEnt
   ]),
 );
 
-export const DEMO_OTP = SANDBOX_DATASET.demoOtp;
+/** OTP de démonstration (jamais renvoyé ni affiché par l’API / l’UI). */
+export const DEMO_OTP = (process.env.DEMO_OTP?.replace(/\D/g, "") || SANDBOX_DATASET.demoOtp).replace(/\D/g, "");
+
+/** Normalise un OTP saisi (« 241 897 653 » → « 241897653 »). */
+export function normalizeOtp(raw: string): string {
+  return String(raw || "").replace(/\D/g, "");
+}
 
 export function normalizeGabonPhone(raw: string): string {
   let digits = (raw || "").replace(/\D/g, "");
@@ -40,4 +47,23 @@ export function normalizeGabonPhone(raw: string): string {
 
 export function lookupProvisional(phone: string): ProvisionalUser | undefined {
   return PROVISIONAL_USERS[normalizeGabonPhone(phone)];
+}
+
+/**
+ * Mot de passe d’accès au POC — lu uniquement côté serveur via
+ * `DEMO_ACCESS_PASSWORD`. Absent = accès démo refusé (pas de valeur par défaut
+ * dans le bundle).
+ */
+export function demoAccessPassword(): string {
+  return (process.env.DEMO_ACCESS_PASSWORD || "").trim();
+}
+
+/** Comparaison à temps constant pour le mot de passe d’accès. */
+export function passwordMatches(candidate: unknown): boolean {
+  const expected = demoAccessPassword();
+  if (!expected) return false;
+  const actual = Buffer.from(String(candidate ?? ""));
+  const target = Buffer.from(expected);
+  if (actual.length !== target.length) return false;
+  return timingSafeEqual(actual, target);
 }

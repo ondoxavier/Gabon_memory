@@ -9,7 +9,7 @@ type Props = {
 };
 
 /**
- * Avatar Ahyème — conseillère gabonaise (portrait illustré).
+ * Avatar Ayem — conseillère gabonaise (portrait illustré).
  * `sm` sert aux petites tailles pour éviter de charger le rendu 512 px.
  */
 export default function AhyemeAvatar({
@@ -26,7 +26,7 @@ export default function AhyemeAvatar({
     >
       <Image
         src={src}
-        alt="Ahyème, conseillère Moov Africa"
+        alt="Ayem, conseillère Moov Africa"
         width={size}
         height={size}
         priority={priority}

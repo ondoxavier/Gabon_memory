@@ -2,7 +2,7 @@
   "$comment": "Source unique de verite du mode demonstration Moov Assist. Editer uniquement ce fichier, puis lancer scripts/sync_sandbox_data.sh pour propager vers web/ et api/ (chaque service est deploye depuis son propre sous-dossier).",
   "version": 1,
   "currency": "XAF",
-  "demoOtp": "123456",
+  "demoOtp": "241897653",
   "accounts": [
     {
       "id": "user-jean-direl",

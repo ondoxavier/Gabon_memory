@@ -29,7 +29,7 @@ import { screenAccess } from "../lib/screens";
 const PUBLIC_SCREENS = new Set(["auth"]);
 
 const navigation = [
-  ["assistant", "Ahyème", Bot],
+  ["assistant", "Ayem", Bot],
   ["dashboard", "Accueil", Home],
   ["payments", "Paiements", WalletCards],
   ["support", "Assistance", Headphones],
@@ -310,7 +310,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <AhyemeAvatar size={40} ring />
               <div>
                 <span className="eyebrow">MOOV ASSIST · GABON TELECOM — MOOV AFRICA</span>
-                <h1 className="ahyeme-title">Ahyème</h1>
+                <h1 className="ahyeme-title">Ayem</h1>
               </div>
             </div>
             <div className="header-actions">

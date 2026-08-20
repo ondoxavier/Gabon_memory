@@ -84,7 +84,7 @@ export default function ProfileModule({ notify, initials, onProfileChange }: { n
               <b>{LOCALE_LABELS[entry]}</b>
             </label>
           ))}
-          <p className="muted">Fang, Punu, Bakota et Myènè : bientôt disponibles.</p>
+          <p className="muted">Le fang est disponible en preuve de concept (corpus validé). Yipunu, ikota et myènè : bientôt.</p>
         </fieldset>
 
         <fieldset className="choice-group">
@@ -106,7 +106,7 @@ export default function ProfileModule({ notify, initials, onProfileChange }: { n
       <section className="glass">
         <div className="setting">
           <div>
-            <b>Parler à Ahyème</b>
+            <b>Parler à Ayem</b>
             <small>Vos préférences sont appliquées immédiatement à l’assistant.</small>
           </div>
           <Link href="/assistant">Ouvrir</Link>

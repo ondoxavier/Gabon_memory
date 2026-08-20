@@ -1,15 +1,17 @@
-"""Détection de langue Ahyème (POC).
+"""Détection de langue Ayem (POC).
 
-FR = principal · EN = intermédiaire · Fang / Punu / Bakota / Myènè = reconnaissance
-de la langue + salutation native, puis réponse en français.
+FR = principal · EN = intermédiaire · Fang = réponses canned validées
+(Punu / Bakota / Myènè = reconnaissance + salutation, puis français).
 
-« Ahyème » vient du fang : connaître, savoir.
+« Ayem » vient du fang : connaître, savoir.
 """
 
 from __future__ import annotations
 
+import json
 import re
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal
 
 Lang = Literal["fr", "en", "fang", "punu", "bakota", "myene"]
 
@@ -99,8 +101,13 @@ _FR_HINTS = re.compile(
 
 # Message réduit à une salutation → on répond juste par une salutation.
 _GREETING_ONLY = re.compile(
-    r"^\W*(mbolo\w*|mbol|akiba|ayo|mbote|salut|bonjour|hello|hi)"
+    r"^\W*(mbolo\w*|mbol|ayo|mbote|salut|bonjour|hello|hi)"
     r"([\s,!.\-]+(we|wa|ayo|bonjour|à tous|a tous))?\W*$",
+    re.I,
+)
+# Remerciement seul → clôture fang validée (pas l’intro).
+_THANKS_ONLY = re.compile(
+    r"^\W*(akiba|akyba|merci|thanks|thank you)([\s,!.\-]+(abui|beaucoup|much))?\W*$",
     re.I,
 )
 
@@ -109,9 +116,9 @@ _SOON = (
     "dans les prochaines versions (CDC Kimba Connect)."
 )
 
-# Salutations natives — registre courtois, puis service en français.
+# Salutations natives — fang : formule seule (la suite est en fang validé).
 VERNACULAR_GREETING = {
-    "fang": "Mbolo ! Je reconnais le fang.",
+    "fang": "Mbolo we.",
     "punu": "Mbolo ! Je reconnais le yipunu.",
     "bakota": "Mbolo ! Je reconnais l’ikota.",
     "myene": "Mbolo ! Je reconnais le myènè.",
@@ -125,7 +132,11 @@ VERNACULAR_PHRASEBOOK: dict[str, dict[str, str]] = {
         "bonjour à toi": "Mbolo we",
         "merci": "Akiba — merci beaucoup : Akiba abui",
         "je sais / j'ai compris": "Ma yem",
+        "je ne sais pas / je n'ai pas compris": "Ma se yem",
         "je parle fang": "Ma kobo fang",
+        "composez le 222": "O kobo 222",
+        "je veux": "Ma nsua",
+        "comment puis-je vous aider": "O nsua dzam ve ?",
     },
     "punu": {
         "bonjour": "Mbolo",
@@ -143,6 +154,41 @@ VERNACULAR_PHRASEBOOK: dict[str, dict[str, str]] = {
 }
 
 
+def _load_fang_poc() -> dict[str, Any]:
+    path = Path(__file__).resolve().parents[1] / "knowledge" / "fang_poc.json"
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+FANG_POC: dict[str, Any] = _load_fang_poc()
+_FANG_FALLBACKS: dict[str, str] = dict(FANG_POC.get("fallbacks") or {})
+
+INTRO_FANG = _FANG_FALLBACKS.get(
+    "intro",
+    "Mbolo we. Ma ne Ayem. Ma kobo fang. O nsua dzam ve ?",
+)
+FANG_CLARIFY = _FANG_FALLBACKS.get(
+    "clarify",
+    "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, to o nsua agent ?",
+)
+FANG_UNKNOWN = _FANG_FALLBACKS.get("unknown", "Ma se yem abo ai fang. Ma kobo frança :")
+FANG_UNSAFE = _FANG_FALLBACKS.get(
+    "unsafe",
+    "Ma se kobo code PIN to PUK. O kobo agent, to o kobo 222.",
+)
+FANG_THANKS = _FANG_FALLBACKS.get("thanks", "Akiba abui. O nsua dzam ve ?")
+FANG_QUICK_REPLIES: list[str] = list(
+    FANG_POC.get("quick_replies") or ["Solde", "Moov Money *555#", "Kobo 222", "Offres"]
+)
+
+# Langues pour lesquelles l'agent peut répondre (hors stub).
+REPLY_LANGS: set[str] = {"fr", "en", "fang"}
+
+
 def phrasebook_prompt(language: str = "fr") -> str:
     """Bloc compact pour l'instruction système : ce que l'assistante peut dire."""
     lines: list[str] = []
@@ -151,6 +197,13 @@ def phrasebook_prompt(language: str = "fr") -> str:
         formulas = " ; ".join(f"{sense} = « {form} »" for sense, form in entries.items())
         lines.append(f"- {label} : {formulas}")
     body = "\n".join(lines)
+    if language == "fang":
+        return (
+            "RÉPONDS EN FANG. N'utilise que les formules validées ci-dessous et les "
+            "blocs [FANG validé] du contexte. N'invente JAMAIS d'autre fang. "
+            "Hors corpus : dis « Ma se yem abo ai fang. Ma kobo frança : » puis le français.\n"
+            + body
+        )
     if language == "en":
         return (
             "VALIDATED NATIVE FORMULAS (use these only, never invent others):\n" + body
@@ -163,9 +216,13 @@ def phrasebook_prompt(language: str = "fr") -> str:
 
 VERNACULAR_REPLY = {
     lang: (
-        f"{greeting} Je suis Ahyème, l’assistante virtuelle de Gabon Telecom — Moov Africa. "
-        f"Je vous réponds en français pour rester précise. {_SOON} "
-        "Comment puis-je vous aider ?"
+        INTRO_FANG
+        if lang == "fang"
+        else (
+            f"{greeting} Je suis Ayem, l’assistante virtuelle de Gabon Telecom — Moov Africa. "
+            f"Je vous réponds en français pour rester précise. {_SOON} "
+            "Comment puis-je vous aider ?"
+        )
     )
     for lang, greeting in VERNACULAR_GREETING.items()
 }
@@ -332,14 +389,23 @@ def explain_language(text: str) -> dict[str, object]:
 
 
 def coerce_llm_language(lang: Lang) -> str:
-    """Langues vernaculaires → réponses FR guidées ; agent LLM FR/EN uniquement."""
-    if lang == "en":
-        return "en"
+    """Fang reste fang (corpus validé) ; autres vernaculaires → FR guidé."""
+    if lang in REPLY_LANGS:
+        return lang
     return "fr"
+
+
+def tts_language(lang: str) -> str:
+    """Gemini/ElevenLabs n'ont pas de locale fang : voix FR lisant le texte fang."""
+    return "en" if lang == "en" else "fr"
 
 
 def is_greeting_only(text: str) -> bool:
     return bool(_GREETING_ONLY.match((text or "").strip()))
+
+
+def is_thanks_only(text: str) -> bool:
+    return bool(_THANKS_ONLY.match((text or "").strip()))
 
 
 def vernacular_greeting(lang: str) -> str:

@@ -1,7 +1,10 @@
-"""Authentification de démonstration : OTP sur comptes provisoires."""
+"""Authentification de démonstration : mot de passe d'accès + OTP (jamais exposé)."""
 
 from __future__ import annotations
 
+import hmac
+import os
+import re
 import uuid
 
 from fastapi import APIRouter, Header, HTTPException
@@ -19,24 +22,39 @@ TOKEN_TTL_SECONDS = 86_400
 class OtpIn(BaseModel):
     phone: str
     code: str | None = None
+    password: str | None = None
+
+
+def _normalize_otp(raw: str | None) -> str:
+    return re.sub(r"\D", "", raw or "")
+
+
+def _access_password() -> str:
+    return (os.getenv("DEMO_ACCESS_PASSWORD") or "").strip()
+
+
+def _password_ok(candidate: str | None) -> bool:
+    expected = _access_password()
+    if not expected:
+        # Sans secret : autoriser uniquement hors production (dev local).
+        env = (os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("ENV") or "").lower()
+        return env not in {"production", "prod"}
+    return hmac.compare_digest(candidate or "", expected)
 
 
 @router.post("/otp")
 def auth_otp(body: OtpIn):
+    if not _password_ok(body.password):
+        raise HTTPException(status_code=401, detail="Mot de passe d’accès incorrect.")
+
     phone = normalize_phone(body.phone)
     user = lookup_user(phone)
     if not user:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Numéro non autorisé sur ce POC. Utilisez +241 06123456 (Jean Direl), "
-                "+241 06123457 (Christian BEYEME) ou +241 06123458 (Xavier Ondo)."
-            ),
-        )
+        raise HTTPException(status_code=403, detail="Numéro non autorisé sur ce POC.")
 
     if body.code:
-        if body.code.strip() != DEMO_OTP:
-            raise HTTPException(status_code=400, detail=f"Code invalide (démo : {DEMO_OTP})")
+        if _normalize_otp(body.code) != _normalize_otp(DEMO_OTP):
+            raise HTTPException(status_code=400, detail="Code invalide.")
         legacy = uuid.uuid4().hex
         SESSIONS[legacy] = user
         return {
@@ -55,11 +73,11 @@ def auth_otp(body: OtpIn):
             "expiresIn": TOKEN_TTL_SECONDS,
         }
 
+    # Aucun hint contenant l’OTP.
     return {
         "challengeId": uuid.uuid4().hex,
         "expiresIn": 300,
         "mock": True,
-        "hint": f"Code démo pour {user['displayName']} : {DEMO_OTP}",
         "userPreview": user["displayName"],
     }
 

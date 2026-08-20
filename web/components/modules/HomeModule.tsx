@@ -47,13 +47,13 @@ export default function HomeModule({ displayName, onUnreadChange }: { displayNam
       <div className="hero moov-hero">
         <div>
           <p className="eyebrow">BONJOUR {displayName.split(" ")[0].toUpperCase()}</p>
-          <h2>Parlez à Ahyème</h2>
+          <h2>Parlez à Ayem</h2>
           <p>
-            Ahyème, l’assistante virtuelle de Gabon Telecom — Moov Africa. Vocal par défaut, texte en option. Forfaits, Moov Money,
-            assistance 222 — Fang, Punu, Bakota &amp; Myènè bientôt.
+            Assistante vocale Gabon Telecom — Moov Africa. Forfaits, Moov Money, assistance —
+            français, anglais, fang (POC).
           </p>
           <Link className="primary" href="/assistant">
-            <Sparkles size={18} /> Parler à Ahyème
+            <Sparkles size={18} /> Parler à Ayem
           </Link>
         </div>
         <div className="balance">
@@ -126,7 +126,7 @@ export default function HomeModule({ displayName, onUnreadChange }: { displayNam
               : "L’analyse apparaîtra dès vos premières opérations."}
           </p>
           <Link className="primary" href="/assistant" style={{ marginTop: 16 }}>
-            <Send size={16} /> Demander à Ahyème
+            <Send size={16} /> Demander à Ayem
           </Link>
         </section>
       </div>

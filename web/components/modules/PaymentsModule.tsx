@@ -362,17 +362,17 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
                   </button>
                 ) : (
                   <>
-                    <Field label="Code de confirmation" hint="Aucune passkey enrôlée : utilisez le code de démonstration 123456, ou enrôlez une passkey depuis Sécurité.">
+                    <Field label="Code de confirmation" hint="Aucune passkey enrôlée : saisissez votre code d’accès, ou enrôlez une passkey depuis Sécurité.">
                       <input
                         className="otp"
                         inputMode="numeric"
-                        maxLength={6}
+                        maxLength={11}
                         value={code}
-                        onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
-                        placeholder="••••••"
+                        onChange={(event) => setCode(event.target.value.replace(/[^\d ]/g, ""))}
+                        placeholder="••• ••• •••"
                       />
                     </Field>
-                    <button className="biometric" disabled={submitting || insufficient || code.length !== 6} onClick={confirm} type="button">
+                    <button className="biometric" disabled={submitting || insufficient || code.replace(/\D/g, "").length < 6} onClick={confirm} type="button">
                       <KeyRound />
                       {submitting ? "Validation…" : "Confirmer l’opération"}
                     </button>

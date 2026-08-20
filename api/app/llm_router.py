@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from app.deps import httpx_client_kwargs
+
 logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 _rr = 0
@@ -113,7 +115,7 @@ def _call_openai_compat(spec: ProviderSpec, system: str, user: str, timeout: flo
         "temperature": 0.25,
         "max_tokens": 500,
     }
-    with httpx.Client(timeout=timeout) as client:
+    with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
         res = client.post(url, headers=headers, json=payload)
         res.raise_for_status()
         return (res.json()["choices"][0]["message"]["content"] or "").strip()
@@ -132,7 +134,7 @@ def _call_anthropic(spec: ProviderSpec, system: str, user: str, timeout: float) 
         "system": system,
         "messages": [{"role": "user", "content": user}],
     }
-    with httpx.Client(timeout=timeout) as client:
+    with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
         res = client.post(url, headers=headers, json=payload)
         res.raise_for_status()
         parts = res.json().get("content") or []
@@ -149,7 +151,7 @@ def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> 
         "contents": [{"role": "user", "parts": [{"text": user}]}],
         "generationConfig": {"temperature": 0.25, "maxOutputTokens": 500},
     }
-    with httpx.Client(timeout=timeout) as client:
+    with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
         res = client.post(url, params={"key": spec.api_key}, json=payload)
         res.raise_for_status()
         parts = (

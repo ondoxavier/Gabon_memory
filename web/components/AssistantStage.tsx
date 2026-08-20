@@ -74,6 +74,14 @@ const SUGGESTIONS = [
   "Contacter le 222",
 ];
 
+const SUGGESTIONS_FANG = [
+  "Mbolo",
+  "Ma nsua solde",
+  "Ma nsua Moov Money *555#",
+  "Ma nsua kobo 222",
+  "Ye wa yem forfait Heures Liberté ?",
+];
+
 const SILENCE_MS = 3000;
 
 type Props = {
@@ -95,7 +103,7 @@ type Recognition = {
 
 type VoiceMode = "live" | "turn";
 
-/** Expérience assistant Moov — Live bidirectionnel (défaut) + fallback tour Whisper. */
+/** Expérience assistant Moov — Live bidirectionnel par défaut ; tour Whisper seulement si l’API force turn. */
 export default function AssistantStage({ notify }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [message, setMessage] = useState("");
@@ -105,11 +113,11 @@ export default function AssistantStage({ notify }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [textMode, setTextMode] = useState(false);
   const [useWhisper, setUseWhisper] = useState(true);
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>("turn");
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>("live");
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [status, setStatus] = useState("Connexion à Ahyème…");
+  const [status, setStatus] = useState("Touchez la bulle pour démarrer le Live");
   /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
@@ -134,6 +142,10 @@ export default function AssistantStage({ notify }: Props) {
   const liveAssistantPartial = useRef("");
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
+  /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
+  const liveTokenRef = useRef<string>("");
+  /** true seulement si le health FastAPI impose le mode tour. */
+  const forceTurnRef = useRef(false);
 
   useEffect(() => {
     textModeRef.current = textMode;
@@ -199,10 +211,11 @@ export default function AssistantStage({ notify }: Props) {
 
   const startLive = useCallback(async () => {
     if (liveRef.current?.isActive || textModeRef.current) return;
-    const session = new LiveVoiceSession(apiBaseRef.current);
+    const session = new LiveVoiceSession(apiBaseRef.current, liveTokenRef.current || undefined);
     liveRef.current = session;
     setLiveActive(true);
     setListening(true);
+    setVoiceMode("live");
     setStatus("Live — connexion…");
     liveUserPartial.current = "";
     liveAssistantPartial.current = "";
@@ -249,7 +262,7 @@ export default function AssistantStage({ notify }: Props) {
               liveAssistantPartial.current,
               text,
             );
-            setStatus(`Ahyème : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            setStatus(`Ayem : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
         onLanguage: (_lang: string, label: string) => {
@@ -269,11 +282,11 @@ export default function AssistantStage({ notify }: Props) {
             if (assistant) next.push({ role: "assistant", text: assistant, mode: "live" });
             return next;
           });
-          // Escalade en Live : demandée par le client ou proposée par Ahyème.
+          // Escalade en Live : demandée par le client ou proposée par Ayem.
           if (/\b(agents?|conseill\w*|humain\w*|op[ée]rateur\w*|r[ée]clamation\w*)\b/i.test(user)) {
             setPendingEscalate({ reason: "Demande d’un conseiller (Live)" });
           } else if (/parler à un agent|conseiller humain|ticket d.assistance/i.test(assistant)) {
-            setPendingEscalate({ reason: "Proposé par Ahyème (Live)" });
+            setPendingEscalate({ reason: "Proposé par Ayem (Live)" });
           }
           setListening(true);
           setStatus("Live — continuez, je vous écoute");
@@ -300,10 +313,13 @@ export default function AssistantStage({ notify }: Props) {
             return;
           }
           notify(msg);
-          setBackendOnline(false);
           setLiveActive(false);
+          setListening(false);
+          setSpeaking(false);
+          setMicLevel(0);
+          // Fallback produit : mode tour (voix femme ElevenLabs / Gemini Aoede).
           setVoiceMode("turn");
-          setStatus("Live indisponible — mode tour vocal");
+          setStatus("Live indisponible — mode tour (voix Ayem)");
         },
         onDebug: (msg: string) => {
           if (typeof console !== "undefined") console.debug("[Moov Live]", msg);
@@ -327,11 +343,12 @@ export default function AssistantStage({ notify }: Props) {
       setListening(false);
       // Micro / geste utilisateur : rester en Live, demander un tap.
       if (name === "NotAllowedError" || /permission|micro|NotAllowed/i.test(msg)) {
+        setVoiceMode("live");
         setStatus("Touchez la bulle pour autoriser le micro Live");
         return;
       }
       setVoiceMode("turn");
-      setStatus("Mode tour — touchez la bulle pour parler");
+      setStatus("Mode tour — touchez la bulle pour parler (voix Ayem)");
     }
   }, [notify]);
 
@@ -344,11 +361,16 @@ export default function AssistantStage({ notify }: Props) {
           online?: boolean;
           voice_mode?: string;
           api_url?: string;
+          live_token?: string;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
+        if (data.live_token) liveTokenRef.current = data.live_token;
         setBackendOnline(Boolean(data.online));
-        const mode: VoiceMode = data.voice_mode === "live" ? "live" : "turn";
+        // Live par défaut dès que l’API est joignable ; turn seulement si forcé.
+        const forcedTurn = data.online === true && data.voice_mode === "turn";
+        forceTurnRef.current = forcedTurn;
+        const mode: VoiceMode = forcedTurn ? "turn" : "live";
         setVoiceMode(mode);
         // Ne pas auto-démarrer : sans geste utilisateur, AudioContext reste
         // suspendu → aucun audio n’est envoyé (symptôme « je parle, rien »).
@@ -360,8 +382,9 @@ export default function AssistantStage({ notify }: Props) {
       } catch {
         if (!cancelled) {
           setBackendOnline(false);
-          setVoiceMode("turn");
-          setStatus("API hors ligne — mode tour si disponible");
+          forceTurnRef.current = false;
+          setVoiceMode("live");
+          setStatus("API hors ligne — Live dès que l’API répond");
         }
       }
     })();
@@ -516,7 +539,7 @@ export default function AssistantStage({ notify }: Props) {
         { role: "assistant", text: confirmation, mode: textMode ? "text" : "live" },
       ]);
       notify(`Ticket ${data.id} créé — un conseiller prend le relais.`);
-      // En Live : Ahyème confirme aussi à voix haute le numéro de ticket.
+      // En Live : Ayem confirme aussi à voix haute le numéro de ticket.
       if (liveActive && liveRef.current?.isActive) {
         liveRef.current.sendText(
           `[SYSTÈME] Le ticket ${data.id} vient d'être créé pour la demande du client. ` +
@@ -745,7 +768,7 @@ export default function AssistantStage({ notify }: Props) {
       if (voiceMode === "live") {
         void startLive();
       } else {
-        setStatus("Touchez la bulle pour parler");
+        setStatus("Touchez la bulle pour parler (mode tour)");
       }
       return;
     }
@@ -886,7 +909,7 @@ export default function AssistantStage({ notify }: Props) {
                     ? "Arrêter l’audio"
                     : listening
                       ? "Envoyer la dictée"
-                      : "Parler à Ahyème"
+                      : "Parler à Ayem"
               }
             >
               <AhyemeAvatar size={210} className="assist-orb-face" priority />
@@ -905,7 +928,7 @@ export default function AssistantStage({ notify }: Props) {
 
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
-              <span className="ahyeme-name">Ahyème</span>
+              <span className="ahyeme-name">Ayem</span>
               <span className="ahyeme-tag">Assistante virtuelle · Gabon Telecom — Moov Africa</span>
             </p>
             <p className="assist-status" key={status}>
@@ -913,7 +936,8 @@ export default function AssistantStage({ notify }: Props) {
             </p>
             {detectedLang && (
               <p className="assist-lang-badge" key={detectedLang}>
-                <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
+                <Languages size={13} aria-hidden /> {detectedLang} reconnu
+                {detectedLang === "fang" ? " · réponse en fang" : " · réponse en français"}
               </p>
             )}
             {liveActive && (
@@ -940,7 +964,14 @@ export default function AssistantStage({ notify }: Props) {
               setTextMode(false);
               setChatMenuOpen(false);
               if (voiceMode === "live" && !liveActive) void startLive();
-              else setStatus(liveActive ? "Live — parlez librement" : "Touchez la bulle pour parler");
+              else
+                setStatus(
+                  liveActive
+                    ? "Live — parlez librement"
+                    : voiceMode === "live"
+                      ? "Touchez la bulle pour démarrer le Live"
+                      : "Mode tour — touchez la bulle pour parler",
+                );
             }}
           >
             <Mic size={16} /> Vocal
@@ -1050,7 +1081,7 @@ export default function AssistantStage({ notify }: Props) {
               <Headphones size={16} /> Parler à un agent
             </button>
             <button type="button" className="secondary" onClick={() => setPendingEscalate(null)}>
-              Continuer avec Ahyème
+              Continuer avec Ayem
             </button>
           </div>
         </div>
@@ -1071,11 +1102,9 @@ export default function AssistantStage({ notify }: Props) {
           <div className="assist-row assistant">
             <AhyemeAvatar size={30} className="assist-row-avatar" />
             <div className="ai-bubble">
-            Bonjour et bienvenue. Je suis Ahyème, l’assistante virtuelle de Gabon Telecom — Moov
-            Africa ; mon nom signifie « connaître » en fang. Posez votre question sur les forfaits,
-            Moov Money, l’assistance ou nos offres — à la voix ou par écrit. Je reconnais le fang,
-            le yipunu, l’ikota et le myènè, et vous réponds en français. Un conseiller peut prendre
-            le relais à tout moment.
+              Bonjour. Je suis Ayem — Gabon Telecom, Moov Africa.
+              Forfaits, Moov Money, assistance — à la voix ou par écrit. Je réponds en français, en
+              anglais, et en fang (corpus validé).
             </div>
           </div>
         )}
@@ -1154,7 +1183,7 @@ export default function AssistantStage({ notify }: Props) {
               <i />
               <i />
               <i />
-              <span>Ahyème réfléchit…</span>
+              <span>Ayem réfléchit…</span>
             </div>
           </div>
         )}
@@ -1163,7 +1192,14 @@ export default function AssistantStage({ notify }: Props) {
 
       <div className="assist-dock" ref={dockRef}>
         <div className="suggestions">
-          {(quickReplies.length ? quickReplies : SUGGESTIONS).map((x) => (
+          {(messages.length === 0
+            ? [...SUGGESTIONS_FANG, ...SUGGESTIONS.filter((s) => !SUGGESTIONS_FANG.includes(s))]
+            : detectedLang === "fang" && !quickReplies.length
+              ? SUGGESTIONS_FANG
+              : quickReplies.length
+                ? quickReplies
+                : SUGGESTIONS
+          ).map((x) => (
             <button key={x} type="button" onClick={() => void send(x)}>
               {x}
             </button>
@@ -1189,7 +1225,7 @@ export default function AssistantStage({ notify }: Props) {
                   void send();
                 }
               }}
-              placeholder="Écrivez à Ahyème…"
+              placeholder="Écrivez à Ayem…"
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

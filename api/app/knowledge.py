@@ -87,6 +87,14 @@ _SYNONYMS: dict[str, set[str]] = {
     "conseiller": {"agent", "humain", "222"},
     "tarif": {"prix", "frais", "cout", "grille"},
     "prix": {"tarif", "frais", "cout"},
+    "mbolo": {"bonjour", "salut"},
+    "nsua": {"veux", "vouloir"},
+    "kobo": {"appeler", "composer", "parler"},
+    "yem": {"savoir", "comprendre", "aide"},
+    "ayem": {"assistant", "moov", "assist"},
+    "akiba": {"merci", "thanks"},
+    "555": {"moov", "money", "ussd"},
+    "money": {"moov", "555", "mobile"},
 }
 
 
@@ -116,6 +124,7 @@ class Doc:
     title: str
     content: str
     content_en: str = ""
+    content_fang: str = ""
     tags: str = ""
     source_url: str = ""
     source_type: str = "faq"
@@ -404,6 +413,7 @@ def _load_json_docs() -> list[Doc]:
                     title=item["title"],
                     content=item["content"],
                     content_en=item.get("content_en", ""),
+                    content_fang=item.get("content_fang", ""),
                     tags=item.get("tags", ""),
                     source_url=item.get("source_url", ""),
                     source_type=item.get("source_type", layer),
@@ -538,6 +548,15 @@ def _layer_boost(query: str, layer: str) -> float:
     return 0.0
 
 
+def doc_text(doc: Doc, language: str = "fr") -> str:
+    """Corps à servir selon la langue de sortie. Fang uniquement si validé."""
+    if language == "en" and doc.content_en.strip():
+        return doc.content_en.strip()
+    if language == "fang" and doc.content_fang.strip():
+        return doc.content_fang.strip()
+    return (doc.content or "").strip()
+
+
 def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, float]]:
     """
     Retrieval hiérarchique :
@@ -554,7 +573,10 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
 
     scored: list[tuple[Doc, float]] = []
     for doc in DOCS:
-        hay = f"{doc.title} {doc.content} {doc.content_en} {doc.tags} {doc.intent} {doc.category}"
+        hay = (
+            f"{doc.title} {doc.content} {doc.content_en} {doc.content_fang} "
+            f"{doc.tags} {doc.intent} {doc.category}"
+        )
         base = _score_overlap(q, hay, doc.tags)
         if base <= 0:
             continue
@@ -583,6 +605,17 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
 
         if language == "en" and doc.content_en:
             score += 0.05
+        # Fang POC : prioriser le corpus validé (seed) — uniquement si overlap lexical réel.
+        if language == "fang":
+            if doc.content_fang.strip() and base >= 0.16:
+                score += 0.65
+                if doc.layer == "seed":
+                    score += 0.22
+            elif not doc.content_fang.strip():
+                score *= 0.55
+            elif base < 0.16:
+                # Bruit n-grammes hors corpus → ne pas remonter un canned au hasard.
+                continue
 
         if score >= 0.16:
             scored.append((doc, score))
@@ -593,7 +626,14 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
             if doc.intent in top_intents and doc.layer in ("faq", "knowledge", "procedure", "pricing"):
                 scored.append((doc, 0.35 + intent_scores.get(doc.intent, 0)))
 
-    scored.sort(key=lambda x: x[1], reverse=True)
+    # En fang : trier d'abord les docs avec content_fang validé.
+    if language == "fang":
+        scored.sort(
+            key=lambda x: (1 if x[0].content_fang.strip() else 0, x[1]),
+            reverse=True,
+        )
+    else:
+        scored.sort(key=lambda x: x[1], reverse=True)
 
     # Diversité : 1 doc / doc_id, max 2 pricing, mélanger les couches.
     out: list[tuple[Doc, float]] = []
@@ -620,6 +660,10 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
             continue
         if doc.layer == "anomaly" and lc >= 1:
             continue
+        # Fang : éviter de saturer le top-k avec du CSV sans traduction validée.
+        if language == "fang" and not doc.content_fang.strip() and doc.layer != "seed":
+            if sum(1 for d, _ in out if d.content_fang.strip()) == 0 and len(out) >= max(1, limit - 1):
+                continue
         seen_ids.add(did)
         seen_title_prefix.add(prefix)
         layer_counts[doc.layer] = lc + 1
@@ -650,11 +694,23 @@ def answer(query: str, language: str = "fr") -> tuple[str, list[dict]]:
                 "from a Moov mobile, or +241 11 79 22 00.",
                 sources,
             )
+        if language == "fang":
+            from app.language import FANG_UNKNOWN
+
+            return (
+                f"{FANG_UNKNOWN} Je n'ai pas trouvé d'information précise. "
+                "Reformulez, ou composez le 222 depuis un mobile Moov.",
+                sources,
+            )
         return (
             "Je n'ai pas trouvé d'information précise. Reformulez, ou composez le 222 "
             "depuis un mobile Moov, ou +241 11 79 22 00.",
             sources,
         )
     best = hits[0][0]
-    text = best.content_en if language == "en" and best.content_en else best.content
+    text = doc_text(best, language)
+    if language == "fang" and not best.content_fang.strip():
+        from app.language import FANG_UNKNOWN
+
+        text = f"{FANG_UNKNOWN} {best.content.strip()}"
     return text.strip(), sources

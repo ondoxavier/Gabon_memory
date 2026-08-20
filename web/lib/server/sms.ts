@@ -6,7 +6,7 @@ const DOMAIN = "sms" as const;
 export async function sendOtp(phone: string, code: string) {
   const mode = requireMode(DOMAIN);
   if (mode === "sandbox") {
-    // Le code n'est jamais journalisé : les comptes de démonstration utilisent un OTP fixe documenté.
+    // Le code n'est jamais journalisé ni renvoyé au client.
     return { accepted: true, simulated: true };
   }
   return apiFetch<{ accepted: boolean }>("SMS", liveEndpoint(DOMAIN, "/messages"), {
