@@ -42,12 +42,16 @@ _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
             "mbembe ngoge", "nnem", "nlem", "ayem", "wa yem", "me yem",
             "ma yen", "me ne", "nzame", "eyong", "nkukuma", "minkukuma",
             "kobo", "nlang", "esisim", "mininga", "mongo", "moan",
+            # Corpus annoté POC (fang_poc / seed content_fang)
+            "koumou", "allouai", "louai", "nzegne", "ewoualah", "foulassi",
+            "zi ne", "solde wom", "yalan", "misili",
         ),
         # Mots grammaticaux fang qui ne collisionnent pas avec le français.
         1: (
             "bia", "mina", "nye", "nge", "ndo", "aya", "fam", "zam",
             "wa", "ye", "yem", "yen", "osu", "dzam", "abui", "nsua",
             "ayong", "angom", "biom", "besi", "dzal", "ntangan",
+            "wom", "wah", "affe", "gueki", "zoh", "faah",
         ),
     },
     "punu": {
@@ -118,7 +122,7 @@ _SOON = (
 
 # Salutations natives — fang : formule seule (la suite est en fang validé).
 VERNACULAR_GREETING = {
-    "fang": "Mbolo we.",
+    "fang": "Mbolo.",
     "punu": "Mbolo ! Je reconnais le yipunu.",
     "bakota": "Mbolo ! Je reconnais l’ikota.",
     "myene": "Mbolo ! Je reconnais le myènè.",
@@ -129,14 +133,13 @@ VERNACULAR_GREETING = {
 VERNACULAR_PHRASEBOOK: dict[str, dict[str, str]] = {
     "fang": {
         "bonjour": "Mbolo (une personne) / Mbolani (plusieurs)",
-        "bonjour à toi": "Mbolo we",
+        "bonjour à toi": "Mbolo",
         "merci": "Akiba — merci beaucoup : Akiba abui",
         "je sais / j'ai compris": "Ma yem",
-        "je ne sais pas / je n'ai pas compris": "Ma se yem",
-        "je parle fang": "Ma kobo fang",
-        "composez le 222": "O kobo 222",
-        "je veux": "Ma nsua",
-        "comment puis-je vous aider": "O nsua dzam ve ?",
+        "je ne sais pas": "Ma kobo foulassi",
+        "je veux / j’ai besoin": "Ma koumou / Zi ne",
+        "composez / appelez": "O louai / allouai",
+        "autre chose ?": "O bele dzam à affe ?",
     },
     "punu": {
         "bonjour": "Mbolo",
@@ -169,18 +172,18 @@ _FANG_FALLBACKS: dict[str, str] = dict(FANG_POC.get("fallbacks") or {})
 
 INTRO_FANG = _FANG_FALLBACKS.get(
     "intro",
-    "Mbolo we. Ma ne Ayem. Ma kobo fang. O nsua dzam ve ?",
+    "Mbolo. Me ne ewoualah Ayem, ma yalan misili o bele e faah Gabon Telecom — Moov Africa. Wah yii forfait zoh mah gue ki dzama affe ?",
 )
 FANG_CLARIFY = _FANG_FALLBACKS.get(
     "clarify",
-    "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, to o nsua agent ?",
+    "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, couverture réseau, to o nsua agent ?",
 )
-FANG_UNKNOWN = _FANG_FALLBACKS.get("unknown", "Ma se yem abo ai fang. Ma kobo frança :")
+FANG_UNKNOWN = _FANG_FALLBACKS.get("unknown", "Ma kobo foulassi, guess abime :")
 FANG_UNSAFE = _FANG_FALLBACKS.get(
     "unsafe",
-    "Ma se kobo code PIN to PUK. O kobo agent, to o kobo 222.",
+    "Ma se kobo code PIN gueki PUK. O ne kobo agent, fitde ye 222.",
 )
-FANG_THANKS = _FANG_FALLBACKS.get("thanks", "Akiba abui. O nsua dzam ve ?")
+FANG_THANKS = _FANG_FALLBACKS.get("thanks", "Akiba abui. O bele dzam à affe ?")
 FANG_QUICK_REPLIES: list[str] = list(
     FANG_POC.get("quick_replies") or ["Solde", "Moov Money *555#", "Kobo 222", "Offres"]
 )
@@ -201,7 +204,7 @@ def phrasebook_prompt(language: str = "fr") -> str:
         return (
             "RÉPONDS EN FANG. N'utilise que les formules validées ci-dessous et les "
             "blocs [FANG validé] du contexte. N'invente JAMAIS d'autre fang. "
-            "Hors corpus : dis « Ma se yem abo ai fang. Ma kobo frança : » puis le français.\n"
+            f"Hors corpus : dis « {FANG_UNKNOWN} » puis le français.\n"
             + body
         )
     if language == "en":

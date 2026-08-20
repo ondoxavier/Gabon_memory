@@ -40,6 +40,7 @@ def test_fang_poc_file_has_demo_script():
     assert data["demo_script"][0]["user"] == "Mbolo"
     assert data["demo_script"][-1]["expect"] == "fallback_fr"
     assert any(s.get("expect") == "thanks" for s in data["demo_script"])
+    assert "ewoualah Ayem" in (data.get("fallbacks") or {}).get("intro", "")
 
 
 def test_coerce_keeps_fang():
@@ -53,23 +54,23 @@ def test_greeting_mbolo_replies_in_fang():
     assert out.detectedLanguage == "fang"
     assert out.language == "fang"
     assert out.engine == "vernacular-greeting"
-    assert "Ma kobo fang" in out.message or "Ayem" in out.message
+    assert "Ayem" in out.message
     assert out.message.startswith("Mbolo")
     assert INTRO_FANG[:20] in out.message
 
 
 def test_222_serves_validated_fang():
     reload_docs()
-    out = _chat("Ma nsua kobo 222")
+    out = _chat("Ma koumou allouai 222")
     assert out.detectedLanguage == "fang"
     assert out.language == "fang"
     assert "222" in out.message
     assert out.engine == "fang-canned"
-    assert "Ma se yem" not in out.message
+    assert "foulassi" not in out.message.lower()
 
 
 def test_moov_money_ussd_fang():
-    out = _chat("Ma nsua Moov Money *555#")
+    out = _chat("Zi ne Moov Money *555#")
     assert out.detectedLanguage == "fang"
     assert "*555#" in out.message
     assert out.engine == "fang-canned"
@@ -78,13 +79,17 @@ def test_moov_money_ussd_fang():
 def test_out_of_corpus_falls_back_to_french():
     out = _chat("Nlem nzame nkukuma mininga mongo eyong dzal")
     assert out.detectedLanguage == "fang"
-    assert FANG_UNKNOWN.split(":")[0].strip() in out.message or "Ma se yem" in out.message
+    assert (
+        FANG_UNKNOWN.split(":")[0].strip() in out.message
+        or "foulassi" in out.message.lower()
+        or "Ma se yem" in out.message
+    )
     assert out.engine in {"fang-fallback", "clarify", "langgraph-faq", "fang-canned"}
 
 
 def test_search_finds_fang_faq():
     reload_docs()
-    hits = search("Ma nsua kobo 222", language="fang", limit=4)
+    hits = search("Ma koumou allouai 222", language="fang", limit=4)
     assert hits
     titles = [d.title for d, _ in hits]
     assert any("222" in t or "Contact" in t or "conseiller" in t.lower() for t in titles)
@@ -95,7 +100,7 @@ def test_live_prompt_asks_fang_reply():
     text = _system_instruction("fang", "")
     assert "RÉPONDS EN FANG" in text or "Réponds EN FANG" in text or "RÉPONDS EN FANG" in text.upper()
     assert "[FANG validé]" in text or "FANG validé" in text
-    assert "Ma se yem" in text
+    assert FANG_UNKNOWN.strip(" :")[:12] in text or "foulassi" in text.lower()
 
 
 def test_demo_script_utterances_detected_as_fang():

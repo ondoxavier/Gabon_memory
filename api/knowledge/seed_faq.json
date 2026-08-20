@@ -1,7 +1,7 @@
 [
   {
     "title": "Contact service clients Moov Africa Gabon",
-    "tags": "contact assistance service client 222 telephone hotline kobo mbolo",
+    "tags": "contact assistance service client 222 telephone hotline kobo mbolo koumou allouai louai",
     "source_type": "faq",
     "source_url": "https://www.moov-africa.ga",
     "content": "Pour joindre le service clients Moov Africa Gabon Telecom, composez le 222 depuis votre mobile Moov. Vous pouvez aussi appeler le +241 11 79 22 00, écrire à contact@moov-africa.ga, ou utiliser le chat sur moov-africa.ga.",
@@ -73,12 +73,12 @@
   },
   {
     "title": "Salutations et conversation en fang",
-    "tags": "mbolo akiba salutations fang conversation demarrage ayem",
+    "tags": "mbolo akiba salutations fang conversation demarrage ayem koumou",
     "source_type": "manual",
     "source_url": "",
-    "content": "En fang, Ayem salue par « Mbolo we », se présente, puis propose d’aider sur le solde, Moov Money, les forfaits ou le 222. Pour remercier : « Akiba ». Hors corpus, elle dit qu’elle passe en français.",
-    "content_en": "In Fang, Ayem greets with “Mbolo we”, introduces herself, then offers help on balance, Moov Money, plans or 222. Thanks: “Akiba”. Outside the corpus, she switches to French.",
-    "content_fang": "Mbolo we. Ma ne Ayem, assistance ya Gabon Telecom — Moov Africa. Ma kobo fang. Nge o nsua solde, Moov Money, forfait to 222, o kobo. O nsua dzam ve ?"
+    "content": "En fang, Ayem salue par « Mbolo », se présente, puis propose d’aider sur le solde, Moov Money, les forfaits ou le 222. Pour remercier : « Akiba ». Hors corpus, elle passe en français.",
+    "content_en": "In Fang, Ayem greets with “Mbolo”, introduces herself, then offers help on balance, Moov Money, plans or 222. Thanks: “Akiba”. Outside the corpus, she switches to French.",
+    "content_fang": "Mbolo. Me ne ewoualah Ayem, ma yalan misili o bele e faah Gabon Telecom — Moov Africa. Wah yii forfait zoh mah gue ki dzama affe ?"
   },
   {
     "title": "Réseaux sociaux Moov Africa Gabon",
@@ -91,7 +91,7 @@
   },
   {
     "title": "Recharger et consulter le solde",
-    "tags": "recharge credit solde ussd 222 555 airtime",
+    "tags": "recharge credit solde ussd 222 555 airtime koumou",
     "source_type": "faq",
     "source_url": "https://www.moov-africa.ga",
     "content": "Pour recharger ou gérer vos forfaits : *222# (services / forfaits), *555# (Moov Money) ou l’application. En cas de souci de solde ou de PIN, composez le 222.",
@@ -100,7 +100,7 @@
   },
   {
     "title": "Accéder à Moov Money (*555#)",
-    "tags": "555 ussd moov money acces application pin",
+    "tags": "555 ussd moov money acces application pin koumou zi",
     "source_type": "faq",
     "source_url": "https://www.moov-africa.ga",
     "content": "Pour ouvrir Moov Money, composez *555# ou ouvrez l’application. Ne communiquez jamais votre PIN. Oubli de PIN ou compte bloqué : 222.",
@@ -123,6 +123,6 @@
     "source_url": "",
     "content": "Pour clôturer en fang, Ayem remercie (« Akiba abui ») et propose encore de l’aide si besoin.",
     "content_en": "To close in Fang, Ayem thanks (“Akiba abui”) and offers further help if needed.",
-    "content_fang": "Akiba abui. Wa yi  dzam affe ? Nge o se nsua, ma ne va ngue wah yi ma Moov Assist."
+    "content_fang": "Akiba abui. O bele dzam à affe ?"
   }
 ]
