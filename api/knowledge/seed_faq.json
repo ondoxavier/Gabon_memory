@@ -73,7 +73,7 @@
   },
   {
     "title": "Salutations et conversation en fang",
-    "tags": "mbolo akiba salutations fang conversation demarrage ayem koumou",
+    "tags": "mbolo akiba salutations fang conversation demarrage ayem",
     "source_type": "manual",
     "source_url": "",
     "content": "En fang, Ayem salue par « Mbolo », se présente, puis propose d’aider sur le solde, Moov Money, les forfaits ou le 222. Pour remercier : « Akiba ». Hors corpus, elle passe en français.",
@@ -132,7 +132,7 @@
     "source_url": "https://www.moov-africa.ga",
     "content": "Si vous venez d’arriver à Libreville et avez besoin d’internet pour vous orienter, joindre votre famille ou utiliser une application de mobilité : activez un Pass Data via Moov Money *555*4# (ou l’application), ou un forfait voix+data via *222#. Ayem peut vous guider sur l’offre adaptée. Les services de transport (taxi) ne sont pas fournis par Moov Assist — une fois connectée, utilisez l’application de votre choix. En difficulté : 222 ou « Parler à un agent ».",
     "content_en": "If you just arrived in Libreville and need internet to get around, reach your family or use a mobility app: activate a Data Pass via Moov Money *555*4# (or the app), or a voice+data plan via *222#. Ayem can guide you to a suitable offer. Transport (taxi) is not provided by Moov Assist — once online, use the app of your choice. If stuck: dial 222 or tap “Talk to an agent”.",
-    "content_fang": "Nge o so Libreville ngue o nsua internet (famille, application), o some Pass Data ai Moov Money *555*4# to forfait *222#. Ayem e ne o yalan forfait. Taxi e se ne service Moov Assist. Nge souci : o kobo 222 to « Parler à un agent »."
+    "content_fang": "gue wa so Libreville, wa dzegne avale one yiane metwa ya fa kobo internet evah (famille, application), o ne some Pass Data  Moov Money *555*4# gue ki  forfait effaah *222#. Ayem e ne o yalan forfait. Taxi a se ki service Moov Assist. Sile me dzame : e 222  « We Kobo yà agent »."
   },
   {
     "title": "Activer un Pass Data (*555*4#)",
@@ -141,6 +141,6 @@
     "source_url": "https://www.moov-africa.ga",
     "content": "Pour acheter ou activer un Pass Data Moov Africa : composez *555*4# depuis votre mobile Moov, ou ouvrez l’application Moov Money (rubrique forfaits / data). Vérifiez votre solde Moov Money avant. Ne partagez jamais votre PIN. Besoin d’aide : 222 ou Ayem (« Pass Data », « internet »).",
     "content_en": "To buy or activate a Moov Africa Data Pass: dial *555*4# from your Moov mobile, or open the Moov Money app (plans / data). Check your Moov Money balance first. Never share your PIN. Need help: 222 or ask Ayem (“Data pass”, “internet”).",
-    "content_fang": "Nge o nsua Pass Data : o kobo *555*4# ai téléphone Moov, to application Moov Money. O yen solde Moov Money. O se kobo PIN ai bote. Aide : 222 to Ayem."
+    "content_fang": "O ne sôme Pass Data : ya *555*4# e kôh ntangane Moov, e application Moov Money étée. O ne yen solde Moov Money. O tah kobo lere mote PIN wié. louai ye : 222 ya mote."
   }
 ]

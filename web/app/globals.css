@@ -595,6 +595,8 @@ nav a:hover{transform:translateX(2px)}
 
 .pulse-foot{padding:0 0 48px;display:grid;gap:12px;justify-items:start}
 .pulse-foot>p{margin:0;font:500 13px Nunito;color:#6b7c8f}
+.pulse-foot a{color:var(--accent,#ff6a00);font-weight:700;text-decoration:none}
+.pulse-foot a:hover{text-decoration:underline}
 .pulse-foot code{
   background:rgba(255,106,0,.12);padding:2px 7px;border-radius:8px;font-size:12px;color:#0f1720;
 }

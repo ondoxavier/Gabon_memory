@@ -73,11 +73,13 @@ def test_222_serves_validated_fang():
     assert "foulassi" not in out.message.lower()
 
 
-def test_moov_money_ussd_fang():
-    out = _chat("Zi ne Moov Money *555#")
+def test_obone_pass_data_fang_not_intro():
+    reload_docs()
+    out = _chat("Ma koumou Pass Data *555*4#")
     assert out.detectedLanguage == "fang"
-    assert "*555#" in out.message
     assert out.engine == "fang-canned"
+    assert "*555*4#" in out.message
+    assert "ewoualah" not in out.message.lower()
 
 
 def test_out_of_corpus_falls_back_to_french():

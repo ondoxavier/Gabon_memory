@@ -134,6 +134,9 @@ export default function WelcomeScreen() {
             Plus qu’un simple assistant, Ayem (Moov Assist) réunit tous vos
             services derrière un seul interlocuteur, disponible à toute heure.
           </p>
+          <Link className="pulse-nav-login" href="/histoire">
+            Voir l’histoire d’Obone <ArrowRight size={16} />
+          </Link>
         </div>
         <div className="pulse-journey-grid">
           {JOURNEY.map((step) => (
@@ -159,7 +162,11 @@ export default function WelcomeScreen() {
 
       <footer className="pulse-foot">
         <InstallPrompt compact />
-        <p className="assist-cdc">POC Kimba Connect · CDC-MM-BOT-2026-03</p>
+        <p className="assist-cdc">
+          POC Kimba Connect · CDC-MM-BOT-2026-03
+          {" · "}
+          <Link href="/histoire">L’histoire d’Obone</Link>
+        </p>
       </footer>
     </div>
   );

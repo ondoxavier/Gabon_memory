@@ -55,6 +55,12 @@ def _lang(state: AgentState) -> str:
     return "fr"
 
 
+_GREETING_FAQ = re.compile(r"(?i)salutations|conversation en fang")
+_PRODUCT_QUERY = re.compile(
+    r"(?i)(\*\d|555|222|pass data|solde|forfait|moov money|internet|recharge|agence)"
+)
+
+
 def node_retrieve(state: AgentState) -> dict[str, Any]:
     lang = _lang(state)
     hits = search(state["query"], language=lang, limit=4)
@@ -62,6 +68,8 @@ def node_retrieve(state: AgentState) -> dict[str, Any]:
     sources: list[dict] = []
     top = 0.0
     fang_canned = ""
+    query = state["query"]
+    skip_greeting_faq = bool(_PRODUCT_QUERY.search(query))
     for doc, score in hits:
         top = max(top, float(score))
         if (
@@ -69,6 +77,7 @@ def node_retrieve(state: AgentState) -> dict[str, Any]:
             and not fang_canned
             and doc.content_fang.strip()
             and float(score) >= 1.0
+            and not (skip_greeting_faq and _GREETING_FAQ.search(doc.title or ""))
         ):
             fang_canned = doc.content_fang.strip()
         body = doc_text(doc, lang)
