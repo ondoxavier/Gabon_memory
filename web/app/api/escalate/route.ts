@@ -5,6 +5,7 @@ import { createTicket } from "../../../lib/server/ticketing";
 import { errorResponse, parseBody } from "../../../lib/server/route";
 import { TICKET_CATEGORIES } from "../../../lib/schemas/support";
 import { customerId } from "../../../lib/schemas/common";
+import { FACILITATOR_NEXT_STEP } from "../../../lib/escalate-copy";
 
 const escalateSchema = z.object({
   conversationId: z.string().trim().max(120).optional(),
@@ -34,7 +35,10 @@ export async function POST(request: NextRequest) {
       conversationId: input.conversationId,
       channel: "assistant",
     });
-    return NextResponse.json(ticket, { status: 201, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(
+      { ...ticket, nextStep: FACILITATOR_NEXT_STEP },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     return errorResponse(error);
   }

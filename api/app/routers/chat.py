@@ -15,7 +15,7 @@ from app.deps import guard_ai
 
 router = APIRouter(prefix="/api", tags=["chat"])
 
-ADVISOR_HINT = "Un conseiller Moov Africa vous contactera · ou composez le 222"
+ADVISOR_HINT = "Un conseiller Moov Africa vous recontacte. Suivez le dossier dans Assistance."
 
 
 class EscalateIn(BaseModel):

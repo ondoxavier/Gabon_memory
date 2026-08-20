@@ -9,10 +9,6 @@ from app import mock_accounts as accounts
 from app import money_tools
 from app import ticket_tools
 
-_ESC = re.compile(
-    r"(?i)\b(agent|conseiller|humain|opérateur|operateur|parler (à|a) (un )?(agent|quelqu)|"
-    r"escalade|déposer une (plainte|réclamation|reclamation)|ouvrir une réclamation)\b",
-)
 _BAL = re.compile(r"(?i)\b(solde|balance|combien (j.?ai|il me reste)|argent (sur|disponible)|available)\b")
 _TX = re.compile(
     r"(?i)\b(transaction|opérations?|operations?|historique (des )?paiements?|mes (achats|envois)|périodicité|periodicite|en moyenne|moyenne|fréquence|frequence)\b",
@@ -31,7 +27,7 @@ def classify(message: str) -> str | None:
         return "money"
     if ticket_tools.looks_like_status_query(t):
         return "ticket_status"
-    if _ESC.search(t):
+    if ticket_tools.looks_like_handoff(t):
         return "escalate"
     if _PUK.search(t):
         return "puk"
@@ -76,24 +72,28 @@ def handle_intent(
         escalate_reason = "Demande explicite d’un conseiller"
         if fang:
             msg = (
-                "Ma yem. Nge o nsua conseiller, o kobo « Parler à un agent » ai écran, "
-                "to o kobo 222."
+                "Ma yem. Ma kobo ticket, conseiller Moov Africa e yen. Ayem e dzam."
             )
         elif en:
-            msg = "I can connect you with a Moov Africa advisor. Tap “Talk to an agent” or dial 222."
+            msg = (
+                "I’ve got this. I’m opening a case and a Moov Africa advisor will call you back."
+            )
         else:
-            msg = "Je peux vous orienter vers un conseiller Moov Africa. Touchez « Parler à un agent » ou composez le 222."
+            msg = (
+                "C’est noté, je m’en occupe. J’ouvre le dossier et un conseiller Moov Africa vous recontacte."
+            )
         return {
             "message": msg,
             "spoken": msg,
             "escalate": True,
+            "escalateAuto": True,
             "escalateReason": escalate_reason,
             "quickReplies": (
-                ["Kobo 222", "Solde", "Offres"]
+                ["Solde", "Pass Data *555*4#"]
                 if fang
-                else _quick_fr("Parler à un agent", "Mon solde", "Voir mes offres")
+                else _quick_fr("Mon solde", "Voir mes offres")
                 if not en
-                else ["Talk to an agent", "My balance", "See offers"]
+                else ["My balance", "See offers"]
             ),
             "cards": [],
             "engine": "account-escalate",

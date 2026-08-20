@@ -30,6 +30,7 @@ from app.language import (
     tts_language,
     vernacular_stub,
 )
+from app.stt_repair import repair_spoken_text
 from app.voice import maybe_tts_b64
 from app import poc_metrics
 
@@ -117,6 +118,7 @@ class ChatOut(BaseModel):
     cards: list[dict] = Field(default_factory=list)
     escalate: bool = False
     escalateReason: str = ""
+    escalateAuto: bool = False
     pendingAction: dict | None = None
 
 
@@ -128,6 +130,7 @@ def compose_chat(
     language_hint: str,
     include_audio: bool,
 ) -> ChatOut:
+    text = repair_spoken_text(text)
     preferred = None
     summary = mock_accounts.account_summary(user_id)
     if summary:
@@ -213,6 +216,7 @@ def compose_chat(
             cards=handled.get("cards") or [],
             escalate=bool(handled.get("escalate")),
             escalateReason=handled.get("escalateReason") or "",
+            escalateAuto=bool(handled.get("escalateAuto")),
             pendingAction=handled.get("pendingAction"),
             mock=True,
             steps=["intent:" + intent],

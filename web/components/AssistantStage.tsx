@@ -19,6 +19,12 @@ import {
 import { LiveVoiceSession } from "../lib/live-voice";
 import { appendLiveTranscript } from "../lib/live-transcript";
 import { api, formatXaf, newIdempotencyKey } from "../lib/api-client";
+import {
+  looksLikeCapabilityRefusal,
+  looksLikeHandoff,
+  repairSpokenText,
+} from "../lib/speech-repair";
+import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
 import AhyemeAvatar from "./AhyemeAvatar";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
@@ -79,6 +85,17 @@ function asPendingMoney(raw: unknown): PendingMoneyAction | null {
     provider: typeof row.provider === "string" ? row.provider : undefined,
     reference: typeof row.reference === "string" ? row.reference : undefined,
     product: typeof row.product === "string" ? row.product : undefined,
+  };
+}
+
+function asPendingEscalate(raw: unknown): { auto: boolean; reason: string; summary: string } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  if (row.kind !== "escalate") return null;
+  return {
+    auto: row.auto !== false,
+    reason: typeof row.reason === "string" ? row.reason : "Demande d’un conseiller",
+    summary: typeof row.summary === "string" ? row.summary : "",
   };
 }
 
@@ -205,6 +222,11 @@ export default function AssistantStage({ notify }: Props) {
   /** true seulement si le health FastAPI impose le mode tour. */
   const forceTurnRef = useRef(false);
   const ticketSigRef = useRef<string | null>(null);
+  const escalateInFlight = useRef(false);
+  const skipAssistantRefusalRef = useRef(false);
+  const requestAgentRef = useRef<(reason?: string, opts?: { replaceLastAssistant?: boolean; summary?: string }) => Promise<void>>(
+    async () => undefined,
+  );
 
   useEffect(() => {
     textModeRef.current = textMode;
@@ -392,33 +414,40 @@ export default function AssistantStage({ notify }: Props) {
             setUssdError("");
             return;
           }
+          const handoff = asPendingEscalate(raw);
+          if (handoff?.auto) {
+            skipAssistantRefusalRef.current = true;
+            void requestAgentRef.current(handoff.reason, {
+              replaceLastAssistant: true,
+              summary: handoff.summary,
+            });
+            return;
+          }
           if (message?.trim()) {
             setMessages((old) => [...old, { role: "assistant", text: message.trim(), mode: "live" }]);
           }
         },
         onTurnComplete: () => {
-          const user = liveUserPartial.current.trim();
+          const user = repairSpokenText(liveUserPartial.current.trim());
           const assistant = liveAssistantPartial.current.trim();
           liveUserPartial.current = "";
           liveAssistantPartial.current = "";
+          const takeCharge = looksLikeHandoff(user) || skipAssistantRefusalRef.current;
+          const hideRefusal = takeCharge && looksLikeCapabilityRefusal(assistant);
           setMessages((old) => {
             const next = [...old];
             if (user) next.push({ role: "user", text: user, mode: "live" });
-            if (assistant) next.push({ role: "assistant", text: assistant, mode: "live" });
+            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live" });
             return next;
           });
-          // Escalade en Live : demandée par le client ou proposée par Ayem.
-          if (/\b(statut|suivi)\b/i.test(user) && /\b(ticket|r[ée]clamation|plainte)\b/i.test(user)) {
-            /* suivi de ticket — pas une escalade */
-          } else if (
-            /\b(parler à un agent|conseiller humain|conseiller|op[ée]rateur)\b/i.test(user) &&
-            !/\b(retrait|retirer|matricule|agence agr)\b/i.test(user) &&
-            !/\bM[A-Z0-9]{2,6}\b/.test(user)
-          ) {
-            setPendingEscalate({ reason: "Demande d’un conseiller (Live)" });
-          } else if (/parler à un agent|conseiller humain|ticket d.assistance/i.test(assistant)) {
-            setPendingEscalate({ reason: "Proposé par Ayem (Live)" });
+          if (takeCharge && looksLikeHandoff(user)) {
+            skipAssistantRefusalRef.current = true;
+            void requestAgentRef.current("Le client demande qu’Ayem prenne en charge et ouvre un dossier.", {
+              replaceLastAssistant: true,
+              summary: user,
+            });
           }
+          skipAssistantRefusalRef.current = false;
           setListening(true);
           setStatus("Live — continuez, je vous écoute");
         },
@@ -588,6 +617,7 @@ export default function AssistantStage({ notify }: Props) {
     quickReplies?: string[];
     escalate?: boolean;
     escalateReason?: string;
+    escalateAuto?: boolean;
     detectedLanguage?: string;
     pendingAction?: PendingMoneyAction | null;
   }) => {
@@ -597,7 +627,11 @@ export default function AssistantStage({ notify }: Props) {
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
     if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
-    if (payload.escalate) setPendingEscalate({ reason: payload.escalateReason });
+    if (payload.escalateAuto) {
+      setPendingEscalate(null);
+    } else if (payload.escalate) {
+      setPendingEscalate({ reason: payload.escalateReason });
+    }
     const pending = asPendingMoney(payload.pendingAction);
     if (pending) {
       setPendingUssd(pending);
@@ -613,10 +647,13 @@ export default function AssistantStage({ notify }: Props) {
         cards: payload.cards || [],
         sources: payload.sources || [],
         quickReplies: payload.quickReplies || [],
-        escalate: Boolean(payload.escalate),
+        escalate: Boolean(payload.escalate) && !payload.escalateAuto,
         escalateReason: payload.escalateReason,
       },
     ]);
+    if (payload.escalateAuto) {
+      void requestAgentRef.current(payload.escalateReason, { replaceLastAssistant: true, summary: reply });
+    }
     if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
     else setStatus("Écrivez votre question");
   };
@@ -656,13 +693,14 @@ export default function AssistantStage({ notify }: Props) {
     }
   };
 
-  const requestAgent = async (reason?: string) => {
+  const requestAgent = async (reason?: string, opts?: { replaceLastAssistant?: boolean; summary?: string }) => {
+    if (escalateInFlight.current) return;
+    escalateInFlight.current = true;
     const recent = messages.slice(-8);
     const transcript = recent
       .map((m) => `${m.role === "user" ? "Client" : "Ayem"}: ${m.text.replace(/\n/g, " ").slice(0, 200)}`)
       .join(" | ");
-    const lastUserText = messages.filter((m) => m.role === "user").slice(-1)[0]?.text || "";
-    const summary = [reason || pendingEscalate?.reason || "Demande conseiller", transcript]
+    const summary = [reason || pendingEscalate?.reason || "Demande conseiller", opts?.summary, transcript]
       .filter(Boolean)
       .join(" || Contexte: ")
       .slice(0, 1200);
@@ -680,27 +718,35 @@ export default function AssistantStage({ notify }: Props) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Escalade impossible");
       setPendingEscalate(null);
-      const confirmation =
-        `Votre demande est transmise à un conseiller — ticket ${data.id}` +
-        `${lastUserText ? ` (« ${lastUserText.slice(0, 80)} »)` : ""}. ` +
-        `${data.nextStep || "Composez le 222."}`;
-      setMessages((old) => [
-        ...old,
-        { role: "assistant", text: confirmation, mode: textMode ? "text" : "live" },
-      ]);
-      notify(`Ticket ${data.id} créé — un conseiller prend le relais.`);
-      // En Live : Ayem confirme aussi à voix haute le numéro de ticket.
+      const reference = ticketReference(data);
+      const confirmation = facilitatorTicketMessage(reference);
+      setMessages((old) => {
+        const next = [...old];
+        const last = next[next.length - 1];
+        const shouldReplace =
+          Boolean(opts?.replaceLastAssistant && last?.role === "assistant") ||
+          Boolean(last?.role === "assistant" && looksLikeCapabilityRefusal(last.text));
+        if (shouldReplace && last) {
+          next[next.length - 1] = { ...last, text: confirmation, escalate: false };
+          return next;
+        }
+        return [...next, { role: "assistant", text: confirmation, mode: textMode ? "text" : "live" }];
+      });
+      notify(`Dossier ${reference} ouvert — un conseiller prend le relais.`);
       if (liveActive && liveRef.current?.isActive) {
         liveRef.current.sendText(
-          `[SYSTÈME] Le ticket ${data.id} vient d'être créé pour la demande du client. ` +
-            "Confirme-le lui en une phrase chaleureuse, en épelant le numéro de ticket, " +
-            "et précise qu'un conseiller Moov va le contacter (ou le 222).",
+          `[SYSTÈME] Dossier ${reference} ouvert. Confirme en une phrase chaleureuse que TU t’en occupes, ` +
+            `donne la référence ${reference}, un conseiller Moov Africa rappelle. ` +
+            `N’affirme pas que tu ne peux pas. Ne dis pas d’appeler le 222.`,
         );
       }
     } catch (error) {
       notify(error instanceof Error ? error.message : "Escalade impossible");
+    } finally {
+      escalateInFlight.current = false;
     }
   };
+  requestAgentRef.current = requestAgent;
 
   const send = async (promptRaw?: string) => {
     const prompt = (promptRaw ?? message).trim();

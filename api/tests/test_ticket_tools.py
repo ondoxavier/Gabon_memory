@@ -23,6 +23,7 @@ def test_ticket_ref_is_status_not_escalate():
     assert classify("Statut du ticket MV-2026-10482") == "ticket_status"
     assert classify("Parler à un agent") == "escalate"
     assert classify("Je souhaite parler à un conseiller pour une réclamation") == "escalate"
+    assert classify("Peux-tu créer un ticket ou bien adresser mon problème ?") == "escalate"
 
 
 def test_ticket_status_by_reference():

@@ -37,8 +37,26 @@ _MINE = re.compile(
 _PROBLEM = re.compile(
     r"(?i)\b(problème|probleme|transfert en attente|pin verrouill|code pin)\b",
 )
+_HANDOFF = re.compile(
+    r"(?i)("
+    r"cr[ée]er un ticket|ouvrir un ticket|ouvrir (une |un )?(r[ée]clamation|dossier)|"
+    r"d[ée]poser une (plainte|r[ée]clamation)|"
+    r"adresser (mon |le |ma |la )?(probl[eè]me|plainte|r[ée]clamation)|"
+    r"transmettre (mon |le )?(probl[eè]me|dossier)|"
+    r"\b(agent|conseiller|humain|op[ée]rateur)\b|"
+    r"parler (à|a) (un )?(agent|quelqu)|escalade"
+    r")",
+)
 
 _SNAPSHOTS: dict[str, dict[str, str]] = {}
+
+
+def looks_like_handoff(text: str) -> bool:
+    """Demande qu’Ayem prenne le relais (ticket / conseiller), pas un suivi."""
+    t = text or ""
+    if looks_like_status_query(t):
+        return False
+    return bool(_HANDOFF.search(t))
 
 
 def looks_like_status_query(text: str) -> bool:
@@ -234,10 +252,29 @@ def handle_utterance(
 
 
 def propose_from_live(text: str, user_id: str | None, language: str = "fr") -> dict[str, Any] | None:
-    if not looks_like_status_query(text or ""):
-        return None
-    out = handle_utterance(text, user_id, language=language)
-    message = out.get("message") or ""
-    if language in {"fang", "punu", "bakota", "myene"}:
-        message = frame_reply(message, language)
-    return {"type": "pending_action", "pendingAction": None, "message": message}
+    from app.stt_repair import repair_spoken_text
+
+    utterance = repair_spoken_text(text or "")
+    if looks_like_status_query(utterance):
+        out = handle_utterance(utterance, user_id, language=language)
+        message = out.get("message") or ""
+        if language in {"fang", "punu", "bakota", "myene"}:
+            message = frame_reply(message, language)
+        return {"type": "pending_action", "pendingAction": None, "message": message}
+    if looks_like_handoff(utterance):
+        reason = (
+            "The customer asked Ayem to open a case."
+            if language == "en"
+            else "Le client demande qu’Ayem prenne en charge et ouvre un dossier."
+        )
+        return {
+            "type": "pending_action",
+            "pendingAction": {
+                "kind": "escalate",
+                "auto": True,
+                "reason": reason,
+                "summary": utterance[:800],
+            },
+            "message": "",
+        }
+    return None

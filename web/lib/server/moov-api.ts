@@ -59,6 +59,7 @@ export type MoovChatResult = {
   cards?: MoovChatCard[];
   escalate?: boolean;
   escalateReason?: string;
+  escalateAuto?: boolean;
   mock?: boolean;
   pendingAction?: MoovPendingAction | null;
 };
@@ -133,7 +134,7 @@ export async function moovApiEscalate(input: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Escalade impossible");
-  return data as { id: string; status: string; nextStep?: string; mock?: boolean };
+  return data as { id: string; reference?: string; status: string; nextStep?: string; mock?: boolean };
 }
 
 export async function moovApiVoiceTurn(form: FormData): Promise<MoovChatResult> {
