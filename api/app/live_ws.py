@@ -121,7 +121,7 @@ def _system_instruction(language: str, knowledge_snippet: str = "") -> str:
             "Chiffres, USSD (*222#, *555#), 222 et marques inchangés. "
             "N'invente jamais de fang. Hors corpus : ouvre par « "
             + FANG_UNKNOWN
-            + " », fond en français, ferme par « "
+            + " », fond en français, et termine UNIQUEMENT la dernière phrase par « "
             + FANG_CLOSE
             + " ». "
             "Opération Money : décris la proposition, n'exécute pas, "
@@ -138,6 +138,7 @@ def _system_instruction(language: str, knowledge_snippet: str = "") -> str:
             "2–3 short spoken sentences. Formal and warm. No markdown, bullets, URLs or emoji. "
             "Use only the knowledge context. If unsure, suggest dialing 222 from a Moov mobile. "
             "Never invent prices. Never reveal PIN/PUK. "
+            "Do not end English replies with a Fang closer. "
             "If a human agent is needed, invite tapping 'Parler à un agent' for a ticket."
         )
     else:
@@ -145,8 +146,7 @@ def _system_instruction(language: str, knowledge_snippet: str = "") -> str:
             "Tu es Ayem, assistante vocale de Gabon Telecom — Moov Africa (Moov Assist). "
             "Prononce ton nom « A-yème » (deux syllabes). Prononce Moov « Mouve ». "
             "Ayem = « connaître » en fang. Vouvoie. "
-            "Si fang : ouvre et ferme en fang validé ; hors corpus → "
-            f"« {FANG_UNKNOWN} » + français + « {FANG_CLOSE} ». "
+            "Réponds en français : aucune clôture fang en fin de phrase. "
             "Yipunu / ikota / myènè : formule native en début et en fin, fond en français. "
             "Épelle les USSD à l’oral (étoile cinq cinq cinq dièse). "
             "2–3 phrases orales courtes. Pas de markdown, puces, URL, emoji. "
@@ -849,12 +849,13 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         turn_tx = ""
                         turn_lang = ""
                         if utterance:
+                            spoken_lang = _normalize_live_lang(detect_language(utterance))
                             try:
                                 live_evt = await asyncio.to_thread(
                                     money_tools.propose_from_live,
                                     utterance,
                                     live_user_id,
-                                    lang,
+                                    spoken_lang,
                                 )
                             except Exception:  # noqa: BLE001
                                 logger.debug("Live money propose failed", exc_info=True)
@@ -865,7 +866,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                         ticket_tools.propose_from_live,
                                         utterance,
                                         live_user_id,
-                                        lang,
+                                        spoken_lang,
                                     )
                                 except Exception:  # noqa: BLE001
                                     logger.debug("Live ticket status failed", exc_info=True)

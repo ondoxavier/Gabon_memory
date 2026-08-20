@@ -196,25 +196,40 @@ REPLY_LANGS: set[str] = {"fr", "en", "fang"}
 def phrasebook_prompt(language: str = "fr") -> str:
     """Bloc compact pour l'instruction système : ce que l'assistante peut dire."""
     lines: list[str] = []
+    close_stem = FANG_CLOSE.lower().rstrip(" .,:;!?")
     for lang, entries in VERNACULAR_PHRASEBOOK.items():
+        items = entries
+        # Clôture fang uniquement quand on répond vraiment en fang.
+        if language != "fang" and lang == "fang":
+            items = {
+                sense: form
+                for sense, form in entries.items()
+                if close_stem not in form.lower()
+            }
         label = LANGUAGE_LABEL.get(lang, lang)
-        formulas = " ; ".join(f"{sense} = « {form} »" for sense, form in entries.items())
-        lines.append(f"- {label} : {formulas}")
+        formulas = " ; ".join(f"{sense} = « {form} »" for sense, form in items.items())
+        if formulas:
+            lines.append(f"- {label} : {formulas}")
     body = "\n".join(lines)
     if language == "fang":
         return (
             "RÉPONDS EN FANG. N'utilise que les formules validées ci-dessous et les "
             "blocs [FANG validé] du contexte. N'invente JAMAIS d'autre fang. "
             f"Hors corpus : ouvre par « {FANG_UNKNOWN} », fond en français, "
-            f"ferme par « {FANG_CLOSE} ». N'invente pas de fang.\n"
+            f"et termine UNIQUEMENT la dernière phrase par « {FANG_CLOSE} ». "
+            "N'invente pas de fang.\n"
             + body
         )
     if language == "en":
         return (
-            "VALIDATED NATIVE FORMULAS (use these only, never invent others):\n" + body
+            "Reply in English. Do not end with a Fang closer — that formula is Fang-only.\n"
+            "Native formulas below: use them only if the user spoke that language.\n"
+            + body
         )
     return (
-        "FORMULES NATALES VALIDÉES (n'utilise que celles-ci, n'en invente jamais d'autres) :\n"
+        "Réponds en français. N'ajoute aucune clôture fang en fin de réponse "
+        "(cette formule n'est utilisée que lorsque le client parle fang).\n"
+        "Formules natales (uniquement si le client parle cette langue) :\n"
         + body
     )
 
@@ -434,6 +449,11 @@ VERNACULAR_CLOSE = {
 }
 
 
+_FANG_CLOSE_ANY = re.compile(
+    r"(?i)\s*o\s+bele\s+dzam\s+[àa]\s+affe\s*\??",
+)
+
+
 def _starts_with_formula(text: str, formula: str) -> bool:
     t = (text or "").strip().lower()
     f = (formula or "").strip().lower().rstrip(" .,:;!?")
@@ -446,18 +466,36 @@ def _ends_with_formula(text: str, formula: str) -> bool:
     return bool(f) and t.endswith(f)
 
 
+def strip_fang_close(text: str) -> str:
+    """Retire la clôture fang, y compris si elle a fuité en français."""
+    cleaned = _FANG_CLOSE_ANY.sub("", text or "").rstrip(" :;—-")
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def ensure_fang_close(text: str) -> str:
+    """Place « O bele dzam à affe ? » uniquement en dernière phrase."""
+    core = strip_fang_close(text)
+    if not core:
+        return FANG_CLOSE
+    return f"{core} {FANG_CLOSE}".strip()
+
+
 def frame_reply(body: str, lang: str, *, fully_native: bool = False) -> str:
     """Ouvre et ferme dans la langue de l'interlocuteur.
 
-    Si le fond n'est pas validé dans cette langue, il reste en français (ou
-    anglais) entre deux formules natives. Idempotent : ne double pas le cadre.
+    La clôture « O bele dzam à affe ? » n'est ajoutée qu'en fang, et seulement
+    en fin de réponse. Idempotent : ne double pas le cadre.
     """
     text = re.sub(r"(?i),?\s*guess\s+abime\s*:?", " ", body or "")
     text = re.sub(r"\s{2,}", " ", text).strip()
     if not text:
         return ""
-    if lang not in VERNACULAR_LANGS or fully_native:
-        return text
+    if lang != "fang":
+        text = strip_fang_close(text)
+        if lang not in VERNACULAR_LANGS or fully_native:
+            return text
+    elif fully_native:
+        return ensure_fang_close(text)
     opening = (VERNACULAR_OPEN.get(lang) or "").strip()
     closing = (VERNACULAR_CLOSE.get(lang) or "").strip()
     core = text
@@ -468,8 +506,10 @@ def frame_reply(body: str, lang: str, *, fully_native: bool = False) -> str:
         idx = core.lower().rfind(stem)
         if idx >= 0:
             core = core[:idx].rstrip(" :;—-")
+    core = strip_fang_close(core) if lang == "fang" else core
     parts = [p for p in (opening, core.strip(), closing) if p]
-    return " ".join(parts)
+    framed = " ".join(parts)
+    return ensure_fang_close(framed) if lang == "fang" else framed
 
 
 def vernacular_stub(lang: Lang) -> str | None:

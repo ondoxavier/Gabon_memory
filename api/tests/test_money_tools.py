@@ -135,3 +135,15 @@ def test_compose_chat_exposes_pending_action():
 
 def test_faq_pass_data_not_a_purchase():
     assert classify("Comment activer un Pass Data ?") != "money"
+
+
+def test_french_money_reply_has_no_fang_close():
+    out = compose_chat(
+        "Envoie 5000 à papa",
+        conversation_id=None,
+        user_id=JEAN,
+        language_hint="auto",
+        include_audio=False,
+    )
+    assert out.detectedLanguage == "fr"
+    assert "bele dzam" not in out.message.lower()

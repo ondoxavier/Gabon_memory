@@ -95,9 +95,26 @@ def test_frame_reply_opens_and_closes_in_fang():
     assert out.lower().startswith("ma kobo foulassi")
     assert "guess abime" not in out.lower()
     assert out.rstrip().endswith("?") or "o bele dzam" in out.lower()
+    assert out.lower().rstrip(" ?").endswith("affe")
+    assert out.lower().count("o bele dzam") == 1
     assert "222" in out
     # Idempotent
     assert frame_reply(out, "fang") == out
+
+
+def test_fang_close_not_used_outside_fang():
+    leaked = "Votre solde Moov Money est de 4 200 FCFA. O bele dzam à affe ?"
+    assert "bele dzam" not in frame_reply(leaked, "fr").lower()
+    assert "bele dzam" not in frame_reply(leaked, "en").lower()
+    punu = frame_reply(leaked, "punu")
+    assert "bele dzam" not in punu.lower()
+    fr_prompt = _system_instruction("fr", "")
+    assert FANG_CLOSE not in fr_prompt
+    en_prompt = _system_instruction("en", "")
+    assert FANG_CLOSE not in en_prompt
+    out = _chat("Bonjour")
+    assert out.detectedLanguage == "fr"
+    assert "bele dzam" not in out.message.lower()
 
 
 def test_out_of_corpus_falls_back_to_french():

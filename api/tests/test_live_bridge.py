@@ -14,7 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.live_ws import ElevenLabsBridge  # noqa: E402
+from app.live_ws import ElevenLabsBridge, live_use_elevenlabs  # noqa: E402
+from app.voice import for_tts  # noqa: E402
 
 
 class FakeSocket:
@@ -99,7 +100,14 @@ async def scenario_long_without_punctuation() -> list[str]:
 
 def test_sentences_are_grouped():
     out = asyncio.run(scenario_sentences())
-    assert out == ["Bonjour Christian.", "Votre solde est de 4 200 FCFA. Merci"], out
+    # Le pont synthétise la diction TTS (FCFA → « francs C F A »), pas le texte écran.
+    second = for_tts("Votre solde est de 4 200 FCFA. Merci", "fr")
+    assert out == ["Bonjour Christian.", second], out
+
+
+def test_live_elevenlabs_off_by_default(monkeypatch):
+    monkeypatch.delenv("LIVE_ELEVENLABS", raising=False)
+    assert live_use_elevenlabs() is False
 
 
 def test_no_loss_after_interrupt():
