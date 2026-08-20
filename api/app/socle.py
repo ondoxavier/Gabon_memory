@@ -44,7 +44,7 @@ def create_ticket(
 
     payload: dict[str, Any] = {"customerId": customer_id, "reason": reason}
     if summary:
-        payload["summary"] = summary[:160]
+        payload["summary"] = summary[:1200]
     if conversation_id:
         payload["conversationId"] = conversation_id
     if category:

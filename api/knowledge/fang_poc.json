@@ -2,7 +2,7 @@
   "language": "fang",
   "status": "validated",
   "register": "Fang de service : salutations et clôtures natales ; chiffres, codes USSD, e-mails et marques restent identiques au français (source of truth).",
-  "note": "POC palier 1. Relecture native prévue. Hors de ce fichier et de content_fang, Ayem refuse d’inventer du fang.",
+  "note": "POC palier 1. Relecture native prévue. Hors de ce fichier et de content_fang, Ayem refuse d’inventer du fang. Script Obone = démo vision (data → solde → Money démo → agent), sans taxi.",
   "fallbacks": {
     "intro": "Mbolo. Me ne ewoualah Ayem, ma yalan misili o bele e faah Gabon Telecom — Moov Africa. Wah yii forfait zoh mah gue ki dzama affe ?",
     "clarify": "Ma se yem abo. O kobo nge e ne solde Moov Money, forfait, couverture réseau, to o nsua agent ?",
@@ -10,7 +10,7 @@
     "unsafe": "Ma se kobo code PIN gueki PUK. O ne kobo agent, fitde ye 222.",
     "thanks": "Akiba abui. O bele dzam à affe ?"
   },
-  "quick_replies": ["Solde", "Moov Money *555#", "Kobo 222", "Offres", "Mbolo"],
+  "quick_replies": ["Pass Data *555*4#", "Mon solde", "Moov Money *555#", "Parler à un agent", "Mbolo"],
   "demo_script": [
     {
       "turn": 1,
@@ -65,6 +65,57 @@
       "user": "Nlem nzame nkukuma mininga mongo eyong dzal",
       "expect": "fallback_fr",
       "note": "Hors corpus : « ma yem ki» puis français."
+    }
+  ],
+  "obone_demo_script": [
+    {
+      "turn": 1,
+      "lang": "fr",
+      "user": "Bonjour Ayem, je viens d’arriver à Libreville, j’ai besoin d’internet pour me déplacer et appeler ma famille.",
+      "expect": "faq_urgence_ou_data",
+      "note": "Obone — urgence data, sans promesse taxi."
+    },
+    {
+      "turn": 2,
+      "lang": "fr",
+      "user": "Comment activer un Pass Data ?",
+      "expect": "faq_pass_data",
+      "note": "CTA *555*4#."
+    },
+    {
+      "turn": 3,
+      "lang": "fr",
+      "user": "Mon solde Moov Money",
+      "expect": "balance",
+      "note": "Vérifier le solde avant achat / envoi."
+    },
+    {
+      "turn": 4,
+      "lang": "fr",
+      "user": "Je veux envoyer de l’argent à mes parents",
+      "expect": "transfer_demo_or_guide",
+      "note": "Orientation Paiements sandbox / *555# — pas de PIN dans le chat."
+    },
+    {
+      "turn": 5,
+      "lang": "fang",
+      "user": "Ma koumou Pass Data *555*4#",
+      "expect": "faq_pass_data_fang",
+      "note": "Même besoin en fang annoté."
+    },
+    {
+      "turn": 6,
+      "lang": "fr",
+      "user": "Je n’y arrive pas, je veux parler à un agent",
+      "expect": "escalate",
+      "note": "Main passée au conseiller (ticket enrichi)."
+    },
+    {
+      "turn": 7,
+      "lang": "fang",
+      "user": "Akiba",
+      "expect": "thanks",
+      "note": "Clôture de confiance."
     }
   ]
 }

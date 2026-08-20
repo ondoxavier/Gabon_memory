@@ -16,7 +16,14 @@ _TX = re.compile(
 )
 _PIN = re.compile(r"(?i)\b(pin|code secret|code moov money|mot de passe moov)\b")
 _PUK = re.compile(r"(?i)\b(puk|sim (bloqu|lock)|code puk|débloquer (la )?sim|debloquer (la )?sim)\b")
-_OFFER = re.compile(r"(?i)\b(offre|forfaits?|pass data|heures? liberté|heures? liberte|promo|promotion)\b")
+_OFFER = re.compile(
+    r"(?i)\b(offre|forfaits?|pass data|pass internet|heures? liberté|heures? liberte|"
+    r"promo|promotion|internet|data|connexion|go\b|méga|mega)\b",
+)
+_TRANSFER = re.compile(
+    r"(?i)\b(envoyer|transfert|transférer|transferer|envoi d.?argent|"
+    r"argent (à|a) (mes )?parents|envoyer de l.?argent)\b",
+)
 
 
 def classify(message: str) -> str | None:
@@ -31,6 +38,8 @@ def classify(message: str) -> str | None:
         return "balance"
     if _TX.search(t):
         return "transactions"
+    if _TRANSFER.search(t):
+        return "transfer_guide"
     if _OFFER.search(t):
         return "offers"
     return None
@@ -313,24 +322,69 @@ def handle_intent(intent: str, user_id: str | None, language: str = "fr") -> dic
                 }
             )
         if fang:
-            msg = "Mbolo we. Offres personnalisées (carrousel POC)."
+            msg = (
+                "Mbolo. Pass Data / forfait : o kobo *555*4# to Moov Money, "
+                "to *222# (voix+data). Cards ci-dessous."
+            )
         elif en:
-            msg = "Here are personalized offers for you (POC carousel)."
+            msg = (
+                "Here are personalized offers. To activate a Data Pass, dial *555*4# "
+                "or open the Moov Money app. Voice+data plans: *222#."
+            )
         else:
-            msg = "Voici des offres personnalisées pour vous (carrousel POC)."
+            msg = (
+                "Voici des offres adaptées. Pour un Pass Data : composez *555*4# "
+                "ou ouvrez l’application Moov Money. Forfaits voix+data : *222#. "
+                "Ne communiquez jamais votre PIN."
+            )
         return {
             "message": msg,
             "spoken": msg,
             "escalate": False,
             "quickReplies": (
-                ["Heures Liberté", "Solde", "Kobo 222"]
+                ["Pass Data *555*4#", "Solde", "Kobo 222"]
                 if fang
-                else ["Heures Liberté", "Pass Data", "Mon solde"]
+                else ["Pass Data *555*4#", "Heures Liberté", "Mon solde"]
                 if not en
-                else ["Call plans", "Data pass", "My balance"]
+                else ["Data pass *555*4#", "Call plans", "My balance"]
             ),
             "cards": cards,
             "engine": "account-offers",
+        }
+
+    if intent == "transfer_guide":
+        if fang:
+            msg = (
+                "Envoi d’argent : o kobo *555# to application Moov Money "
+                "(menu Transfert). O se kobo PIN ai Ayem — confirmation sur le téléphone. "
+                "Écran Paiements (démo) ai Moov Assist."
+            )
+        elif en:
+            msg = (
+                "To send money to family: dial *555# or use the Moov Money app (Transfer). "
+                "Never share your PIN with Ayem — confirm only on your phone. "
+                "The Payments screen in Moov Assist is a demo sandbox."
+            )
+        else:
+            msg = (
+                "Pour envoyer de l’argent à vos parents : composez *555# ou ouvrez "
+                "l’application Moov Money (Transfert). Ne communiquez jamais votre PIN "
+                "à Ayem — la confirmation se fait uniquement sur votre téléphone. "
+                "L’écran Paiements de Moov Assist propose une simulation (démo)."
+            )
+        return {
+            "message": msg,
+            "spoken": msg,
+            "escalate": False,
+            "quickReplies": (
+                ["Moov Money *555#", "Solde", "Kobo 222"]
+                if fang
+                else ["Moov Money *555#", "Mon solde", "Parler à un agent"]
+                if not en
+                else ["Moov Money *555#", "My balance", "Talk to an agent"]
+            ),
+            "cards": [],
+            "engine": "account-transfer-guide",
         }
 
     return {

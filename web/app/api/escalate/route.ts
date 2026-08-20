@@ -9,7 +9,7 @@ import { customerId } from "../../../lib/schemas/common";
 const escalateSchema = z.object({
   conversationId: z.string().trim().max(120).optional(),
   reason: z.string().trim().min(3, "Motif d’escalade manquant.").max(2000),
-  summary: z.string().trim().max(160).optional(),
+  summary: z.string().trim().max(1200).optional(),
   category: z.enum(TICKET_CATEGORIES).optional(),
   customerId,
 });

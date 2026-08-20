@@ -11,7 +11,18 @@ import { EmptyState, ErrorState, LoadingState } from "../StateViews";
 type Notify = (message: string) => void;
 
 type Overview = {
-  metrics: { users: number; transactions: number; openTickets: number; kycPending: number; volume30d: number; generatedAt: string };
+  metrics: {
+    users: number;
+    transactions: number;
+    openTickets: number;
+    kycPending: number;
+    volume30d: number;
+    generatedAt: string;
+    assistantTurns?: number;
+    escalateRate?: number;
+    sourcedRate?: number;
+    topEngines?: { engine: string; count: number }[];
+  };
   tickets: { id: string; reference: string; category: string; status: string; customer: string; updatedAt: string }[];
   kyc: { id: string; reference: string; documentType: string; confidence: number | null; customer: string; createdAt: string }[];
   audit: { id: string; action: string; resource: string; outcome: string; createdAt: string; hash: string }[];
@@ -110,6 +121,35 @@ export default function AdminModule({ notify }: { notify: Notify }) {
           </section>
         ))}
       </div>
+
+      <section className="glass">
+        <div className="section-title">
+          <h3>
+            <ScrollText size={17} /> Efficacité Ayem (POC)
+          </h3>
+          <span>tours · escalade · sources</span>
+        </div>
+        <div className="metric-grid" style={{ marginTop: 12 }}>
+          {(
+            [
+              ["Tours assistant", (metrics.assistantTurns ?? 0).toLocaleString("fr-FR")],
+              ["Taux d’escalade", `${Math.round((metrics.escalateRate ?? 0) * 100)} %`],
+              ["Réponses sourcées", `${Math.round((metrics.sourcedRate ?? 0) * 100)} %`],
+            ] as const
+          ).map(([label, value]) => (
+            <section className="glass" key={label}>
+              <small>{label}</small>
+              <strong>{value}</strong>
+            </section>
+          ))}
+        </div>
+        {(metrics.topEngines?.length ?? 0) > 0 && (
+          <p style={{ marginTop: 12, color: "var(--muted)", fontSize: 13 }}>
+            Moteurs les plus utilisés :{" "}
+            {metrics.topEngines!.map((e) => `${e.engine} (${e.count})`).join(" · ")}
+          </p>
+        )}
+      </section>
 
       <section className="glass">
         <div className="section-title">

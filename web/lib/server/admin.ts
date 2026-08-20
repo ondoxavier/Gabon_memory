@@ -5,6 +5,37 @@ import { db, hasDatabase } from "./db";
 import { DomainError } from "./route";
 import { providerSummary, sandboxEnabled } from "./providers";
 import { sandboxAccountSeed, SANDBOX_DATASET } from "../sandbox-dataset";
+import { moovApiBase, serviceHeaders } from "./moov-api";
+
+async function fetchAssistantPocMetrics(): Promise<{
+  turns: number;
+  escalateRate: number;
+  sourcedRate: number;
+  topEngines: { engine: string; count: number }[];
+} | null> {
+  try {
+    const res = await fetch(`${moovApiBase()}/api/metrics/poc`, {
+      headers: serviceHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      turns?: number;
+      escalateRate?: number;
+      sourcedRate?: number;
+      topEngines?: { engine: string; count: number }[];
+    };
+    return {
+      turns: Number(data.turns || 0),
+      escalateRate: Number(data.escalateRate || 0),
+      sourcedRate: Number(data.sourcedRate || 0),
+      topEngines: Array.isArray(data.topEngines) ? data.topEngines : [],
+    };
+  } catch {
+    return null;
+  }
+}
 
 export type AdminMetrics = {
   users: number;
@@ -13,6 +44,11 @@ export type AdminMetrics = {
   kycPending: number;
   volume30d: number;
   generatedAt: string;
+  /** KPI assistant POC (FastAPI) — optionnels si API hors ligne. */
+  assistantTurns?: number;
+  escalateRate?: number;
+  sourcedRate?: number;
+  topEngines?: { engine: string; count: number }[];
 };
 
 export type AdminQueueTicket = { id: string; reference: string; category: string; status: string; customer: string; updatedAt: string };
@@ -104,8 +140,21 @@ function seededOverview(): AdminOverview {
 }
 
 export async function adminOverview(): Promise<AdminOverview> {
-  if (!hasDatabase()) return seededOverview();
+  const assistant = await fetchAssistantPocMetrics();
+  const base = !hasDatabase() ? seededOverview() : await adminOverviewFromDb();
+  if (assistant) {
+    base.metrics = {
+      ...base.metrics,
+      assistantTurns: assistant.turns,
+      escalateRate: assistant.escalateRate,
+      sourcedRate: assistant.sourcedRate,
+      topEngines: assistant.topEngines,
+    };
+  }
+  return base;
+}
 
+async function adminOverviewFromDb(): Promise<AdminOverview> {
   const since = new Date();
   since.setDate(since.getDate() - 30);
 

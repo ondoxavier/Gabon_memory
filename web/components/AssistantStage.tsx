@@ -515,7 +515,15 @@ export default function AssistantStage({ notify }: Props) {
   };
 
   const requestAgent = async (reason?: string) => {
+    const recent = messages.slice(-8);
+    const transcript = recent
+      .map((m) => `${m.role === "user" ? "Client" : "Ayem"}: ${m.text.replace(/\n/g, " ").slice(0, 200)}`)
+      .join(" | ");
     const lastUserText = messages.filter((m) => m.role === "user").slice(-1)[0]?.text || "";
+    const summary = [reason || pendingEscalate?.reason || "Demande conseiller", transcript]
+      .filter(Boolean)
+      .join(" || Contexte: ")
+      .slice(0, 1200);
     try {
       const res = await fetch("/api/escalate", {
         method: "POST",
@@ -524,7 +532,7 @@ export default function AssistantStage({ notify }: Props) {
         body: JSON.stringify({
           conversationId,
           reason: reason || pendingEscalate?.reason || "Demande conseiller",
-          summary: lastUserText,
+          summary,
         }),
       });
       const data = await res.json();

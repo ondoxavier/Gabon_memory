@@ -66,15 +66,30 @@ async def escalate(body: EscalateIn, _auth=Depends(guard_ai)):
     sur l'écran Assistance. Sans pont configuré, on émet un accusé local."""
 
     def _run():
+        from app import poc_metrics
+
         cid = conv_store.ensure(body.conversationId, body.userId)
-        hist = conv_store.history(cid, limit=20)
-        reason = body.reason or "Demande conseiller"
-        summary = body.summary or (hist[-1]["text"] if hist else "Escalade depuis Moov Assist")
+        hist = conv_store.history(cid, limit=12)
+        reason = (body.reason or "Demande conseiller").strip()
+        # Résumé enrichi : motif + derniers tours (utile au conseiller).
+        turns = []
+        for m in hist[-8:]:
+            role = "Client" if m.get("role") == "user" else "Ayem"
+            snippet = (m.get("text") or "").replace("\n", " ").strip()
+            if snippet:
+                turns.append(f"{role}: {snippet[:220]}")
+        transcript = " | ".join(turns)
+        summary = (body.summary or "").strip()
+        if not summary:
+            summary = transcript or "Escalade depuis Moov Assist"
+        elif transcript and transcript not in summary:
+            summary = f"{summary} || Contexte: {transcript}"
+        summary = summary[:1200]
         account = mock_accounts.get_account(body.userId)
 
         created = socle.create_ticket(
             customer_id=account["phone"] if account else "",
-            reason=reason,
+            reason=reason[:500],
             summary=summary,
             conversation_id=cid,
         )
@@ -105,8 +120,20 @@ async def escalate(body: EscalateIn, _auth=Depends(guard_ai)):
                 "nextStep": ADVISOR_HINT,
             }
 
-        note = f"Escalade enregistrée ({ticket['id']}). {ticket['nextStep']}"
+        poc_metrics.record_escalate()
+        note = (
+            f"Escalade enregistrée ({ticket['id']}). "
+            f"Motif : {reason[:120]}. {ticket['nextStep']}"
+        )
         conv_store.append(cid, "assistant", note, language="fr", user_id=body.userId)
         return ticket
 
     return await asyncio.to_thread(_run)
+
+
+@router.get("/metrics/poc")
+async def metrics_poc(_auth=Depends(guard_ai)):
+    """3 KPI POC : volume tours, taux d’escalade, réponses sourcées."""
+    from app import poc_metrics
+
+    return poc_metrics.snapshot()

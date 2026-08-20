@@ -41,6 +41,10 @@ def test_fang_poc_file_has_demo_script():
     assert data["demo_script"][-1]["expect"] == "fallback_fr"
     assert any(s.get("expect") == "thanks" for s in data["demo_script"])
     assert "ewoualah Ayem" in (data.get("fallbacks") or {}).get("intro", "")
+    obone = data.get("obone_demo_script") or []
+    assert len(obone) >= 6
+    assert any("Pass Data" in (s.get("user") or "") or "internet" in (s.get("user") or "").lower() for s in obone)
+    assert any(s.get("expect") == "escalate" for s in obone)
 
 
 def test_coerce_keeps_fang():
