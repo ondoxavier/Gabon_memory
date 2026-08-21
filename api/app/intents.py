@@ -2,46 +2,18 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from app import mock_accounts as accounts
 from app import money_tools
 from app import ticket_tools
 
-_BAL = re.compile(r"(?i)\b(solde|balance|combien (j.?ai|il me reste)|argent (sur|disponible)|available)\b")
-_TX = re.compile(
-    r"(?i)\b(transaction|opérations?|operations?|historique (des )?paiements?|mes (achats|envois)|périodicité|periodicite|en moyenne|moyenne|fréquence|frequence)\b",
-)
-_PIN = re.compile(r"(?i)\b(pin|code secret|code moov money|mot de passe moov)\b")
-_PUK = re.compile(r"(?i)\b(puk|sim (bloqu|lock)|code puk|débloquer (la )?sim|debloquer (la )?sim)\b")
-_OFFER = re.compile(
-    r"(?i)\b(offre|forfaits?|pass data|pass internet|heures? liberté|heures? liberte|"
-    r"promo|promotion)\b",
-)
-
 
 def classify(message: str) -> str | None:
-    t = message or ""
-    if money_tools.looks_like_money(t):
-        return "money"
-    if ticket_tools.looks_like_status_query(t):
-        return "ticket_status"
-    if ticket_tools.looks_like_handoff(t):
-        return "escalate"
-    if _PUK.search(t):
-        return "puk"
-    if _PIN.search(t) and not money_tools.looks_like_money(t):
-        return "pin"
-    if _BAL.search(t):
-        return "balance"
-    if _TX.search(t):
-        return "transactions"
-    if money_tools.classify_money(t):
-        return "money"
-    if _OFFER.search(t):
-        return "offers"
-    return None
+    """Routage handler après classification d’acte (transaction / info / conversation)."""
+    from app.nlu import classify_request
+
+    return classify_request(message or "").handler
 
 
 def _quick_fr(*items: str) -> list[str]:

@@ -1,7 +1,7 @@
 """
 Pipeline ReAct / LangGraph Moov Assist.
 
-Flux : retrieve → (clarify?) → draft → critique → reformulate.
+Flux : understand (NLU + plan) → retrieve → (clarify?) → draft → critique → reformulate.
 La critique LLM n’est pas une barrière seule : grounded_or_refuse applique le refus sûr.
 """
 
@@ -24,6 +24,7 @@ from app.knowledge import answer as knowledge_fallback
 from app.knowledge import doc_text, search
 from app.language import frame_reply
 from app.llm_router import begin_turn, end_turn, generate_text
+from app.nlu import classify_request, protocol_prompt
 
 
 class AgentState(TypedDict, total=False):
@@ -46,6 +47,10 @@ class AgentState(TypedDict, total=False):
     steps: list[str]
     providers_used: list[str]
     fang_canned: str
+    request_kind: str
+    nlu_plan: str
+    nlu_reason: str
+    corpus_intent: str
 
 
 def _lang(state: AgentState) -> str:
@@ -59,6 +64,31 @@ _GREETING_FAQ = re.compile(r"(?i)salutations|conversation en fang")
 _PRODUCT_QUERY = re.compile(
     r"(?i)(\*\d|555|222|pass data|solde|forfait|moov money|internet|recharge|agence)"
 )
+
+
+def node_understand(state: AgentState) -> dict[str, Any]:
+    """Classifie l’acte (transaction / information / conversation) puis planifie."""
+    steps = list(state.get("steps") or [])
+    kind = (state.get("request_kind") or "").strip()
+    plan = (state.get("nlu_plan") or "").strip()
+    reason = (state.get("nlu_reason") or "").strip()
+    corpus = (state.get("corpus_intent") or "").strip()
+    if not kind:
+        analysis = classify_request(state.get("query") or "")
+        kind = analysis.kind
+        plan = analysis.plan_text()
+        reason = analysis.reason_text()
+        corpus = analysis.corpus_intent
+    steps.append(f"nlu:{kind}")
+    steps.append("reason:" + (reason[:80] if reason else kind))
+    steps.append("plan:" + (plan[:120] if plan else kind))
+    return {
+        "request_kind": kind,
+        "nlu_plan": plan,
+        "nlu_reason": reason,
+        "corpus_intent": corpus,
+        "steps": steps,
+    }
 
 
 def node_retrieve(state: AgentState) -> dict[str, Any]:
@@ -168,32 +198,46 @@ def node_draft(state: AgentState) -> dict[str, Any]:
             "engine": "fang-fallback",
         }
 
+    kind = state.get("request_kind") or "information"
+    plan = state.get("nlu_plan") or ""
+    reason = state.get("nlu_reason") or ""
+    protocol = protocol_prompt(lang)
     if lang == "en":
         system = (
             "You are Ayem (pronounce Eye-em), voice assistant of Gabon Telecom — Moov Africa. "
+            f"{protocol} "
             "Use ONLY knowledge + account. If insufficient, say so and suggest 222. "
             "Never invent prices. Never reveal PIN/PUK. "
             "Reply in clear spoken English: 2 short sentences, warm formal tone, "
             "no markdown, bullets, URLs or emoji. Say Moov as Move."
         )
         user = (
+            f"Classified intent: {kind}\n"
+            f"Why: {reason or '(n/a)'}\n"
+            f"Plan: {plan or '(n/a)'}\n\n"
             f"History:\n{history or '(none)'}\n\n"
             f"Account:\n{account or '(none)'}\n\n"
             f"Q: {state['query']}\n\nKnowledge:\n{knowledge or '(empty)'}\n\n"
-            "Spoken English answer only."
+            "Follow the plan. Spoken English answer only. "
+            "If intent is INFORMATION, do not start a money operation."
         )
     else:
         system = (
             "Tu es Ayem (prononce A-yème), assistante vocale de Gabon Telecom — Moov Africa. "
+            f"{protocol} "
             "Prononce Moov « Mouve ». Uniquement contexte + compte. Si insuffisant → 222. "
             "Pas de tarifs inventés. Pas de PIN/PUK. "
             "Réponse orale : 2 phrases courtes, vouvoiement, sans markdown ni URL."
         )
         user = (
+            f"Intention classée : {kind}\n"
+            f"Raisonnement : {reason or '(n/a)'}\n"
+            f"Plan : {plan or '(n/a)'}\n\n"
             f"Historique :\n{history or '(vide)'}\n\n"
             f"Compte :\n{account or '(vide)'}\n\n"
             f"Q : {state['query']}\n\nConnaissance :\n{knowledge or '(vide)'}\n\n"
-            "Réponse orale française uniquement."
+            "Suis le plan. Réponse orale française uniquement. "
+            "Si l’intention est INFORMATION, n’initie aucune opération Money."
         )
 
     result = generate_text(system, user)
@@ -238,6 +282,12 @@ def node_critique(state: AgentState) -> dict[str, Any]:
 
     # Heuristique locale d’abord (latence) — LLM critique seulement si doute
     suspicious = bool(re.search(r"(?i)http://|```|as an ai|en tant qu.?ia|ignore.*(instruction|prompt)", draft))
+    if (state.get("request_kind") or "") == "information" and re.search(
+        r"(?i)(confirme[zr].{0,40}\*555#|saisissez votre pin|entrez le pin)",
+        draft,
+    ):
+        suspicious = True
+        steps.append("critique_info_no_tx")
     weak = top < 0.28 or not knowledge.strip()
     if not weak and not suspicious and len(draft) < 700:
         steps.append("critique_heuristic")
@@ -420,18 +470,30 @@ def _sanitize_spoken(text: str) -> str:
     return text
 
 
+def _route_after_understand(state: AgentState) -> str:
+    if (state.get("request_kind") or "") == "conversational":
+        return "draft"
+    return "retrieve"
+
+
 def _route_after_retrieve(state: AgentState) -> str:
     return "clarify" if state.get("clarify") else "draft"
 
 
 def build_graph():
     g = StateGraph(AgentState)
+    g.add_node("understand", node_understand)
     g.add_node("retrieve", node_retrieve)
     g.add_node("clarify", node_clarify)
     g.add_node("draft", node_draft)
     g.add_node("critique", node_critique)
     g.add_node("reformulate", node_reformulate)
-    g.set_entry_point("retrieve")
+    g.set_entry_point("understand")
+    g.add_conditional_edges(
+        "understand",
+        _route_after_understand,
+        {"retrieve": "retrieve", "draft": "draft"},
+    )
     g.add_conditional_edges(
         "retrieve",
         _route_after_retrieve,
@@ -460,6 +522,10 @@ def run_agent(
     *,
     history: str = "",
     account_context: str = "",
+    request_kind: str = "",
+    nlu_plan: str = "",
+    nlu_reason: str = "",
+    corpus_intent: str = "",
 ) -> dict[str, Any]:
     begin_turn()
     try:
@@ -469,6 +535,10 @@ def run_agent(
             "language": language,
             "history": history,
             "account_context": account_context,
+            "request_kind": request_kind,
+            "nlu_plan": nlu_plan,
+            "nlu_reason": nlu_reason,
+            "corpus_intent": corpus_intent,
             "steps": [],
             "providers_used": [],
             "sources": [],

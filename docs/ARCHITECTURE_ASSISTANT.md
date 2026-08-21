@@ -12,7 +12,7 @@ Référence produit : **Gabon Telecom — Moov Africa · Moov Assist** (POC Kimb
 | **Séparation des services** | Frontend et API sont **deux processus distincts**. Ne jamais servir le SPA depuis FastAPI. |
 | **Vocal par défaut** | Conversation Live bidirectionnelle en priorité ; texte en option ; mode tour (clip) en fallback. |
 | **RAG grounded** | Réponses basées sur un corpus local (seed + scrape + CSV métier). Pas d’invention de tarifs. |
-| **Contrôle qualité** | Pipeline LangGraph : retrieve → draft → critique → reformulation orale. |
+| **Contrôle qualité** | Pipeline LangGraph : understand (NLU) → plan → retrieve → draft → critique → reformulation orale. |
 | **Ports locaux** | API `:8020` · Web `:3000` (éviter `:8000` souvent pris par Docker). |
 | **Secrets** | Uniquement via `.env` (racine + `api/`). Jamais en dur ni commités. |
 
@@ -116,7 +116,8 @@ Variables clés :
 | `app/main.py` | Routes HTTP, CORS, health, montage WebSocket |
 | `app/live_ws.py` | Proxy ASGI ↔ Gemini Live + inject RAG |
 | `app/knowledge.py` | Corpus + **retrieval hiérarchique** |
-| `app/agent_graph.py` | LangGraph ReAct (contrôle réponse) |
+| `app/nlu.py` | Acte de dialogue : transaction / information / conversation + plan |
+| `app/agent_graph.py` | LangGraph ReAct (understand → retrieve → draft → critique) |
 | `app/llm_router.py` | Rotation multi-providers |
 | `app/voice.py` | Whisper STT + Gemini TTS (mode tour) |
 | `app/scraper.py` | Sync pages site → `scraped.json` |
@@ -223,15 +224,17 @@ Formats audio attendus :
 ### 4.4 Pipeline agent (LangGraph)
 
 ```text
-retrieve_hierarchical → draft_llm → critique_llm → reformulate_llm → (TTS si includeAudio)
+understand (transaction | information | conversational) → plan → retrieve_hierarchical → draft_llm → critique_llm → reformulate_llm → (TTS si includeAudio)
 ```
 
-1. **Retrieve** — RAG hiérarchique (voir §4.5)  
-2. **Draft** — réponse factuelle grounded  
-3. **Critique** — contrôle hallucinations / tarifs inventés  
-4. **Reformulate** — version courte pour la voix  
+1. **Understand** — acte de dialogue : opération Money, demande d’information, ou conversation  
+2. **Plan** — slots `*555#`, faits corpus, ou réponse sociale  
+3. **Retrieve** — RAG hiérarchique (voir §4.5) ; sauté pour la conversation  
+4. **Draft** — réponse factuelle grounded, conditionnée par le plan  
+5. **Critique** — contrôle hallucinations / tarifs inventés / opération indue  
+6. **Reformulate** — version courte pour la voix  
 
-Fallback FAQ déterministe si aucun LLM disponible.
+Une question « comment / frais / tarif » ne déclenche **pas** d’opération sandbox. Fallback FAQ déterministe si aucun LLM disponible.
 
 ### 4.5 RAG hiérarchique
 

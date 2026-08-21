@@ -826,6 +826,10 @@ def handle_utterance(
 
 def propose_from_live(text: str, user_id: str | None, language: str = "fr") -> dict[str, Any] | None:
     """Pour le canal Live : None si ce n’est pas une demande d’opération."""
+    from app.nlu import classify_request
+
+    if classify_request(text or "").kind != "transaction":
+        return None
     if not classify_money(text or ""):
         return None
     out = handle_utterance(text, user_id, language=language)

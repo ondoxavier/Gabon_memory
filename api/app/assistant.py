@@ -15,6 +15,7 @@ from app import intents as account_intents
 from app import mock_accounts
 from app import ticket_tools
 from app.agent_graph import run_agent
+from app.nlu import classify_request
 from app.deps import want_audio
 from app.language import (
     FANG_QUICK_REPLIES,
@@ -189,10 +190,12 @@ def compose_chat(
             ))
 
     llm_lang = coerce_llm_language(detected)
-    intent = account_intents.classify(text)
+    analysis = classify_request(text)
+    intent = analysis.handler
     # Fang FAQ produit (Heures Liberté, etc.) : laisser le RAG canned, pas le carrousel compte.
     if intent == "offers" and detected == "fang":
         intent = None
+        analysis.handler = None
     if intent:
         handled = account_intents.handle_intent(
             intent, user_id, language=llm_lang, utterance=text
@@ -221,11 +224,17 @@ def compose_chat(
             escalateAuto=bool(handled.get("escalateAuto")),
             pendingAction=handled.get("pendingAction"),
             mock=True,
-            steps=["intent:" + intent],
+            steps=[
+                f"nlu:{analysis.kind}",
+                f"plan:{analysis.plan_text()}",
+                "intent:" + intent,
+            ],
             **audio,
         ))
 
-    if not text or re.fullmatch(r"(bonjour|salut|bonsoir|hello|hi|hey)\b.*", text.lower()):
+    if analysis.kind == "conversational" or not text or re.fullmatch(
+        r"(bonjour|salut|bonsoir|hello|hi|hey)\b.*", text.lower()
+    ):
         if llm_lang == "en":
             reply = INTRO_EN
         elif llm_lang == "fang":
@@ -245,6 +254,7 @@ def compose_chat(
             detectedLanguage=detected,
             engine="intro",
             quickReplies=_quick_replies(llm_lang),
+            steps=["nlu:conversational", "plan:" + analysis.plan_text()],
             **audio,
         ))
 
@@ -255,6 +265,10 @@ def compose_chat(
         language=llm_lang,
         history=hist,
         account_context=acct,
+        request_kind=analysis.kind,
+        nlu_plan=analysis.plan_text(),
+        nlu_reason=analysis.reason_text(),
+        corpus_intent=analysis.corpus_intent,
     )
     fully_native = result.get("engine") in {
         "fang-canned",

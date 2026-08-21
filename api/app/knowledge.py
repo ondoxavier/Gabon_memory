@@ -152,6 +152,7 @@ class IntentNode:
     response_scope: str = ""
     source_url: str = ""
     tokens: set[str] = field(default_factory=set)
+    transaction_sensitive: bool = False
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
@@ -183,6 +184,12 @@ def _load_intents(dataset: Path) -> list[IntentNode]:
         utts.extend(_split_variants(row.get("alternative_utterances") or ""))
         utts = [u for u in utts if u]
         blob = " ".join([name, row.get("category") or "", *utts])
+        sensitive = (row.get("transaction_sensitive") or "").strip().lower() in {
+            "oui",
+            "yes",
+            "true",
+            "1",
+        }
         nodes.append(
             IntentNode(
                 name=name,
@@ -191,6 +198,7 @@ def _load_intents(dataset: Path) -> list[IntentNode]:
                 response_scope=(row.get("response_scope") or "").strip(),
                 source_url=(row.get("source_url") or "").strip(),
                 tokens=_tokens(blob),
+                transaction_sensitive=sensitive,
             )
         )
     return nodes

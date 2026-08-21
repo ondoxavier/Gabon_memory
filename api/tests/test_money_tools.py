@@ -163,6 +163,9 @@ def test_compose_chat_exposes_pending_action():
 
 def test_faq_pass_data_not_a_purchase():
     assert classify("Comment activer un Pass Data ?") != "money"
+    from app.nlu import classify_request
+
+    assert classify_request("Comment activer un Pass Data ?").kind == "information"
 
 
 def test_french_money_reply_has_no_fang_close():
