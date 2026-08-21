@@ -11,28 +11,35 @@ description: >-
 
 Référence : `cdc-assistant-moov.pdf` — Moov Money SA, programme Kimba Connect.
 
-## Dans le POC (livrer / renforcer)
+## MVP actuel (livrer / renforcer)
 
-- Support client FAQ / assistance
-- Vocal par défaut + texte optionnel
-- FR + EN ; stubs Fang / Myene
-- Données site & réseaux Moov Africa Gabon Telecom
+- **Identité** : login démo OTP + module KYC sandbox
+- **Moov Money** : solde, historique, FAQ/knowledge CSV
+  (`api/data/moov_money_chatbot_dataset_complete_2026-07-21/`), opérations sandbox
+  (transfert / retrait / facture / airtime) avec confirmation `*555#` — jamais de PIN en chat
+- Assistant vocal (Live) + texte optionnel, FR + EN ; Fang = corpus POC
+- Escalade ticket si souci Money / demande conseiller
 - Branding Gabon Telecom / Moov Africa
-- Promesse explicite de suite si POC retenu
+
+## Hors héros MVP (ne pas mettre en avant)
+
+- Catalogue Offres / Notifications (écrans `coming_soon`)
+- Storytelling Obone / mobilité / taxi
+- Forfaits telecom comme promesse principale (orienter `*222#` ou agent)
 
 ## Suite si POC retenu (ne pas implémenter sans accord)
 
 1. Corpus NLU 200+ intents + vector store
-2. Transactions Moov Money (PIN/biométrie, conformité)
-3. Escalade agent + ticketing
-4. STT/TTS Fang & Myene
+2. Transactions Moov Money réelles (PIN/biométrie, conformité, `MOOV_MONEY_API_URL`)
+3. Escalade agent Huawei / ticketing production
+4. STT/TTS Fang & Myene complets
 5. Canaux Huawei mini-app, WhatsApp, widget web
 6. Dashboard monitoring / CSAT
 
 ## Règle de décision
 
-Si une demande utilisateur tombe hors POC :
+Si une demande utilisateur tombe hors MVP Identité + Moov Money :
 
 1. Le dire clairement
-2. Proposer un stub / message produit « bientôt »
-3. Demander validation avant implémentation complète
+2. Orienter vers `*222#` / agent ou stub « bientôt »
+3. Demander validation avant élargissement du périmètre

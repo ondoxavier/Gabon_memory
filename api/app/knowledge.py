@@ -1,4 +1,9 @@
-"""RAG hiérarchique Moov Assist — seed JSON + corpus `data/` Moov Money."""
+"""RAG hiérarchique Moov Assist — seed JSON + corpus `data/` Moov Money.
+
+MVP : source de vérité = CSV Moov Money
+(`api/data/moov_money_chatbot_dataset_complete_2026-07-21/`).
+Seed/scraped telecom restent disponibles mais secondaires.
+"""
 
 from __future__ import annotations
 

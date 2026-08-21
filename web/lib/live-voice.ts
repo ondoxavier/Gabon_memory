@@ -357,6 +357,9 @@ export class LiveVoiceSession {
               ? msg.message
               : "Session Live terminée — retouchez la bulle pour reprendre";
           this.active = false;
+          this.assistantSpeaking = false;
+          this.pendingTurnComplete = false;
+          this.player.interrupt();
           handlers.onDisconnected?.(message);
           return;
         }

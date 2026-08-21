@@ -22,7 +22,31 @@ _CASHOUT = re.compile(
     r"(?i)\b(retrait|retirer|cash[\s-]?out|agence agr|point agr|"
     r"point de vente|matricule|agent moov)\b",
 )
+# Matricules type M001 / MXXXA — pas les mots FR (« mes », « mon », …).
 _MATRICULE = re.compile(r"\bM[A-Z0-9]{2,6}\b", re.I)
+_MATRICULE_STOP = frozenset(
+    {
+        "mes",
+        "mon",
+        "mai",
+        "moi",
+        "mot",
+        "mec",
+        "mur",
+        "mis",
+        "max",
+        "mac",
+        "map",
+        "mad",
+        "man",
+        "men",
+        "met",
+        "mer",
+        "mal",
+        "mas",
+        "mat",
+    }
+)
 _ELECTRIC = re.compile(
     r"\b(compteur|seeg)\b|"
     r"\b(électricité|electricite|lumière|lumiere)\b.{0,24}"
@@ -66,7 +90,8 @@ def looks_like_cash(text: str) -> bool:
     t = text or ""
     if _CASHOUT.search(t):
         return True
-    if _MATRICULE.search(t) and (_AMOUNT.search(t) or _CASHOUT.search(t) or _REUSE.search(t)):
+    code = _extract_matricule(t)
+    if code and (_AMOUNT.search(t) or _CASHOUT.search(t) or _REUSE.search(t)):
         return True
     return False
 
@@ -132,7 +157,15 @@ def list_agencies() -> list[dict[str, Any]]:
 
 
 def is_matricule(value: str) -> bool:
-    return bool(_MATRICULE.fullmatch((value or "").strip()))
+    raw = (value or "").strip()
+    if not raw or raw.lower() in _MATRICULE_STOP:
+        return False
+    if not _MATRICULE.fullmatch(raw):
+        return False
+    # M001 / M009… ou codes lettre+chiffre ; MXXXA (lettres seules, ≥4) accepté.
+    if re.search(r"\d", raw):
+        return True
+    return len(raw) >= 4
 
 
 def resolve_agency(query: str) -> dict[str, Any] | None:
@@ -183,8 +216,12 @@ def format_meter(digits: str) -> str:
 
 
 def _extract_matricule(text: str) -> str | None:
-    match = _MATRICULE.search(text or "")
-    return match.group(0).upper() if match else None
+    for match in _MATRICULE.finditer(text or ""):
+        raw = match.group(0)
+        if not is_matricule(raw):
+            continue
+        return raw.upper()
+    return None
 
 
 def _extract_meter(text: str) -> str | None:
@@ -516,9 +553,13 @@ def handle_utterance(
     self_phone = str(summary.get("phone") or "")
     reuse = bool(_REUSE.search(t))
 
-    is_cash = looks_like_cash(t) or bool(agency) or bool(matricule)
     is_buy = bool(_PURCHASE.search(t) or _PASS_DATA.search(t) or _BILL.search(t) or looks_like_electric(t))
     is_send = bool(_TRANSFER.search(t) or phone or contact)
+    # Envoi explicite (parents / contact / n°) prime sur un faux matricule.
+    prefer_transfer = bool(is_send and (contact or phone) and not _CASHOUT.search(t))
+    is_cash = (not prefer_transfer) and (
+        looks_like_cash(t) or bool(agency) or bool(matricule)
+    )
 
     if is_cash and not (is_send and not agency and not matricule):
         if not amount:
@@ -735,12 +776,20 @@ def handle_utterance(
             language=language,
         )
     if not amount:
-        return _base_result(
-            message=(
+        if dest_phone and dest_name:
+            msg = (
+                f"Quel montant envoyer à {dest_name} ?"
+                if language != "en"
+                else f"What amount should I send to {dest_name}?"
+            )
+        else:
+            msg = (
                 "Quel montant envoyer, et à qui (Papa, Koumba, ou un numéro) ?"
                 if language != "en"
                 else "What amount should I send, and to whom (Papa, Koumba, or a number)?"
-            ),
+            )
+        return _base_result(
+            message=msg,
             engine="money-clarify",
             language=language,
         )

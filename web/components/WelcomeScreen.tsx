@@ -60,8 +60,9 @@ export default function WelcomeScreen() {
             <span className="pulse-title-accent">En un battement.</span>
           </h1>
           <p className="pulse-lead">
-            Votre voix devient une action. Avec <b>Ayem</b> — « connaître » en fang —
-            forfaits, Moov Money et assistance, en français, anglais et fang (POC).
+            Avec <b>Ayem</b> (« connaître » en fang), gérez votre <b>identité</b> et votre
+            portefeuille <b>Moov Money</b> : solde, envois et retraits en démonstration —
+            confirmation uniquement via <b>*555#</b>, jamais de PIN dans le chat.
           </p>
           <div className="pulse-actions">
             <Link className="pulse-btn-primary" href="/auth?mode=login">
@@ -101,8 +102,8 @@ export default function WelcomeScreen() {
           <div className="pulse-chip pulse-chip-wallet">
             <Wallet size={16} />
             <div>
-              <strong>75 000 FCFA</strong>
-              <small>Forfait Moov</small>
+              <strong>Solde Moov Money</strong>
+              <small>Portefeuille démo</small>
             </div>
           </div>
           <div className="pulse-chip pulse-chip-safe">
@@ -128,14 +129,15 @@ export default function WelcomeScreen() {
 
       <section className="pulse-journey">
         <div className="pulse-journey-copy">
-          <p className="pulse-journey-kicker">Une expérience continue</p>
-          <h2>De votre intention à la solution.</h2>
+          <p className="pulse-journey-kicker">MVP Identité + Moov Money</p>
+          <h2>De votre compte au portefeuille.</h2>
           <p>
-            Plus qu’un simple assistant, Ayem (Moov Assist) réunit tous vos
-            services derrière un seul interlocuteur, disponible à toute heure.
+            Ayem (Moov Assist) vous aide sur l’identité client et les données Moov Money :
+            solde, historiques et opérations sandbox — un seul interlocuteur, à la voix ou
+            par écrit.
           </p>
-          <Link className="pulse-nav-login" href="/histoire">
-            Voir l’histoire d’Obone <ArrowRight size={16} />
+          <Link className="pulse-nav-login" href="/auth?mode=login">
+            Accéder à mon espace <ArrowRight size={16} />
           </Link>
         </div>
         <div className="pulse-journey-grid">
@@ -153,7 +155,7 @@ export default function WelcomeScreen() {
         <div className="pulse-cta-mark" aria-hidden />
         <div className="pulse-cta-text">
           <p>Prêt à vous lancer</p>
-          <h2>Le futur des services Moov commence par votre voix.</h2>
+          <h2>Le futur de Moov Money commence par votre voix.</h2>
         </div>
         <Link className="pulse-cta-btn" href="/auth?mode=login">
           Démarrer <ArrowRight size={18} />
@@ -163,9 +165,7 @@ export default function WelcomeScreen() {
       <footer className="pulse-foot">
         <InstallPrompt compact />
         <p className="assist-cdc">
-          POC Kimba Connect · CDC-MM-BOT-2026-03
-          {" · "}
-          <Link href="/histoire">L’histoire d’Obone</Link>
+          POC Kimba Connect · CDC-MM-BOT-2026-03 · MVP Identité + Moov Money
         </p>
       </footer>
     </div>

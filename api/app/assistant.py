@@ -36,23 +36,25 @@ from app import poc_metrics
 
 INTRO_FR = (
     "Bonjour. Je suis Ayem, l’assistante de Gabon Telecom — Moov Africa. "
-    "Forfaits, Moov Money, assistance — à la voix ou par écrit. Comment puis-je vous aider ?"
+    "Identité et Moov Money : solde, envois, retraits (démo *555#). "
+    "Comment puis-je vous aider ?"
 )
 INTRO_EN = (
-    "Hi. I'm Ayem, the Gabon Telecom Moov Africa assistant. "
-    "Plans, Moov Money, support. Speak or type. How can I help?"
+    "Hi. I'm Ayem, Gabon Telecom — Moov Africa. "
+    "I help with your identity and Moov Money: balance, transfers, cash-out (demo *555#). "
+    "How can I help?"
 )
 
 DEFAULT_QUICK_FR = [
-    "Pass Data *555*4#",
     "Mon solde",
-    "Voir mes offres",
+    "Envoyer de l’argent",
+    "Retrait Moov Money",
     "Parler à un agent",
 ]
 DEFAULT_QUICK_EN = [
-    "Data pass *555*4#",
     "My balance",
-    "See offers",
+    "Send money",
+    "Cash-out",
     "Talk to an agent",
 ]
 DEFAULT_QUICK_FANG = list(FANG_QUICK_REPLIES)
@@ -297,14 +299,14 @@ def compose_chat(
     quick = _quick_replies(llm_lang)
     if escalate:
         if llm_lang == "en":
-            quick = ["Talk to an agent", "My balance", "See offers"]
+            quick = ["Talk to an agent", "My balance", "Send money"]
         elif llm_lang == "fang":
-            quick = ["Parler à un agent", "Solde", "Pass Data *555*4#"]
+            quick = ["Parler à un agent", "Solde", "Ma koumou mwan"]
         else:
-            quick = ["Parler à un agent", "Mon solde", "Pass Data *555*4#"]
+            quick = ["Parler à un agent", "Mon solde", "Envoyer de l’argent"]
     elif result.get("engine") == "clarify":
         if llm_lang == "en":
-            quick = ["My balance", "See offers", "Talk to an agent", "Network coverage"]
+            quick = ["My balance", "Send money", "Talk to an agent"]
         else:
             quick = _quick_replies(llm_lang)
     return _emit(ChatOut(

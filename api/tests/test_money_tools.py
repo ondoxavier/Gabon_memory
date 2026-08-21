@@ -120,6 +120,34 @@ def test_locked_pin_escalates():
     assert out["pendingAction"] is None
 
 
+def test_send_to_parents_is_transfer_not_cash_out():
+    """Régression : « mes » ne doit pas devenir le matricule MES."""
+    out = handle_utterance("Je veux envoyer 5000 à mes parents", JEAN)
+    assert out["engine"] == "money-propose"
+    pending = out["pendingAction"]
+    assert pending["type"] == "transfer"
+    assert pending.get("agencyId") != "MES"
+    assert pending["recipient"] == "06555112"
+
+
+def test_send_money_to_parents_without_amount_clarifies_transfer():
+    out = handle_utterance("Je veux envoyer de l'argent à mes parents", JEAN)
+    assert out["engine"] in {"money-clarify", "money-propose"}
+    assert out.get("pendingAction") is None or out["pendingAction"]["type"] == "transfer"
+    assert "matricule" not in (out.get("message") or "").lower()
+    assert "retrait" not in (out.get("message") or "").lower()
+
+
+def test_mes_is_not_a_matricule():
+    from app.money_tools import _extract_matricule, is_matricule
+
+    assert _extract_matricule("envoyer 5000 à mes parents") is None
+    assert not is_matricule("mes")
+    assert not is_matricule("MES")
+    assert is_matricule("M001")
+    assert is_matricule("MXXXA")
+
+
 def test_compose_chat_exposes_pending_action():
     out = compose_chat(
         "Envoie 5000 à papa",

@@ -17,7 +17,7 @@ _PIN = re.compile(r"(?i)\b(pin|code secret|code moov money|mot de passe moov)\b"
 _PUK = re.compile(r"(?i)\b(puk|sim (bloqu|lock)|code puk|débloquer (la )?sim|debloquer (la )?sim)\b")
 _OFFER = re.compile(
     r"(?i)\b(offre|forfaits?|pass data|pass internet|heures? liberté|heures? liberte|"
-    r"promo|promotion|internet|data|connexion|go\b|méga|mega)\b",
+    r"promo|promotion)\b",
 )
 
 
@@ -91,7 +91,7 @@ def handle_intent(
             "quickReplies": (
                 ["Solde", "Pass Data *555*4#"]
                 if fang
-                else _quick_fr("Mon solde", "Voir mes offres")
+                else _quick_fr("Mon solde", "Envoyer de l’argent")
                 if not en
                 else ["My balance", "See offers"]
             ),
@@ -260,7 +260,7 @@ def handle_intent(
             "quickReplies": (
                 ["Moov Money *555#", "Offres", "Kobo 222"]
                 if fang
-                else ["Mes transactions", "Voir mes offres", "Parler à un agent"]
+                else ["Mes transactions", "Envoyer de l’argent", "Parler à un agent"]
                 if not en
                 else ["My transactions", "See offers", "Talk to an agent"]
             ),
@@ -314,7 +314,7 @@ def handle_intent(
             "quickReplies": (
                 ["Solde", "Offres", "Kobo 222"]
                 if fang
-                else ["Mon solde", "Voir mes offres", "Parler à un agent"]
+                else ["Mon solde", "Envoyer de l’argent", "Parler à un agent"]
                 if not en
                 else ["My balance", "See offers", "Talk to an agent"]
             ),
@@ -337,18 +337,20 @@ def handle_intent(
             )
         if fang:
             msg = (
-                "Mbolo. Pass Data / forfait : o kobo *555*4# to Moov Money, "
-                "to *222# (voix+data). Cards ci-dessous."
+                "Mbolo. MVP Moov Money : Pass Data *555*4#. "
+                "Forfait *222# e ne hors focus — o ne kobo agent."
             )
         elif en:
             msg = (
-                "Here are personalized offers. To activate a Data Pass, dial *555*4# "
-                "or open the Moov Money app. Voice+data plans: *222#."
+                "On Moov Money, activate a Data Pass with *555*4# or the app. "
+                "Voice+data plans (*222#) are out of this MVP focus — I can open an advisor case. "
+                "Never share your PIN."
             )
         else:
             msg = (
-                "Voici des offres adaptées. Pour un Pass Data : composez *555*4# "
-                "ou ouvrez l’application Moov Money. Forfaits voix+data : *222#. "
+                "Sur Moov Money, un Pass Data s’active via *555*4# ou l’app. "
+                "Les forfaits voix+data (*222#) sont hors focus de ce MVP — "
+                "je peux ouvrir un dossier conseiller si besoin. "
                 "Ne communiquez jamais votre PIN."
             )
         return {
@@ -356,11 +358,11 @@ def handle_intent(
             "spoken": msg,
             "escalate": False,
             "quickReplies": (
-                ["Pass Data *555*4#", "Solde", "Kobo 222"]
+                ["Solde", "Ma koumou mwan", "Agent"]
                 if fang
-                else ["Pass Data *555*4#", "Heures Liberté", "Mon solde"]
+                else ["Mon solde", "Envoyer de l’argent", "Parler à un agent"]
                 if not en
-                else ["Data pass *555*4#", "Call plans", "My balance"]
+                else ["My balance", "Send money", "Talk to an agent"]
             ),
             "cards": cards,
             "engine": "account-offers",

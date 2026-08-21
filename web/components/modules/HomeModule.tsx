@@ -49,8 +49,8 @@ export default function HomeModule({ displayName, onUnreadChange }: { displayNam
           <p className="eyebrow">BONJOUR {displayName.split(" ")[0].toUpperCase()}</p>
           <h2>Parlez à Ayem</h2>
           <p>
-            Assistante vocale Gabon Telecom — Moov Africa. Forfaits, Moov Money, assistance —
-            français, anglais, fang (POC).
+            Assistante vocale Gabon Telecom — Moov Africa. Identité et Moov Money :
+            solde, envois, retraits (démo *555#) — français, anglais, fang (POC).
           </p>
           <Link className="primary" href="/assistant">
             <Sparkles size={18} /> Parler à Ayem
@@ -82,11 +82,11 @@ export default function HomeModule({ displayName, onUnreadChange }: { displayNam
           </span>
           Identité
         </Link>
-        <Link href="/notifications">
+        <Link href="/support">
           <span>
             <Bell size={18} />
           </span>
-          Alertes{unread > 0 ? ` (${unread})` : ""}
+          Assistance
         </Link>
       </div>
 

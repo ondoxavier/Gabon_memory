@@ -127,20 +127,19 @@ const VERNACULAR_LABELS: Record<string, string> = {
 
 const SUGGESTIONS = [
   "Mon solde",
+  "Envoyer de l’argent",
+  "Retrait Moov Money",
   "Mes transactions",
-  "Voir mes offres",
   "Parler à un agent",
   "Statut de ma réclamation",
-  "Forfaits Heures Liberté",
-  "Contacter le 222",
 ];
 
 const SUGGESTIONS_FANG = [
   "Mbolo",
   "Ma nsua solde",
   "Ma nsua Moov Money *555#",
-  "Ma nsua kobo 222",
-  "Ye wa yem forfait Heures Liberté ?",
+  "Ma koumou mwan",
+  "Ma nsua agent",
 ];
 
 const SILENCE_MS = 3000;
@@ -322,6 +321,7 @@ export default function AssistantStage({ notify }: Props) {
     const id = window.setInterval(() => {
       const session = liveRef.current;
       if (session && !session.isActive) {
+        void session.stop().catch(() => undefined);
         liveRef.current = null;
         setLiveActive(false);
         setListening(false);
@@ -416,11 +416,8 @@ export default function AssistantStage({ notify }: Props) {
           }
           const handoff = asPendingEscalate(raw);
           if (handoff?.auto) {
+            // Attendre turn_complete (fin lecture) pour éviter une 2ᵉ voix mid-drain.
             skipAssistantRefusalRef.current = true;
-            void requestAgentRef.current(handoff.reason, {
-              replaceLastAssistant: true,
-              summary: handoff.summary,
-            });
             return;
           }
           if (message?.trim()) {
@@ -440,46 +437,42 @@ export default function AssistantStage({ notify }: Props) {
             if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live" });
             return next;
           });
-          if (takeCharge && looksLikeHandoff(user)) {
-            skipAssistantRefusalRef.current = true;
-            void requestAgentRef.current("Le client demande qu’Ayem prenne en charge et ouvre un dossier.", {
-              replaceLastAssistant: true,
-              summary: user,
-            });
+          if (takeCharge) {
+            skipAssistantRefusalRef.current = false;
+            void requestAgentRef.current(
+              looksLikeHandoff(user)
+                ? "Le client demande qu’Ayem prenne en charge et ouvre un dossier."
+                : "Demande de prise en charge Ayem",
+              {
+                replaceLastAssistant: true,
+                summary: user,
+              },
+            );
+          } else {
+            skipAssistantRefusalRef.current = false;
           }
-          skipAssistantRefusalRef.current = false;
           setListening(true);
           setStatus("Live — continuez, je vous écoute");
         },
         onDisconnected: (reason: string) => {
-          // La socket est morte : l'UI ne doit plus afficher « Live actif ».
-          liveRef.current = null;
-          setLiveActive(false);
-          setListening(false);
-          setSpeaking(false);
-          setMicLevel(0);
+          void stopLive();
           setStatus("Live interrompu — touchez la bulle pour reprendre");
           notify(reason || "Connexion Live interrompue");
         },
         onError: (msg: string) => {
           if (/retouchez la bulle|session live termin/i.test(msg)) {
-            liveRef.current = null;
-            setLiveActive(false);
-            setListening(false);
-            setSpeaking(false);
-            setMicLevel(0);
+            void stopLive();
             setStatus("Live interrompu — touchez la bulle pour reprendre");
             notify(msg);
             return;
           }
           notify(msg);
-          setLiveActive(false);
-          setListening(false);
-          setSpeaking(false);
-          setMicLevel(0);
-          // Fallback produit : mode tour (voix femme ElevenLabs / Gemini Aoede).
-          setVoiceMode("turn");
-          setStatus("Live indisponible — mode tour (voix Ayem)");
+          void (async () => {
+            await stopLive();
+            // Fallback produit : mode tour (voix femme ElevenLabs / Gemini Aoede).
+            setVoiceMode("turn");
+            setStatus("Live indisponible — mode tour (voix Ayem)");
+          })();
         },
         onDebug: (msg: string) => {
           if (typeof console !== "undefined") console.debug("[Moov Live]", msg);
@@ -512,13 +505,16 @@ export default function AssistantStage({ notify }: Props) {
     } finally {
       liveStartingRef.current = false;
     }
-  }, [notify]);
+  }, [notify, stopLive]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/assistant/status", { cache: "no-store" });
+        const res = await fetch("/api/assistant/status", {
+          cache: "no-store",
+          credentials: "include",
+        });
         const data = (await res.json()) as {
           online?: boolean;
           voice_mode?: string;
@@ -654,8 +650,14 @@ export default function AssistantStage({ notify }: Props) {
     if (payload.escalateAuto) {
       void requestAgentRef.current(payload.escalateReason, { replaceLastAssistant: true, summary: reply });
     }
-    if (!textMode) playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
-    else setStatus("Écrivez votre question");
+    const liveStillOn = Boolean(liveRef.current?.isActive);
+    if (!textMode && !liveStillOn) {
+      playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
+    } else if (textMode) {
+      setStatus("Écrivez votre question");
+    } else {
+      setStatus("Live — continuez, je vous écoute");
+    }
   };
 
   const loadHistory = async () => {
@@ -787,12 +789,14 @@ export default function AssistantStage({ notify }: Props) {
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: prompt,
           conversationId,
           language: "auto",
-          includeAudio: !textMode,
+          userId: liveUserIdRef.current || undefined,
+          includeAudio: !textMode && !liveRef.current?.isActive,
         }),
       });
       const payload = await response.json();
@@ -1397,8 +1401,9 @@ export default function AssistantStage({ notify }: Props) {
             <AhyemeAvatar size={30} className="assist-row-avatar" />
             <div className="ai-bubble">
               Bonjour. Je suis Ayem — Gabon Telecom, Moov Africa.
-              Forfaits, Moov Money, assistance — à la voix ou par écrit. Je réponds en français, en
-              anglais, et en fang (corpus validé).
+              Je vous aide sur votre identité et Moov Money : solde, envois, retraits
+              et factures (démo). Confirmation uniquement via *555# — jamais de PIN ici.
+              Français, anglais, fang (corpus validé).
             </div>
           </div>
         )}
