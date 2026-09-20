@@ -1,5 +1,5 @@
 ---
-name: Moov Assist — Gabon Telecom
+name: Moov Assist — Moov Money
 colors:
   orange: '#FF6A00'
   orange-deep: '#E85D04'
@@ -25,11 +25,11 @@ rounded:
 
 ## Brand & Style
 
-Identité **Gabon Telecom · Moov Africa** : orange signature + bleu royal du logo, teal signal (écoute / connecté).
+Identité **Moov Money** (logo officiel moovmoney.ga : losange orange, « MOOV » bleu, « Money » blanc) : orange signature + bleu royal du logo, teal signal (écoute / connecté).
 
 Direction visuelle : **glassmorphisme + atmosphère équatoriale** (blobs orange / bleu / teal), clair par défaut. Pas de green fintech, pas de purple AI.
 
-Personnalité : proche, telecom, vocal-first, fiable — concierge client, pas dashboard bancaire froid.
+Personnalité : proche, vocal-first, fiable — concierge Moov Money, pas dashboard bancaire froid.
 
 ## Surfaces
 
@@ -39,7 +39,7 @@ Personnalité : proche, telecom, vocal-first, fiable — concierge client, pas d
 
 ## Typographie
 
-**Outfit** partout (display + body). Tracking serré sur titres, labels en uppercase espacé pour wordmarks (GABON TELECOM / MOOV AFRICA).
+**Outfit** partout (display + body). Tracking serré sur titres, labels en uppercase espacé pour wordmarks (MOOV ASSIST · MOOV MONEY).
 
 ## Composants clés
 

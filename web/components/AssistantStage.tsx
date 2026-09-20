@@ -738,7 +738,7 @@ export default function AssistantStage({ notify }: Props) {
       if (liveActive && liveRef.current?.isActive) {
         liveRef.current.sendText(
           `[SYSTÈME] Dossier ${reference} ouvert. Confirme en une phrase chaleureuse que TU t’en occupes, ` +
-            `donne la référence ${reference}, un conseiller Moov Africa rappelle. ` +
+            `donne la référence ${reference}, un conseiller Moov Money rappelle. ` +
             `N’affirme pas que tu ne peux pas. Ne dis pas d’appeler le 222.`,
         );
       }

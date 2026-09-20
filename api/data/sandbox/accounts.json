@@ -177,8 +177,8 @@
     }
   ],
   "offerCatalog": [
-    { "id": "hl-5h", "title": "Heures Liberté 5 h", "description": "Appels illimités le week-end vers tous les réseaux Gabon.", "price": "5 000 XAF", "priceAmount": 5000, "color": "orange", "category": "forfait", "segments": ["premium", "standard"] },
-    { "id": "hl-1h", "title": "Heures Liberté 1 h", "description": "Idéal pour rester joignable toute la journée.", "price": "1 000 XAF", "priceAmount": 1000, "color": "blue", "category": "forfait", "segments": ["mass", "standard"] },
+    { "id": "gab-bgfi", "title": "Retrait GAB BGFIBank sans carte", "description": "Retirez du cash sans carte sur plus de 85 automates BGFIBank : *555#, 8 Ma Banque, 3 BGFIBank.", "price": "3 % de frais", "priceAmount": null, "color": "orange", "category": "moov-money", "segments": ["premium", "standard"] },
+    { "id": "payxpress", "title": "PayXpress sans contact", "description": "Payez chez les marchands agréés en moins de 20 secondes, sans passer par *555#.", "price": "Paiement marchand", "priceAmount": null, "color": "blue", "category": "moov-money", "segments": ["mass", "standard"] },
     { "id": "data-3go", "title": "Pass Data 3 Go", "description": "Valable 7 jours. Activation par *555*4#.", "price": "3 000 XAF", "priceAmount": 3000, "color": "blue", "category": "data", "segments": ["premium", "standard"] },
     { "id": "data-1go", "title": "Pass Data 1 Go", "description": "Valable 24 h. Activation par *555*4#.", "price": "1 000 XAF", "priceAmount": 1000, "color": "blue", "category": "data", "segments": ["standard", "mass"] },
     { "id": "mm-cashback", "title": "Cashback Moov Money", "description": "2 % reversés sur vos paiements marchands cette semaine.", "price": "Offert", "priceAmount": null, "color": "teal", "category": "moov-money", "segments": ["premium"] },

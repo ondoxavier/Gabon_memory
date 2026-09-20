@@ -26,7 +26,7 @@ export default function AhyemeAvatar({
     >
       <Image
         src={src}
-        alt="Ayem, conseillère Moov Africa"
+        alt="Ayem, assistante Moov Money"
         width={size}
         height={size}
         priority={priority}

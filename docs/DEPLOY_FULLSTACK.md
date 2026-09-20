@@ -61,7 +61,7 @@ railway up -y
 | `MOOV_SANDBOX` | Preview / Production | `1` tant que Moov Gabon n’a pas livré les accès API |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | Preview / Production | domaine réel du déploiement (passkeys) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Preview / Production | paire Web Push (`npx web-push generate-vapid-keys`) |
-| `VAPID_SUBJECT` | Preview / Production | `mailto:support@moov-africa.ga` (contact VAPID) |
+| `VAPID_SUBJECT` | Preview / Production | `https://moovmoney.ga` ou une adresse `mailto:` dédiée (contact VAPID) |
 
 Après changement d’env Vercel : **redeploy** obligatoire (les `NEXT_PUBLIC_*` sont baked au build ; la clé service est lue au runtime).
 

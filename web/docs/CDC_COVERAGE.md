@@ -11,7 +11,7 @@ d’un adaptateur ou d’un écran sous `ComingSoonBarrier` ne vaut pas mise en 
 
 | Exigence | État vérifiable | Limite actuelle |
 | --- | --- | --- |
-| Assistant texte RAG | POC fonctionnel | Corpus Moov Money CSV + seed ; telecom secondaire |
+| Assistant texte RAG | POC fonctionnel | Corpus Moov Money CSV + seed + site officiel moovmoney.ga |
 | Voix par tour | POC fonctionnel si STT/TTS configurés | Dépend de fournisseurs externes |
 | Gemini Live | POC authentifié, Live par défaut | Solde / Money injectés ; TTS tour en fallback |
 | Mémoire multi-tour | Implémentée | Redis requis pour plusieurs instances |

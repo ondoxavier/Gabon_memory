@@ -68,7 +68,7 @@ export default function OffersModule({ notify }: { notify: Notify }) {
 
   return (
     <div className="workflow">
-      {simulated && <SandboxBadge detail="catalogue Moov Africa simulé, personnalisé selon votre segment client." />}
+      {simulated && <SandboxBadge detail="catalogue Moov Money simulé, personnalisé selon votre segment client." />}
       <div className="page-heading">
         <div>
           <p className="eyebrow">OFFRES PERSONNALISÉES</p>

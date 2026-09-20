@@ -20,7 +20,8 @@ export type BrowserSubscription = {
 
 const publicKey = process.env.VAPID_PUBLIC_KEY?.trim() || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || "";
 const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || "";
-const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:support@moov-africa.ga";
+// Le sujet VAPID accepte une URL : le site officiel Moov Money, à défaut d’une adresse dédiée.
+const subject = process.env.VAPID_SUBJECT?.trim() || "https://moovmoney.ga";
 
 let configured = false;
 

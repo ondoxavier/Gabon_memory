@@ -3,8 +3,8 @@ import Image from "next/image";
 type Props = {
   /** Hauteur visuelle du logo (largeur auto). */
   height?: number;
-  /** Variante : losange Moov Money (défaut, logo officiel moovmoney.ga) ou wordmark Moov Africa. */
-  variant?: "money" | "moov";
+  /** Variante du logo officiel Moov Money (moovmoney.ga). */
+  variant?: "money";
   /** Fond clair pour lisibilité sur thème sombre. */
   plate?: boolean;
   className?: string;
@@ -13,7 +13,6 @@ type Props = {
 
 const ASSETS = {
   money: { src: "/brand/moov_money_logo.png", alt: "Moov Money", ratio: 306 / 276 },
-  moov: { src: "/brand/moov_africa_logo.png", alt: "Moov Africa", ratio: 1 },
 } as const;
 
 /** Logo officiel Moov Money (source : moovmoney.ga). */

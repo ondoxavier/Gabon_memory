@@ -15,7 +15,7 @@ from typing import Any
 from app import sandbox_data
 
 _FALLBACK_OFFERS = [
-    {"id": "hl-5h", "title": "Heures Liberté 5 h", "text": "5 000 FCFA", "price": "5 000 XAF", "color": "orange"},
+    {"id": "gab-bgfi", "title": "Retrait GAB BGFIBank sans carte", "text": "*555#, 8 Ma Banque", "price": "3 % de frais", "color": "orange"},
     {"id": "data-3go", "title": "Pass Data 3 Go", "text": "*555*4#", "price": "3 000 XAF", "color": "blue"},
 ]
 

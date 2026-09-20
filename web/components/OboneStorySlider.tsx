@@ -95,7 +95,7 @@ const SLIDES: Slide[] = [
     kicker: "05 · Ayem",
     title: "Une voix. Un forfait. Un chemin.",
     body:
-      "Ayem, l’assistante de la plateforme Moov Assist, guide Obone : achat du forfait internet adapté, puis course en taxi sécurisé. Elle rejoint sa famille. Elle se déplace. L’opérateur Moov Africa Gabon Telecom devient le fil de la soirée.",
+      "Ayem, l’assistante de la plateforme Moov Assist, guide Obone : achat du forfait internet adapté, puis course en taxi sécurisé. Elle rejoint sa famille. Elle se déplace. Moov Money devient le fil de la soirée.",
     pills: ["Forfait data", "Voix", "Moov Assist"],
     image: {
       src: "/brand/story/obone-ayem.webp",
@@ -108,7 +108,7 @@ const SLIDES: Slide[] = [
     kicker: "06 · Agir",
     title: "Se mouvoir, joindre les siens, transférer l’argent.",
     body:
-      "Ayem assiste Obone sur plusieurs actions de l’opérateur : le forfait pour se déplacer en ville, appeler sa famille, et les transactions financières menées avec ses parents.",
+      "Ayem assiste Obone sur plusieurs services Moov Money : le forfait data pour se déplacer en ville, appeler sa famille, et les transactions financières menées avec ses parents.",
     steps: [
       { n: "01", title: "Data", text: "Forfait adapté, acheté depuis le téléphone." },
       { n: "02", title: "Taxi", text: "Course sécurisée jusqu’à Cocotier." },
