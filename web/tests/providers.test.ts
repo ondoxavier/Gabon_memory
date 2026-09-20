@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { modeFor, providerSummary, requireMode, sandboxEnabled, ProviderUnavailableError } from "../lib/server/providers";
+import { liveVariables, modeFor, providerSummary, requireMode, sandboxEnabled, ProviderUnavailableError } from "../lib/server/providers";
 
 const KEYS = [
   "MOOV_SANDBOX",
   "MOOV_MONEY_API_URL",
-  "MOOV_MONEY_API_KEY",
+  "MOOV_MONEY_USERNAME",
+  "MOOV_MONEY_PASSWORD",
   "MOOV_MONEY_PROVIDER",
   "CRM_API_URL",
   "MOOV_CRM_PROVIDER",
@@ -27,16 +28,23 @@ afterEach(() => {
 });
 
 describe("résolution du provider de domaine", () => {
-  it("choisit live dès que l’URL et la clé du domaine sont fournies", () => {
-    process.env.MOOV_MONEY_API_URL = "https://api.moov.example";
-    process.env.MOOV_MONEY_API_KEY = "secret";
+  it("choisit live dès que l’URL et les identifiants marchands Moov Money sont fournis", () => {
+    process.env.MOOV_MONEY_API_URL = "https://api.moov.example/UssdPush?wsdl";
+    process.env.MOOV_MONEY_USERNAME = "marchand";
+    process.env.MOOV_MONEY_PASSWORD = "secret";
     expect(modeFor("money")).toBe("live");
   });
 
-  it("reste en sandbox si la clé obligatoire du domaine manque", () => {
-    process.env.MOOV_MONEY_API_URL = "https://api.moov.example";
+  it("reste en sandbox si un identifiant obligatoire du domaine manque", () => {
+    process.env.MOOV_MONEY_API_URL = "https://api.moov.example/UssdPush?wsdl";
+    process.env.MOOV_MONEY_USERNAME = "marchand";
     process.env.MOOV_SANDBOX = "1";
     expect(modeFor("money")).toBe("sandbox");
+  });
+
+  it("liste les variables attendues pour ouvrir chaque domaine", () => {
+    expect(liveVariables("money")).toEqual(["MOOV_MONEY_API_URL", "MOOV_MONEY_USERNAME", "MOOV_MONEY_PASSWORD"]);
+    expect(liveVariables("crm")).toEqual(["CRM_API_URL"]);
   });
 
   it("désactive un domaine forcé en live sans identifiants plutôt que de simuler", () => {

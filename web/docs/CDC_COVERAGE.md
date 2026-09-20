@@ -33,8 +33,8 @@ Les modules MVP sont écrits une seule fois contre un contrat de domaine, avec d
 
 | Module | Ce qui est livré | Accès Moov attendu pour passer en réel |
 | --- | --- | --- |
-| Accueil | Solde, opérations, analyse des dépenses | `MOOV_MONEY_API_URL` + `MOOV_MONEY_API_KEY` |
-| Paiements | Transfert, crédit, facture, retrait — idempotence + confirmation forte | idem, plus codes d’erreur opérateur |
+| Accueil | Solde, opérations, analyse des dépenses | `MOOV_MONEY_API_URL` + `MOOV_MONEY_USERNAME` + `MOOV_MONEY_PASSWORD` (API marchand SOAP) |
+| Paiements | Transfert, crédit, facture, retrait — idempotence + confirmation forte | idem ; l’adaptateur live est écrit contre le contrat marchand (push USSD, transfert Flooz, airtime, cash-in, statut) et attend validation du parcours par Moov Money SA ; le retrait en agence n’est pas couvert par ce contrat |
 | Assistance | Réclamations, escalade assistant | `TICKETING_API_URL` (+ clé) |
 | Identité | Cycle DRAFT → OCR → revue → décision | `KYC_API_URL` (+ clé) |
 | Sécurité | Score, passkeys, révocation | Aucun — déjà réel |

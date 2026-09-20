@@ -21,14 +21,26 @@ const LABELS: Record<Domain, string> = {
   notifications: "Notifications",
 };
 
-const CREDENTIALS: Record<Domain, { url: string; key: string; keyRequired: boolean }> = {
-  money: { url: "MOOV_MONEY_API_URL", key: "MOOV_MONEY_API_KEY", keyRequired: true },
-  crm: { url: "CRM_API_URL", key: "CRM_API_KEY", keyRequired: false },
-  ticketing: { url: "TICKETING_API_URL", key: "TICKETING_API_KEY", keyRequired: false },
-  kyc: { url: "KYC_API_URL", key: "KYC_API_KEY", keyRequired: false },
-  sms: { url: "SMS_API_URL", key: "SMS_API_KEY", keyRequired: false },
-  notifications: { url: "NOTIFICATIONS_API_URL", key: "NOTIFICATIONS_API_KEY", keyRequired: false },
+/**
+ * `url` est toujours requise pour ouvrir le mode live ; `required` liste les
+ * autres variables indispensables ; `key` alimente l'en-tête Bearer des API
+ * REST. Moov Money parle SOAP avec un couple identifiant / mot de passe
+ * (voir `moov-merchant/`), sans clé Bearer.
+ */
+const CREDENTIALS: Record<Domain, { url: string; key?: string; required: string[] }> = {
+  money: { url: "MOOV_MONEY_API_URL", required: ["MOOV_MONEY_USERNAME", "MOOV_MONEY_PASSWORD"] },
+  crm: { url: "CRM_API_URL", key: "CRM_API_KEY", required: [] },
+  ticketing: { url: "TICKETING_API_URL", key: "TICKETING_API_KEY", required: [] },
+  kyc: { url: "KYC_API_URL", key: "KYC_API_KEY", required: [] },
+  sms: { url: "SMS_API_URL", key: "SMS_API_KEY", required: [] },
+  notifications: { url: "NOTIFICATIONS_API_URL", key: "NOTIFICATIONS_API_KEY", required: [] },
 };
+
+/** Variables à fournir pour qu'un domaine passe en live (documentation, santé). */
+export function liveVariables(domain: Domain): string[] {
+  const { url, required } = CREDENTIALS[domain];
+  return [url, ...required];
+}
 
 const OVERRIDES: Record<Domain, string> = {
   money: "MOOV_MONEY_PROVIDER",
@@ -67,9 +79,7 @@ export function sandboxEnabled(): boolean {
 }
 
 export function hasLiveCredentials(domain: Domain): boolean {
-  const { url, key, keyRequired } = CREDENTIALS[domain];
-  if (!env(url)) return false;
-  return keyRequired ? Boolean(env(key)) : true;
+  return liveVariables(domain).every((name) => Boolean(env(name)));
 }
 
 export function modeFor(domain: Domain): ProviderMode {
@@ -96,7 +106,8 @@ export function liveEndpoint(domain: Domain, path: string): string {
 }
 
 export function liveHeaders(domain: Domain): Record<string, string> {
-  return bearerHeaders(env(CREDENTIALS[domain].key));
+  const key = CREDENTIALS[domain].key;
+  return bearerHeaders(key ? env(key) : undefined);
 }
 
 export function providerSummary(): Record<Domain, ProviderMode> {

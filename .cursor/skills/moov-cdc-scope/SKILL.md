@@ -30,7 +30,7 @@ Référence : `cdc-assistant-moov.pdf` — Moov Money SA, programme Kimba Connec
 ## Suite si POC retenu (ne pas implémenter sans accord)
 
 1. Corpus NLU 200+ intents + vector store
-2. Transactions Moov Money réelles (PIN/biométrie, conformité, `MOOV_MONEY_API_URL`)
+2. Transactions Moov Money réelles (PIN/biométrie, conformité) : l'adaptateur live existe (`web/lib/server/moov-merchant/`, contrat marchand SOAP, `MOOV_MONEY_API_URL` + identifiants), mais son activation reste soumise à l'accord de Moov Money SA
 3. Escalade agent Huawei / ticketing production
 4. STT/TTS Fang & Myene complets
 5. Canaux Huawei mini-app, WhatsApp, widget web

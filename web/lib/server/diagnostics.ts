@@ -1,7 +1,7 @@
-import { apiFetch } from "./http";
 import { audit } from "./audit";
-import { liveEndpoint, liveHeaders, requireMode } from "./providers";
+import { requireMode } from "./providers";
 import { readWallet } from "./sandbox/ledger";
+import { assertMerchantSuccess, moovMerchantClient, toMsisdn } from "./moov-merchant";
 
 const DOMAIN = "money" as const;
 
@@ -87,17 +87,101 @@ function evaluate(kind: DiagnosticKind, wallet: WalletState) {
   }
 }
 
+type Evaluation = Omit<DiagnosticResult, "kind" | "checkedAt" | "simulated">;
+
+function formatXaf(amount: number) {
+  return `${Math.round(amount).toLocaleString("fr-FR").replace(/\u202f|\u00a0/g, " ")} FCFA`;
+}
+
+/**
+ * Diagnostic live sur l'API marchand Moov Money : statut d'abonné (KYC), solde
+ * et statut de transaction. L'API n'expose pas l'état du code PIN ; le
+ * diagnostic le dit plutôt que de l'inventer.
+ */
+async function evaluateLive(customerId: string, kind: DiagnosticKind, reference?: string): Promise<Evaluation> {
+  const client = moovMerchantClient();
+  const msisdn = toMsisdn(customerId, client.config.msisdnPrefix);
+
+  switch (kind) {
+    case "TRANSFER_PENDING": {
+      if (!reference) {
+        return {
+          status: "review",
+          checks: [{ label: "Référence de transaction", status: "missing" }],
+          recommendation: "Indiquez la référence de l’opération pour interroger l’opérateur.",
+          requiresAgent: false,
+        };
+      }
+      const response = await client.getTransactionStatus(reference);
+      const done = response.isSuccess;
+      const pending = response.isPending;
+      const missing = response.statusCode === 94;
+      return {
+        status: done ? "healthy" : pending ? "monitoring" : "action_required",
+        checks: [
+          { label: "Transaction localisée", status: missing ? "failed" : "passed" },
+          { label: "Confirmation opérateur", status: done ? "passed" : pending ? "pending" : "failed" },
+        ],
+        recommendation: done
+          ? "L’opérateur confirme la transaction. Le bénéficiaire a été crédité."
+          : pending
+            ? "La transaction est toujours en traitement chez l’opérateur. Ne relancez pas un second transfert avant sa résolution."
+            : `L’opérateur indique : ${response.label}`,
+        requiresAgent: !done && !pending,
+      };
+    }
+    case "SIM_ISSUE": {
+      const kyc = assertMerchantSuccess(await client.getMobileStatus(msisdn)).mobileStatus();
+      const active = (kyc.subscriberStatus || "").toUpperCase() === "ACTIVE";
+      return {
+        status: active ? "healthy" : "action_required",
+        checks: [
+          { label: "État de la ligne", status: active ? "passed" : "blocked" },
+          { label: "Compte Moov Money", status: kyc.subscriberStatus ? "passed" : "review" },
+        ],
+        recommendation: active
+          ? "La ligne est active et associée à un compte Moov Money."
+          : `Statut de l’abonné chez l’opérateur : ${kyc.subscriberStatus || "inconnu"}. Un agent Moov doit vérifier votre identité.`,
+        requiresAgent: !active,
+      };
+    }
+    case "PIN_LOCKED": {
+      const kyc = assertMerchantSuccess(await client.getMobileStatus(msisdn)).mobileStatus();
+      const active = (kyc.subscriberStatus || "").toUpperCase() === "ACTIVE";
+      return {
+        status: active ? "review" : "action_required",
+        checks: [
+          { label: "Ligne mobile reconnue", status: "passed" },
+          { label: "Compte Moov Money actif", status: active ? "passed" : "blocked" },
+          { label: "Compteur de tentatives PIN", status: "unavailable" },
+        ],
+        recommendation: "L’état du code PIN n’est pas exposé par l’opérateur : la réinitialisation sécurisée passe par le service client Moov Money.",
+        requiresAgent: true,
+      };
+    }
+    case "BALANCE_MISMATCH":
+    default: {
+      const balance = assertMerchantSuccess(await client.getBalance(msisdn)).balance();
+      return {
+        status: "review",
+        checks: [
+          { label: "Solde temps réel interrogé", status: "passed" },
+          { label: "Rapprochement des opérations", status: "review" },
+        ],
+        recommendation: `Solde confirmé par l’opérateur : ${formatXaf(balance)}. Un rapprochement reste nécessaire si l’écart persiste après quelques minutes.`,
+        requiresAgent: true,
+      };
+    }
+  }
+}
+
 export async function runDiagnostic(customerId: string, kind: DiagnosticKind, reference?: string): Promise<DiagnosticResult> {
   const mode = requireMode(DOMAIN);
 
   if (mode === "live") {
-    const remote = await apiFetch<Omit<DiagnosticResult, "kind" | "checkedAt" | "simulated">>(
-      "Moov Money",
-      liveEndpoint(DOMAIN, `/v1/customers/${encodeURIComponent(customerId)}/diagnostics`),
-      { method: "POST", headers: liveHeaders(DOMAIN), body: JSON.stringify({ kind, reference }) },
-    );
+    const result = await evaluateLive(customerId, kind, reference);
     await audit("diagnostic.run", "customer_account", "success", { metadata: { customerId, kind, reference } });
-    return { kind, checkedAt: new Date().toISOString(), simulated: false, ...remote };
+    return { kind, checkedAt: new Date().toISOString(), simulated: false, ...result };
   }
 
   const wallet = await readWallet(customerId).catch(() => null);

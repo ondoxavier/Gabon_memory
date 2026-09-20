@@ -26,11 +26,31 @@ Ces cinq noms doivent être créés comme Custom Actions dans Chatbase.
 
 - `GET /api/moov-money/balance`
 - `GET /api/moov-money/transactions`
+- `GET /api/moov-money/transactions/{reference}` (statut d’une opération)
+- `GET /api/moov-money/subscriber` (statut du compte mobile et KYC)
 - `POST /api/moov-money/transactions`
 - `POST /api/moov-money/airtime`
 - `POST /api/moov-money/bills`
+- `POST /api/moov-money/cash-out`
 
-Les chemins des adaptateurs externes sont isolés dans `lib/server/moov-money.ts` et doivent être alignés une fois sur la documentation officielle Moov Money. Chaque mutation exige une clé d’idempotence et un jeton de confirmation forte ; le PIN et la biométrie brute ne transitent jamais.
+Le domaine est écrit dans `lib/server/moov-money.ts` ; l’implémentation `live` s’appuie sur le client de l’API marchand Moov Money (`lib/server/moov-merchant/`, contrat SOAP « UssdPush » porté depuis le SDK PHP de référence, huit opérations : push, push en attente, statut de transaction, transfert Flooz, solde, statut mobile et KYC, cash-in, airtime). Le détail du contrat et des codes de statut figure dans [`docs/MOOV_MONEY_MERCHANT_API.md`](../../docs/MOOV_MONEY_MERCHANT_API.md).
+
+Correspondance en mode live :
+
+| Opération du socle | Appels API marchand | Remarque |
+| --- | --- | --- |
+| Solde | `getBalance` + `getMobileAccountStatus` | l’état du PIN n’est pas exposé par l’opérateur |
+| Historique | aucun | l’API marchand n’a pas d’historique ; la liste provient des opérations passées par le socle et des webhooks |
+| Transfert | `Push` (débit du client, PIN saisi sur son téléphone) puis `transferFlooz` | un push en attente est enregistré `PROCESSING`, la remise attend la confirmation ; une remise refusée après débit confirmé est enregistrée `FAILED` et journalisée pour rapprochement |
+| Crédit téléphonique | `Push` puis `airtimetrans` | idem |
+| Facture | `Push` avec facturier et référence en `externaldata1` / `externaldata2` | le reversement au facturier relève du back-office marchand |
+| Retrait en agence | aucun | hors contrat marchand : réponse 501, orientation vers l’agent et `*555#` |
+| Dépôt (`creditCustomer`) | `cashintrans` | service interne (remboursement, geste commercial), sans route publique |
+| Statut | `getTransactionStatus` | code 94 traduit en 404 |
+
+Chaque mutation exige une clé d’idempotence (transmise comme `referenceid` marchand) et un jeton de confirmation forte ; le PIN et la biométrie brute ne transitent jamais par le socle. Les codes de statut opérateur sont restitués en 422 pour un refus métier (solde insuffisant, plafond, destinataire non inscrit) et en 502 pour une panne.
+
+Variables : `MOOV_MONEY_API_URL`, `MOOV_MONEY_USERNAME`, `MOOV_MONEY_PASSWORD` ; optionnelles `MOOV_MONEY_ENV`, `MOOV_MONEY_ENCRYPTION_KEY`, `MOOV_MONEY_TIMEOUT_SECONDS`, `MOOV_MONEY_MSISDN_PREFIX`.
 
 `POST /api/webhooks/moov-money` vérifie la signature HMAC SHA-256, refuse les statuts inconnus, ignore les événements déjà traités et alimente transactions, notifications et audit.
 
@@ -56,7 +76,7 @@ Le texte OCR, le score, les champs extraits, les hachages et les clés de stocka
 
 Le code applicatif est prêt, mais aucune équipe ne peut inventer les contrats privés ou les secrets de production. Pour exécuter de vraies opérations, il faut fournir :
 
-- schéma officiel, URL, clé et environnement de test Moov Money ;
+- URL, identifiants marchands et environnement de test Moov Money Gabon (le contrat SOAP est déjà implémenté ; la validation du parcours en deux temps reste due) ;
 - identifiants Chatbase et configuration des cinq Client Actions ;
 - fournisseur SMS, CRM/ticketing/KYC et leurs contrats ;
 - PostgreSQL, bucket S3 privé et secrets WebAuthn correspondant au domaine HTTPS.

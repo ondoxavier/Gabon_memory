@@ -104,11 +104,11 @@ Les migrations sont ensuite appliquées automatiquement à chaque build Vercel p
 
 ### Bascule vers les API Moov Gabon
 
-Chaque domaine se résout indépendamment : `live` dès que l’URL du domaine (et la clé pour Moov Money) est fournie, sinon `sandbox` si `MOOV_SANDBOX=1`, sinon `disabled`. `MOOV_<DOMAINE>_PROVIDER` force la valeur.
+Chaque domaine se résout indépendamment : `live` dès que l’URL du domaine (et, pour Moov Money, le couple identifiant / mot de passe marchand) est fournie, sinon `sandbox` si `MOOV_SANDBOX=1`, sinon `disabled`. `MOOV_<DOMAINE>_PROVIDER` force la valeur.
 
 | Domaine | Variables live | Variable de forçage |
 |---------|----------------|---------------------|
-| Moov Money | `MOOV_MONEY_API_URL` + `MOOV_MONEY_API_KEY` | `MOOV_MONEY_PROVIDER` |
+| Moov Money | `MOOV_MONEY_API_URL` + `MOOV_MONEY_USERNAME` + `MOOV_MONEY_PASSWORD` (API marchand SOAP, voir [`MOOV_MONEY_MERCHANT_API.md`](MOOV_MONEY_MERCHANT_API.md)) | `MOOV_MONEY_PROVIDER` |
 | CRM / offres | `CRM_API_URL`, `CRM_API_KEY` | `MOOV_CRM_PROVIDER` |
 | Ticketing | `TICKETING_API_URL`, `TICKETING_API_KEY` | `MOOV_TICKETING_PROVIDER` |
 | Identité | `KYC_API_URL`, `KYC_API_KEY` | `MOOV_KYC_PROVIDER` |
