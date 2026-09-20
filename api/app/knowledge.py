@@ -94,7 +94,21 @@ _SYNONYMS: dict[str, set[str]] = {
     "prix": {"tarif", "frais", "cout"},
     "mbolo": {"bonjour", "salut"},
     "nsua": {"veux", "vouloir"},
-    "koumou": {"veux", "vouloir", "besoin", "composer"},
+    "koumou": {"veux", "vouloir", "besoin", "composer", "kumu"},
+    "kumu": {"veux", "vouloir", "besoin", "koumou"},
+    "lome": {"envoyer", "transfert", "argent", "mwaan"},
+    "mwaan": {"argent", "transfert", "envoyer"},
+    "yaan": {"payer", "paiement", "facture"},
+    "uaie": {"ouvrir", "compte"},
+    "agnon": {"retrait"},
+    "sope": {"agence", "boutique", "revendeur"},
+    "wome": {"mon", "solde", "wom"},
+    "calarte": {"grille", "tarif", "frais"},
+    "zeuzeux": {"gratuit"},
+    "abbouigne": {"maximal", "plafond"},
+    "otah": {"jamais", "pin"},
+    "allouaie": {"composer", "ussd", "louai"},
+    "akuann": {"marchand", "paiement"},
     "allouai": {"appeler", "composer", "telephone"},
     "louai": {"appeler", "composer", "telephone"},
     "kobo": {"appeler", "composer", "parler"},
@@ -419,6 +433,130 @@ def _load_dataset_docs(dataset: Path) -> list[Doc]:
     return docs
 
 
+def _as_text_list(val: object) -> list[str]:
+    if val is None:
+        return []
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
+    s = str(val).strip()
+    return [s] if s else []
+
+
+def _lexicon_dirs() -> list[Path]:
+    """Linguiste local, puis copie embarquée dans l’image API (Railway)."""
+    return [
+        ROOT / "data" / "lexicons copy",
+        API_DIR / "data" / "lexicons copy",
+        API_DIR / "data" / "lexicons",
+        ROOT / "data" / "lexicons",
+    ]
+
+
+def _lexicon_lemma_paths() -> list[Path]:
+    names = ("lexicon_metier.json", "lexicon_conversationnel.json")
+    for folder in _lexicon_dirs():
+        found = [folder / name for name in names if (folder / name).is_file()]
+        if found:
+            return found
+    return []
+
+
+def _lexicon_example_index() -> dict[str, str]:
+    """example_fang_ntumu par id de lemme (copy linguiste en priorité)."""
+    idx: dict[str, str] = {}
+    for path in _lexicon_lemma_paths():
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            lid = (row.get("id") or "").strip()
+            ex = (row.get("example_fang_ntumu") or "").strip()
+            if lid and ex and lid not in idx:
+                idx[lid] = ex
+    return idx
+
+
+def _lexicon_faq_paths() -> list[Path]:
+    """Fichier linguiste en priorité (`lexicons copy`), puis lot embarqué / généré."""
+    return [d / "faq_correspondant.json" for d in _lexicon_dirs()]
+
+
+def _load_lexicon_faq_docs(*, statuses: set[str] | None = None) -> list[Doc]:
+    """FAQ fang relues (ok + draft) — canned uniquement s’il y a une réponse fang."""
+    allow = {s.lower() for s in (statuses or {"ok", "draft"})}
+    examples = _lexicon_example_index()
+    docs: list[Doc] = []
+    for path in _lexicon_faq_paths():
+        if not path.is_file():
+            continue
+        try:
+            items = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if (item.get("status") or "").strip().lower() not in allow:
+                continue
+            answer_fang = item.get("answer_fang_ntumu") or ""
+            if isinstance(answer_fang, list):
+                answer_fang = " ".join(_as_text_list(answer_fang))
+            answer_fang = str(answer_fang).strip()
+            if not answer_fang:
+                continue
+            answer_fr = (item.get("answer_fr") or "").strip()
+            title = (item.get("question_fr") or item.get("faq_id") or "").strip()
+            if not title:
+                continue
+            qs = _as_text_list(item.get("question_fang_ntumu")) + _as_text_list(
+                item.get("question_fr")
+            )
+            faq_toks = _tokens(" ".join(qs))
+            for lid in (item.get("lexicon_ids") or "").split("|"):
+                lid = lid.strip()
+                ex = examples.get(lid) or ""
+                if not ex or ex in qs:
+                    continue
+                # Ne pas coller un lemme hors sujet (ex. CV-066 « Nge nlem » sur le solde).
+                if faq_toks & _tokens(ex):
+                    qs.append(ex)
+            faq_id = (item.get("faq_id") or "").strip()
+            tags = " ".join(
+                qs
+                + [
+                    "fang",
+                    str(item.get("category") or ""),
+                    str(item.get("intent_ids") or ""),
+                    faq_id,
+                ]
+            )
+            docs.append(
+                Doc(
+                    title=title,
+                    content=answer_fr or answer_fang,
+                    content_fang=answer_fang,
+                    tags=tags,
+                    source_url=(item.get("source_url") or "").strip(),
+                    source_type="faq_lexicon",
+                    intent=(item.get("intent_ids") or "").split("|")[0].strip(),
+                    category=(item.get("category") or "").strip(),
+                    layer="seed",
+                    doc_id=faq_id,
+                    confidence=0.95,
+                )
+            )
+        if docs:
+            break
+    return docs
+
+
 def _load_json_docs() -> list[Doc]:
     docs: list[Doc] = []
     for path, layer in ((SEED, "seed"), (SCRAPED, "scraped")):
@@ -446,6 +584,7 @@ def _load_json_docs() -> list[Doc]:
 
 def load_corpus() -> tuple[list[Doc], list[IntentNode]]:
     docs = _load_json_docs()
+    docs.extend(_load_lexicon_faq_docs())
     intents: list[IntentNode] = []
     if DATA_DIR.is_dir():
         intents = _load_intents(DATA_DIR)
@@ -594,6 +733,25 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
             f"{doc.title} {doc.content} {doc.content_en} {doc.content_fang} "
             f"{doc.tags} {doc.intent} {doc.category}"
         )
+        # FAQ linguiste : overlap distinctif avec la question, pas un seul
+        # mot grammatical (eyong, etc.) qui ferait un faux canned hors corpus.
+        if language == "fang" and doc.source_type == "faq_lexicon":
+            overlap = q & _tokens(f"{doc.tags} {doc.title}")
+            weak = {
+                "eyong",
+                "fang",
+                "compte",
+                "yaan",
+                "yaann",
+                "mote",
+                "gueki",
+                "ligne",
+                "mone",
+                "nlem",
+            }
+            distinctive = overlap - weak
+            if not distinctive and not any(len(t) >= 6 for t in overlap):
+                continue
         base = _score_overlap(q, hay, doc.tags)
         if base <= 0:
             continue
@@ -692,6 +850,10 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
 
 def answer(query: str, language: str = "fr") -> tuple[str, list[dict]]:
     hits = search(query, language=language, limit=4)
+    if language == "fang":
+        from app import poc_metrics
+
+        poc_metrics.record_fang_turn(validated=any(d.content_fang.strip() for d, _ in hits))
     sources = [
         {
             "title": d.title,

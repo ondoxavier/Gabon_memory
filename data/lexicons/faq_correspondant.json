@@ -1,0 +1,696 @@
+[
+  {
+    "faq_id": "FQ-001",
+    "source_faq_id": "seed",
+    "intent_ids": "I001",
+    "lexicon_ids": "MM-001|MM-051|MM-052",
+    "category": "Compte",
+    "question_fr": "Qu’est-ce que Moov Money ?",
+    "answer_fr": "Moov Money est le Mobile Money de Moov Africa Gabon Telecom : envoyer de l’argent, acheter du crédit, payer des factures, activer des forfaits. Accès : *555# ou l’application. Ne partagez jamais votre code PIN.",
+    "question_fang_ntumu": [
+      "Moov Money à ne zé?",
+      "Dzie neuh ? Moov Money"
+    ],
+    "answer_fang_ntumu": "Moov Money a-ne Mobile Money ye Moov Africa Gabon Telecom. O-ne lôme mwaan, o-ne sôme crédit, o-ne llaane meuvôla, o-ne some forfait. Gni-yeu : *555#. o-ne feu keh à plication Mouve Money. Otahkeille  code PIN wué",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/devenir-client/",
+    "audio_id": "fq_fr_001"
+  },
+  {
+    "faq_id": "FQ-002",
+    "source_faq_id": "Q012",
+    "intent_ids": "I001",
+    "lexicon_ids": "MM-052|MM-057",
+    "category": "Compte",
+    "question_fr": "Comment ouvrir un compte Moov Money ?",
+    "answer_fr": "En agence, chez un revendeur agréé, ou en ligne si votre SIM Moov est identifiée à votre nom.",
+    "question_fang_ntumu": [
+      "Ma kùmù ùaie compte Moov Money",
+      "Ba ùaie compte Moov Money yè?",
+      "Vouale ye ma à ne ba u-ai compte Moov Money?"
+    ],
+    "answer_fang_ntumu": "O-ne keh à sôpe ba kouaane beu sim, gue-ki internet eyong sim abeleu éwoula dué",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/devenir-client/",
+    "audio_id": "fq_fr_002"
+  },
+  {
+    "faq_id": "FQ-003",
+    "source_faq_id": "Q011",
+    "intent_ids": "I002|I003",
+    "lexicon_ids": "MM-053|MM-061",
+    "category": "Sécurité",
+    "question_fr": "Comment activer mon compte et changer le mot de passe temporaire ?",
+    "answer_fr": "Composez *555# et utilisez la fonction de changement de mot de passe. Ne communiquez jamais le code PIN à l’assistant.",
+    "question_fang_ntumu": "Ba veu compte actif, yaah sanglé bissap yè?",
+    "answer_fang_ntumu": "O-ne louai *555#. O-ne feu sanglé bissap. Otah me keu code PIN wué",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/devenir-client/",
+    "audio_id": "fq_fr_003"
+  },
+  {
+    "faq_id": "FQ-004",
+    "source_faq_id": "Q014",
+    "intent_ids": "I004",
+    "lexicon_ids": "MM-075|MM-077",
+    "category": "Transfert",
+    "question_fr": "Comment envoyer de l’argent au Gabon ?",
+    "answer_fr": "Menu Transfert via *555# ou l’application : numéro du bénéficiaire, montant, puis confirmation avec le code PIN sur le téléphone — jamais dans le chat.",
+    "question_fang_ntumu": [
+      "Ba lôme mwaan, e si Gabon yè?",
+      "Bah lôme mwann yè, e si Gabon?"
+    ],
+    "answer_fang_ntumu": "allouaie : *555# . o-ne fe kà plication. Ah ve numéro, yaa tant, e mote wé lôme mwann. Ah ve, e code PIN wué — A tann, ye tchat.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/transfert-national/",
+    "audio_id": "fq_fr_004"
+  },
+  {
+    "faq_id": "FQ-005",
+    "source_faq_id": "Q015",
+    "intent_ids": "I004|I040",
+    "lexicon_ids": "MM-154",
+    "category": "Plafonds",
+    "question_fr": "Quel est le montant maximal d’un transfert ?",
+    "answer_fr": "La grille publique indique 1 000 000 FCFA par opération.",
+    "question_fang_ntumu": [
+      "Tant yè, maximal me ne lôme?",
+      "Tant yè, me ne lôme abbouigne?"
+    ],
+    "answer_fang_ntumu": "O-ne lôme, à ke tuii, 1 000 000 Franc CFA",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/transfert-national/",
+    "audio_id": "fq_fr_005"
+  },
+  {
+    "faq_id": "FQ-006",
+    "source_faq_id": "I006",
+    "intent_ids": "I006",
+    "lexicon_ids": "MM-080|MM-081",
+    "category": "Réclamation",
+    "question_fr": "Je me suis trompé de numéro, puis-je annuler le transfert ?",
+    "answer_fr": "Expliquez la situation : procédure d’annulation ou escalade selon les règles publiées. Un conseiller peut prendre le relais (222).",
+    "question_fang_ntumu": [
+      "Me dzie kia ke gna bikang?",
+      "Yo-ne kic transfert?",
+      "Ma kùmù kic transfert?"
+    ],
+    "answer_fang_ntumu": "Teleye yalan: Yaa-ne, étôme annulation? O-ne louai 222,  o-ne fe kobo ya un agent.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/grille-tarifaire-client/",
+    "audio_id": "fq_fr_006"
+  },
+  {
+    "faq_id": "FQ-007",
+    "source_faq_id": "Q016",
+    "intent_ids": "I007",
+    "lexicon_ids": "MM-091|MM-092",
+    "category": "Dépôt",
+    "question_fr": "Le dépôt d’argent est-il payant ?",
+    "answer_fr": "Non, la grille tarifaire publique l’annonce gratuit.",
+    "question_fang_ntumu": "Ye Dépôt, a-ne, à zeuzeux?",
+    "answer_fang_ntumu": "Calarte à me tant, a dzo nah: Dépôt à mwann, a-ne à zeuzeux.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/depot/",
+    "audio_id": "fq_fr_007"
+  },
+  {
+    "faq_id": "FQ-008",
+    "source_faq_id": "Q017",
+    "intent_ids": "I008|I009",
+    "lexicon_ids": "MM-095|MM-098",
+    "category": "Retrait",
+    "question_fr": "Combien coûte un retrait ?",
+    "answer_fr": "Selon la grille publique : 3 % jusqu’à 160 000 FCFA, puis 5 000 FCFA par tranche publiée jusqu’à 500 000 FCFA.",
+    "question_fang_ntumu": [
+      "A-gnon mwann, a ne tant yè?",
+      "Gué makùmù, a-gnon mwann, ma yaan ne tant yè?"
+    ],
+    "answer_fang_ntumu": "Calarte à me tant, a dzo nah: 3% a ke tuii 160 000 Franc CFA, 5 000 FCFA guap abime da ke tuii 500 000 Franc CFA.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/grille-tarifaire-client/",
+    "audio_id": "fq_fr_008"
+  },
+  {
+    "faq_id": "FQ-009",
+    "source_faq_id": "Q018",
+    "intent_ids": "I008",
+    "lexicon_ids": "MM-095|MM-154",
+    "category": "Retrait",
+    "question_fr": "Quel est le retrait maximal par opération ?",
+    "answer_fr": "500 000 FCFA selon la grille publique.",
+    "question_fang_ntumu": "Retrait maximal e ne tant yè?",
+    "answer_fang_ntumu": "Calarte à me tant, a dzo 500 000 Franc CFA",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/grille-tarifaire-client/",
+    "audio_id": "fq_fr_009"
+  },
+  {
+    "faq_id": "FQ-010",
+    "source_faq_id": "Q019",
+    "intent_ids": "I010|I011",
+    "lexicon_ids": "MM-105|MM-108",
+    "category": "Télécom",
+    "question_fr": "Puis-je recharger un autre numéro ?",
+    "answer_fr": "Oui, le parcours permet de choisir son numéro ou celui d’un tiers.",
+    "question_fang_ntumu": [
+      "Ye me ne sôme crédit, akal mote fe?",
+      "Makùmu sôme crédit, akal mote fe?"
+    ],
+    "answer_fang_ntumu": "O oué! o-ne ve numéro wué, gué ki, egni mote affe.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/recharges/",
+    "audio_id": "fq_fr_010"
+  },
+  {
+    "faq_id": "FQ-011",
+    "source_faq_id": "Q020",
+    "intent_ids": "I012|I013",
+    "lexicon_ids": "MM-109|MM-025",
+    "category": "Télécom",
+    "question_fr": "Quel code permet d’acheter un forfait ?",
+    "answer_fr": "*555*4#, l’application MyMoov ou l’e-catalogue.",
+    "question_fang_ntumu": [
+      "Code em-bé à some credit?",
+      "Code em-bé à some forfait?"
+    ],
+    "answer_fang_ntumu": "A louai *555*4#, o-ne fe ka plication MyMoov, gué ki i-catalogue.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/achat-de-forfait/",
+    "audio_id": "fq_fr_011"
+  },
+  {
+    "faq_id": "FQ-012",
+    "source_faq_id": "seed",
+    "intent_ids": "I012",
+    "lexicon_ids": "MM-110",
+    "category": "Télécom",
+    "question_fr": "Comment activer un Pass Data ?",
+    "answer_fr": "Composez *555*4# ou ouvrez l’application Moov Money. Vérifiez le solde. Ne partagez jamais le PIN. Aide : 222.",
+    "question_fang_ntumu": [
+      "Ma kùmù sôme Pass Data, ba boh yè?",
+      "Ma boh yè ne me some Pass Data?"
+    ],
+    "answer_fang_ntumu": "O-ne sôme Pass Data,  ya * 555 * 4 #, ya application Mùve Money, o-ne yen, e solde wué. Otah me keu,  gué ki mote, e code PIN wué. O-ne fe louai 222.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/paiement-seeg-et-edan/",
+    "audio_id": "fq_fr_012"
+  },
+  {
+    "faq_id": "FQ-013",
+    "source_faq_id": "Q024",
+    "intent_ids": "I014|I015",
+    "lexicon_ids": "MM-014|MM-015|MM-116",
+    "category": "Factures",
+    "question_fr": "Puis-je payer la SEEG avec Moov Money ?",
+    "answer_fr": "Oui, via *555*6# ou l’application.",
+    "question_fang_ntumu": [
+      "Ye me ne yaan SEEG, ya Moov Money?",
+      "Ba yaan SEEG yè, ya Moov Money?"
+    ],
+    "answer_fang_ntumu": "O-oué! O-ne louai *555*6#, gue-ki o-ne fe kà plication.",
+    "question_punu_ngounie": "Ni fute SEEG na Moov Money?",
+    "answer_punu_ngounie": "Yi. Wu nèngile *555*6# to application.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/services/paiement-seeg-et-edan/",
+    "audio_id": "fq_fr_013"
+  },
+  {
+    "faq_id": "FQ-014",
+    "source_faq_id": "Q025",
+    "intent_ids": "I014",
+    "lexicon_ids": "MM-098|MM-116",
+    "category": "Factures",
+    "question_fr": "Combien coûte le paiement d’une facture SEEG ?",
+    "answer_fr": "La grille publique affiche 500 FCFA.",
+    "question_fang_ntumu": "Frais ya facture SEEG a ne tant yè?",
+    "answer_fang_ntumu": "Calarte à me tant, a dzo 500 Franc CFA.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/paiement-seeg-et-edan/",
+    "audio_id": "fq_fr_014"
+  },
+  {
+    "faq_id": "FQ-015",
+    "source_faq_id": "Q026",
+    "intent_ids": "I016",
+    "lexicon_ids": "MM-121|MM-043",
+    "category": "Factures",
+    "question_fr": "Quelles factures Gabon Telecom sont prises en charge ?",
+    "answer_fr": "ADSL, DUO et Fibre.",
+    "question_fang_ntumu": "Za vale be Factures Gabon Telecom a-gnon?",
+    "answer_fang_ntumu": "ADSL, DUO to fibre.",
+    "question_punu_ngounie": "Factures Gabon Telecom bani?",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/facture-gabon-telecom/",
+    "audio_id": "fq_fr_015"
+  },
+  {
+    "faq_id": "FQ-016",
+    "source_faq_id": "Q027",
+    "intent_ids": "I017",
+    "lexicon_ids": "MM-016|MM-123",
+    "category": "TV",
+    "question_fr": "Le réabonnement Canal+ est-il payant ?",
+    "answer_fr": "La grille publique indique que le service est gratuit.",
+    "question_fang_ntumu": "Réabonnement Canal+ e ne tant yè?",
+    "answer_fang_ntumu": "Calarte à me tant, a dzo nah: Réabonnement Canal+ à mwann, a-ne à zeuzeux.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/canal-et-satcon/",
+    "audio_id": "fq_fr_016"
+  },
+  {
+    "faq_id": "FQ-017",
+    "source_faq_id": "Q028",
+    "intent_ids": "I018",
+    "lexicon_ids": "MM-017",
+    "category": "TV",
+    "question_fr": "Puis-je payer SATCON ?",
+    "answer_fr": "Oui, via le menu Paiement ou l’application.",
+    "question_fang_ntumu": [
+      "Ye me ne yaan SATCON?",
+      "Ye me ne yaan SATCON?"
+    ],
+    "answer_fang_ntumu": "O-oué! Ake  application, eyong té, agnii e menu bà yaann.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/canal-et-satcon/",
+    "audio_id": "fq_fr_017"
+  },
+  {
+    "faq_id": "FQ-018",
+    "source_faq_id": "Q029",
+    "intent_ids": "I019",
+    "lexicon_ids": "MM-018|MM-125",
+    "category": "Éducation",
+    "question_fr": "Quel montant dois-je payer pour Campus France ?",
+    "answer_fr": "La page du service annonce 80 000 FCFA de frais de dossier.",
+    "question_fang_ntumu": [
+      "Ba yaan tant yè akal Campus France?",
+      "Ma yaan tant yè akal Campus France?"
+    ],
+    "answer_fang_ntumu": "A ne 80 000 Franc CFA, frais a-be calar-te bùé.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/services/campus-france/",
+    "audio_id": "fq_fr_018"
+  },
+  {
+    "faq_id": "FQ-019",
+    "source_faq_id": "Q001",
+    "intent_ids": "I020",
+    "lexicon_ids": "MM-010|MM-128",
+    "category": "E-commerce",
+    "question_fr": "Qu’est-ce que Moov Money Online ?",
+    "answer_fr": "Un service pour payer sur un site marchand partenaire avec son compte Moov Money.",
+    "question_fang_ntumu": "Moov Money Online a ne zée?",
+    "answer_fang_ntumu": "A voual wa, ne o yaann, e be môte akùaann, ya compte Moov Money.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/moov-money-online-client/",
+    "audio_id": "fq_fr_019"
+  },
+  {
+    "faq_id": "FQ-020",
+    "source_faq_id": "Q006",
+    "intent_ids": "I021",
+    "lexicon_ids": "MM-131|MM-132",
+    "category": "Paiement",
+    "question_fr": "Pourquoi un paiement est-il refusé ?",
+    "answer_fr": "Le site mentionne notamment un solde insuffisant et recommande de contacter le centre d’appel.",
+    "question_fang_ntumu": "Amù zée me seki à yaann?",
+    "answer_fang_ntumu": [
+      "Eh solde obelé, a-se abbouingne, allouai, 222.",
+      "Eh solde ôbelé, a-se abbouingne, a ve mwann, e compte wué."
+    ],
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/moov-money-online-client/",
+    "audio_id": "fq_fr_020"
+  },
+  {
+    "faq_id": "FQ-021",
+    "source_faq_id": "Q008",
+    "intent_ids": "I022",
+    "lexicon_ids": "MM-011",
+    "category": "Paiement",
+    "question_fr": "Qu’est-ce que PayXpress ?",
+    "answer_fr": "Le marchand initie la demande ; le client confirme sur son téléphone, sans composer *555#.",
+    "question_fang_ntumu": "Dzie ne PayXpress?",
+    "answer_fang_ntumu": "Eh mote akùann, assili nô'ô yaan, o-ne si aye-beu, kah ki-louai, *555#.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/payxpress-client/",
+    "audio_id": "fq_fr_021"
+  },
+  {
+    "faq_id": "FQ-022",
+    "source_faq_id": "I023",
+    "intent_ids": "I023",
+    "lexicon_ids": "MM-129|MM-130",
+    "category": "Paiement",
+    "question_fr": "Comment payer un marchand ?",
+    "answer_fr": "Menu Paiement : saisir le code marchand et le montant, puis confirmer avec le code PIN sur le téléphone.",
+    "question_fang_ntumu": "Ba yaan yè eh mote akùann?",
+    "answer_fang_ntumu": "agnii e menu bà yaann: wuà ve code e mote akùann,  o ve abime wakùmù alôme. yonté wa ya-beu ye code PIN wué.",
+    "status": "ok",
+    "source_url": "https://moovmoney.ga/marchand/standards-et-partenaires/",
+    "audio_id": "fq_fr_022"
+  },
+  {
+    "faq_id": "FQ-023",
+    "source_faq_id": "Q032",
+    "intent_ids": "I024|I025",
+    "lexicon_ids": "MM-012|MM-082",
+    "category": "International",
+    "question_fr": "Dans quels pays puis-je transférer via GIMACPAY ?",
+    "answer_fr": "Gabon, Cameroun, Congo, Tchad, République centrafricaine et Guinée équatoriale.",
+    "question_fang_ntumu": [
+      "Si ya GIMACPAY be ne zé?",
+      "Za vale GIMACPAY, me ne lôme mwaan?"
+    ],
+    "answer_fang_ntumu": "Gabon, Cameroun, Congo, Tchad, République centrafricaine to Guinée équatoriale.",
+    "question_punu_ngounie": "Yari ya GIMACPAY bani?",
+    "answer_punu_ngounie": "Gabon, Cameroun, Congo, Tchad, République centrafricaine to Guinée équatoriale.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/services/transfert-international/",
+    "audio_id": "fq_fr_023"
+  },
+  {
+    "faq_id": "FQ-024",
+    "source_faq_id": "Q034",
+    "intent_ids": "I026|I027",
+    "lexicon_ids": "MM-087|MM-088",
+    "category": "International",
+    "question_fr": "Puis-je recevoir de l’argent depuis l’étranger ?",
+    "answer_fr": "Oui, via les partenaires de rémittence listés par GIMACPAY. La réception est annoncée gratuite pour le receveur.",
+    "question_fang_ntumu": [
+      "Ye me ne kusi mwaan, akal étranger?",
+      "Ye me ne kusi mwaan, e si affe?"
+    ],
+    "answer_fang_ntumu": "O-oué! Partenaires GIMACPAY. Kusi mwaan, a-ne à zeuzeux, akal mote wé kusi.",
+    "question_punu_ngounie": "Ni kusi mbongu ô étranger?",
+    "answer_punu_ngounie": "Yi. Partenaires GIMACPAY. U kusi ngé u fute nge receveur.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/services/remittence-entrante/",
+    "audio_id": "fq_fr_024"
+  },
+  {
+    "faq_id": "FQ-025",
+    "source_faq_id": "Q036",
+    "intent_ids": "I028",
+    "lexicon_ids": "MM-019|MM-135",
+    "category": "Banking",
+    "question_fr": "Puis-je relier mon compte UBA à Moov Money ?",
+    "answer_fr": "Oui, si le compte UBA et le wallet appartiennent au même particulier, avec le numéro enregistré.",
+    "question_fang_ntumu": [
+      "Ye me ne ve compte UBA, ya Moov Money?",
+      "Ba ve compte UBA, nge compte Moov Money yè?"
+    ],
+    "answer_fang_ntumu": "O-oué! eyong compte UBA to compte Moov Money, be ne a mote mosi, numéro enregistré.",
+    "question_punu_ngounie": "Ni singe compte UBA na Moov Money?",
+    "answer_punu_ngounie": "Yi, nge compte UBA to Moov Money yine na mutu mosi, numéro enregistré.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/moov-money-uba/",
+    "audio_id": "fq_fr_025"
+  },
+  {
+    "faq_id": "FQ-026",
+    "source_faq_id": "I032",
+    "intent_ids": "I032|I033",
+    "lexicon_ids": "MM-021|MM-139",
+    "category": "Carte Visa",
+    "question_fr": "Comment fonctionne la carte Visa Moov Money ?",
+    "answer_fr": "Elle s’appuie sur le wallet Moov Money. Pour recharger : parcours wallet vers carte, confirmation PIN sur le téléphone.",
+    "question_fang_ntumu": [
+      "Carte Visa Moov Money a-ne zée?",
+      "Ba boh yè, e carte Visa Moov Money?"
+    ],
+    "answer_fang_ntumu": "E ke, ya compte Moov Money. O-ne ve mwaan, akal carte. Ah ve, e code PIN wué — A tann, ye tchat.",
+    "question_punu_ngounie": "Tsié carte Visa Moov Money?",
+    "answer_punu_ngounie": "Yi ke na compte Moov Money. Wu vège mbongu ô carte. Wu singe PIN va téléphone.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/carte-visa-uba-moov-money/",
+    "audio_id": "fq_fr_026"
+  },
+  {
+    "faq_id": "FQ-027",
+    "source_faq_id": "I034",
+    "intent_ids": "I034",
+    "lexicon_ids": "MM-020|MM-141",
+    "category": "Banking",
+    "question_fr": "Puis-je retirer sans carte chez BGFI ?",
+    "answer_fr": "Oui, parcours publié Moov Money Banking ; les frais suivent la grille publique.",
+    "question_fang_ntumu": [
+      "Ye me ne a-gnon mwann, sans carte, akal BGFI?",
+      "Ba a-gnon mwann, sans carte, akal BGFI yè?"
+    ],
+    "answer_fang_ntumu": "O-oué! O-ne keh, e parcours BGFI. Frais: Calarte à me tant, a dzo nah.",
+    "question_punu_ngounie": "Ni bonge mbongu sans carte ô BGFI?",
+    "answer_punu_ngounie": "Yi. Wu ke na parcours BGFI. Frais yine na grille publique.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/moov-money-banking/",
+    "audio_id": "fq_fr_027"
+  },
+  {
+    "faq_id": "FQ-028",
+    "source_faq_id": "I035",
+    "intent_ids": "I035|I036",
+    "lexicon_ids": "MM-142|MM-143",
+    "category": "Marchand",
+    "question_fr": "Comment devenir marchand Moov Money ?",
+    "answer_fr": "Parcours standard, Moov Money Online ou PayXpress, selon le site officiel.",
+    "question_fang_ntumu": [
+      "Ba ùaie mote akùann yè?",
+      "Ma kùmù ùaie mote akùann"
+    ],
+    "answer_fang_ntumu": "O-ne keh, e parcours standard, Moov Money Online, gue-ki PayXpress. O-ne yen moovmoney.ga.",
+    "question_punu_ngounie": "Tsié wu ne marchand?",
+    "answer_punu_ngounie": "Parcours standard, Online to PayXpress. Wu labe moovmoney.ga.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/devenir-marchand/",
+    "audio_id": "fq_fr_028"
+  },
+  {
+    "faq_id": "FQ-029",
+    "source_faq_id": "I037",
+    "intent_ids": "I037|I038|I039",
+    "lexicon_ids": "MM-145|MM-146",
+    "category": "Revendeur",
+    "question_fr": "Comment devenir revendeur et recharger des UV ?",
+    "answer_fr": "Documents et parcours sur le site. Approvisionnement UV notamment via agence BGFI, selon la procédure publiée.",
+    "question_fang_ntumu": [
+      "Ba ùaie revendeur yè?",
+      "Ma kùmù ùaie revendeur, yaah sôme UV?"
+    ],
+    "answer_fang_ntumu": "O-ne yen documents, e site. UV: o-ne keh à sôpe BGFI, eyong procédure.",
+    "question_punu_ngounie": "Tsié wu ne revendeur?",
+    "answer_punu_ngounie": "Wu labe documents va site. UV wu ke ô agence BGFI na procédure.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/devenir-revendeur/",
+    "audio_id": "fq_fr_029"
+  },
+  {
+    "faq_id": "FQ-030",
+    "source_faq_id": "I040",
+    "intent_ids": "I040",
+    "lexicon_ids": "MM-152",
+    "category": "Plafonds",
+    "question_fr": "Quel est le plafond de mon compte ?",
+    "answer_fr": "Il dépend du type de compte et de la période ; répondre avec le plafond publié concerné, sans inventer.",
+    "question_fang_ntumu": [
+      "Plafond ya compte wué a ne tant yè?",
+      "Tant yè, maximal e compte wué?"
+    ],
+    "answer_fang_ntumu": "E ke, ya type ya compte. O-ne yen, Calarte à me tant. Ayem a se tôle chiffre, eyong e se ai calarte.",
+    "question_punu_ngounie": "Plafond ya compte wami kwé?",
+    "answer_punu_ngounie": "Yi ke na type ya compte. Wu labe grille publique. Ayem a gé tôle chiffre nge ngé va corpus.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/grille-tarifaire-client/",
+    "audio_id": "fq_fr_030"
+  },
+  {
+    "faq_id": "FQ-031",
+    "source_faq_id": "seed",
+    "intent_ids": "I041",
+    "lexicon_ids": "MM-030|MM-160|MM-165",
+    "category": "Support",
+    "question_fr": "Comment joindre le service clients ?",
+    "answer_fr": "Composez le 222 depuis un mobile Moov, ou +241 11 79 22 00, contact@moov-africa.ga, ou « Parler à un agent ».",
+    "question_fang_ntumu": [
+      "Ba kobo service client yè?",
+      "Ma kùmù louai 222?"
+    ],
+    "answer_fang_ntumu": "O-ne louai 222, e nkôh Moov. O-ne fe kobo +241 11 79 22 00, gue-ki o-ne lôme contact@moov-africa.ga, gue-ki « Parler à un agent ».",
+    "question_punu_ngounie": "Tsié wu nèngile service client?",
+    "answer_punu_ngounie": "Wu nèngile 222 va téléphone Moov, to +241 11 79 22 00, to contact@moov-africa.ga, to « Parler à un agent ».",
+    "status": "draft",
+    "source_url": "https://www.moov-africa.ga",
+    "audio_id": "fq_fr_031"
+  },
+  {
+    "faq_id": "FQ-032",
+    "source_faq_id": "I042",
+    "intent_ids": "I042",
+    "lexicon_ids": "MM-147|MM-148|MM-150",
+    "category": "Localisation",
+    "question_fr": "Où est le revendeur le plus proche ?",
+    "answer_fr": "Agence ou boutique Moov ; pour une aide locale composez le 222. La liste exhaustive des points n’est pas dans ce lot.",
+    "question_fang_ntumu": [
+      "Revendeur e ne vé yè?",
+      "Sôpe Moov e ne vé?"
+    ],
+    "answer_fang_ntumu": "O-ne keh à sôpe, gue-ki agence. Ma kùmù mvôh: o-ne louai 222.",
+    "question_punu_ngounie": "Revendeur avé nge vouale?",
+    "answer_punu_ngounie": "Wu wendi ô ndagu to agence. Wu nèngile 222.",
+    "status": "draft",
+    "source_url": "https://www.moov-africa.ga",
+    "audio_id": "fq_fr_032"
+  },
+  {
+    "faq_id": "FQ-033",
+    "source_faq_id": "seed",
+    "intent_ids": "",
+    "lexicon_ids": "MM-004|CV-012|CV-013",
+    "category": "identity",
+    "question_fr": "Qui est Ayem ?",
+    "answer_fr": "Ayem (« connaître » en fang) est l’assistante vocale de Moov Assist, Gabon Telecom — Moov Africa.",
+    "question_fang_ntumu": [
+      "Ayem a-ne zé?",
+      "Dzie neuh ? Ayem"
+    ],
+    "answer_fang_ntumu": "Ayem a-ne assistante vocale ye Gabon Telecom — Moov Africa. Ayem, e fang, a dzo « connaître ».",
+    "question_punu_ngounie": "Ayem a gune ni?",
+    "answer_punu_ngounie": "Ni ne Ayem. Ayem e kobo « connaître » e fang. Ni wamuse batu ba Gabon Telecom — Moov Africa.",
+    "status": "draft",
+    "source_url": "",
+    "audio_id": "fq_fr_033"
+  },
+  {
+    "faq_id": "FQ-034",
+    "source_faq_id": "seed",
+    "intent_ids": "",
+    "lexicon_ids": "CV-001|CV-003|CV-009",
+    "category": "greet",
+    "question_fr": "Comment te saluer en fang ou en yipunu ?",
+    "answer_fr": "Fang : Mbolo (bonjour), Akiba (merci), O bele dzam à affe ? (autre chose ?). Yipunu : Mbolo, Matondu, Malembe.",
+    "question_fang_ntumu": [
+      "Ba mbolo yè, e fang?",
+      "Ba mbolu yè, e yipunu?"
+    ],
+    "answer_fang_ntumu": "Mbolo. Akiba. O bele dzam à affe ?",
+    "question_punu_ngounie": "Tsié mbolu e yipunu?",
+    "answer_punu_ngounie": "Mbolu. Matondu. Malembe. Diboti di néni.",
+    "status": "validated",
+    "source_url": "",
+    "audio_id": "fq_fr_034"
+  },
+  {
+    "faq_id": "FQ-035",
+    "source_faq_id": "seed",
+    "intent_ids": "",
+    "lexicon_ids": "CV-014|MM-038",
+    "category": "safety",
+    "question_fr": "Est-ce que je dois donner mon code PIN à Ayem ?",
+    "answer_fr": "Non. Jamais de PIN, PUK, OTP ou biométrie dans le chat ou à voix haute vers l’assistante. Confirmation uniquement sur le flux Moov Money.",
+    "question_fang_ntumu": [
+      "Ye me ne ve code PIN, akal Ayem?",
+      "Ba ve code PIN, akal Ayem yè?"
+    ],
+    "answer_fang_ntumu": "Otah me keu code PIN wué. Otah PUK, OTP. Ah ve, e code PIN wué, e téléphone — A tann, ye tchat. O-ne louai 222.",
+    "question_punu_ngounie": "Ni vosi code PIN na Ayem?",
+    "answer_punu_ngounie": "Nési. Ngé ni vosi code PIN to PUK. Wu nèngile agent, to 222.",
+    "status": "draft",
+    "source_url": "",
+    "audio_id": "fq_fr_035"
+  },
+  {
+    "faq_id": "FQ-036",
+    "source_faq_id": "nlu",
+    "intent_ids": "",
+    "lexicon_ids": "CV-066|MM-066",
+    "category": "Compte",
+    "question_fr": "Quel est mon solde Moov Money ?",
+    "answer_fr": "Ayem annonce le solde du compte démo authentifié, sans inventer de chiffre hors système.",
+    "question_fang_ntumu": [
+      "Ye solde wué a ne tant yè?",
+      "Ye wa yem e solde wom?"
+    ],
+    "answer_fang_ntumu": "Ayem o-ne yen, e solde Moov Money, eyong compte démo. Ma se tôle chiffre, eyong e se ai système.",
+    "question_punu_ngounie": "Yi ni ne solde wami?",
+    "answer_punu_ngounie": "Ni labe solde Moov Money na compte. Ni gé tôle chiffre nge ngé va système.",
+    "status": "draft",
+    "source_url": "",
+    "audio_id": "fq_fr_036"
+  },
+  {
+    "faq_id": "FQ-037",
+    "source_faq_id": "nlu",
+    "intent_ids": "I041",
+    "lexicon_ids": "CV-043|CV-104|MM-165",
+    "category": "Support",
+    "question_fr": "Je veux parler à un conseiller.",
+    "answer_fr": "Dites « Parler à un agent » ou composez le 222.",
+    "question_fang_ntumu": [
+      "Ma kùmù kobo ya un agent.",
+      "Ma kùmù louai 222."
+    ],
+    "answer_fang_ntumu": "O-ne kobo « Parler à un agent ». O-ne louai 222.",
+    "question_punu_ngounie": "Ni rondi u vose conseiller.",
+    "answer_punu_ngounie": "Wu vose « Parler à un agent », to wu nèngile 222.",
+    "status": "draft",
+    "source_url": "https://www.moov-africa.ga",
+    "audio_id": "fq_fr_037"
+  },
+  {
+    "faq_id": "FQ-038",
+    "source_faq_id": "seed",
+    "intent_ids": "",
+    "lexicon_ids": "MM-008|MM-109",
+    "category": "Télécom",
+    "question_fr": "Que sont les forfaits Heures Liberté ?",
+    "answer_fr": "Appels au Gabon, data et SMS. Activation : *222*3*1# ou Moov Money *555*4*2#. Exemples de prix : voir la page officielle, ne pas inventer d’autres tarifs.",
+    "question_fang_ntumu": [
+      "Heures Liberté be ne zé?",
+      "Dzie neuh ? Heures Liberté"
+    ],
+    "answer_fang_ntumu": "Be forfaits Heures Liberté: o-ne kobo e si Gabon, data, SMS. Activation: *222*3*1#, gue-ki Moov Money *555*4*2#.",
+    "question_punu_ngounie": "Yine yi Heures Liberté?",
+    "answer_punu_ngounie": "Heures Liberté yi ve u vose ô Gabon, data to SMS. Activation : *222*3*1# to Moov Money *555*4*2#.",
+    "status": "draft",
+    "source_url": "https://www.moov-africa.ga",
+    "audio_id": "fq_fr_038"
+  },
+  {
+    "faq_id": "FQ-039",
+    "source_faq_id": "nlu",
+    "intent_ids": "",
+    "lexicon_ids": "CV-083|CV-084|CV-085",
+    "category": "language",
+    "question_fr": "Peux-tu parler fang ou yipunu ?",
+    "answer_fr": "En fang, Ayem s’appuie sur un corpus validé. En yipunu, salutations reconnues ; le fond métier reste en français tant que le linguiste n’a pas validé ce lot draft.",
+    "question_fang_ntumu": [
+      "Ye o-ne kobo fang, gue-ki yipunu?",
+      "O-ne kobo fang yè?"
+    ],
+    "answer_fang_ntumu": "Ma kobo fang, ya corpus validé. Yipunu: Mbolo, Matondu. Dzam Moov Money, ma kobo foulassi, eyong linguiste a se ve.",
+    "question_punu_ngounie": "Wu vosi fang to yipunu?",
+    "answer_punu_ngounie": "Fang : corpus validé. Yipunu : mbolu, matondu ; bime Moov Money ni vosi foulassi nge linguiste a gé singe.",
+    "status": "draft",
+    "source_url": "",
+    "audio_id": "fq_fr_039"
+  },
+  {
+    "faq_id": "FQ-040",
+    "source_faq_id": "Q003",
+    "intent_ids": "I020",
+    "lexicon_ids": "MM-054",
+    "category": "Compte",
+    "question_fr": "Le compte doit-il être actif pour payer en ligne ?",
+    "answer_fr": "Oui, le compte utilisé pour le paiement doit être actif.",
+    "question_fang_ntumu": [
+      "Ye compte e ne actif, eyong yaan internet?",
+      "Compte e ne actif yè, eyong yaan?"
+    ],
+    "answer_fang_ntumu": "O-oué! Compte ya yaan, e ne actif.",
+    "question_punu_ngounie": "Compte yi actif nge paiement va internet?",
+    "answer_punu_ngounie": "Yi. Compte ya paiement yi actif.",
+    "status": "draft",
+    "source_url": "https://moovmoney.ga/moov-money-online-client/",
+    "audio_id": "fq_fr_040"
+  }
+]

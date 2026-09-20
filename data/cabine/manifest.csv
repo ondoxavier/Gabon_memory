@@ -1,0 +1,809 @@
+audio_id,wav_relpath,source,source_id,role,language,split,keep_fr,transcript,lemma_fr,status
+mm_fr_001,wav/{speaker}/mm_fr_001.wav,metier,MM-001,example,fr,gold,true,Moov Money.,Moov Money,keep_fr
+mm_fang_001,wav/{speaker}/mm_fang_001.wav,metier,MM-001,example,fang,gold,true,Moov Money.,Moov Money,keep_fr
+mm_fr_002,wav/{speaker}/mm_fr_002.wav,metier,MM-002,example,fr,gold,true,Moov Africa.,Moov Africa,keep_fr
+mm_fang_002,wav/{speaker}/mm_fang_002.wav,metier,MM-002,example,fang,gold,true,Moov Africa.,Moov Africa,keep_fr
+mm_fr_003,wav/{speaker}/mm_fr_003.wav,metier,MM-003,example,fr,gold,true,Gabon Telecom.,Gabon Telecom,keep_fr
+mm_fang_003,wav/{speaker}/mm_fang_003.wav,metier,MM-003,example,fang,gold,true,Gabon Telecom.,Gabon Telecom,keep_fr
+mm_fr_004,wav/{speaker}/mm_fr_004.wav,metier,MM-004,example,fr,gold,true,Ayem.,Ayem,keep_fr
+mm_fang_004,wav/{speaker}/mm_fang_004.wav,metier,MM-004,example,fang,gold,true,Ayem.,Ayem,keep_fr
+mm_fr_005,wav/{speaker}/mm_fr_005.wav,metier,MM-005,example,fr,gold,true,Moov Assist.,Moov Assist,keep_fr
+mm_fang_005,wav/{speaker}/mm_fang_005.wav,metier,MM-005,example,fang,gold,true,Moov Assist.,Moov Assist,keep_fr
+mm_fr_006,wav/{speaker}/mm_fr_006.wav,metier,MM-006,example,fr,gold,true,MyMoov.,MyMoov,keep_fr
+mm_fang_006,wav/{speaker}/mm_fang_006.wav,metier,MM-006,example,fang,gold,true,MyMoov.,MyMoov,keep_fr
+mm_fr_007,wav/{speaker}/mm_fr_007.wav,metier,MM-007,example,fr,gold,true,Mobile Money.,Mobile Money,keep_fr
+mm_fang_007,wav/{speaker}/mm_fang_007.wav,metier,MM-007,example,fang,gold,true,Mobile Money.,Mobile Money,keep_fr
+mm_fr_008,wav/{speaker}/mm_fr_008.wav,metier,MM-008,example,fr,gold,true,Heures Liberté.,Heures Liberté,keep_fr
+mm_fang_008,wav/{speaker}/mm_fang_008.wav,metier,MM-008,example,fang,gold,true,Heures Liberté.,Heures Liberté,keep_fr
+mm_fr_009,wav/{speaker}/mm_fr_009.wav,metier,MM-009,example,fr,gold,true,SpeedBox.,SpeedBox,keep_fr
+mm_fang_009,wav/{speaker}/mm_fang_009.wav,metier,MM-009,example,fang,gold,true,SpeedBox.,SpeedBox,keep_fr
+mm_fr_010,wav/{speaker}/mm_fr_010.wav,metier,MM-010,example,fr,gold,true,Moov Money Online.,Moov Money Online,keep_fr
+mm_fang_010,wav/{speaker}/mm_fang_010.wav,metier,MM-010,example,fang,gold,true,Moov Money Online.,Moov Money Online,keep_fr
+mm_fr_011,wav/{speaker}/mm_fr_011.wav,metier,MM-011,example,fr,gold,true,PayXpress.,PayXpress,keep_fr
+mm_fang_011,wav/{speaker}/mm_fang_011.wav,metier,MM-011,example,fang,gold,true,PayXpress.,PayXpress,keep_fr
+mm_fr_012,wav/{speaker}/mm_fr_012.wav,metier,MM-012,example,fr,gold,true,GIMACPAY.,GIMACPAY,keep_fr
+mm_fang_012,wav/{speaker}/mm_fang_012.wav,metier,MM-012,example,fang,gold,true,GIMACPAY.,GIMACPAY,keep_fr
+mm_fr_013,wav/{speaker}/mm_fr_013.wav,metier,MM-013,example,fr,gold,true,MobileDan.,MobileDan,keep_fr
+mm_fang_013,wav/{speaker}/mm_fang_013.wav,metier,MM-013,example,fang,gold,true,MobileDan.,MobileDan,keep_fr
+mm_fr_014,wav/{speaker}/mm_fr_014.wav,metier,MM-014,example,fr,gold,true,SEEG.,SEEG,keep_fr
+mm_fang_014,wav/{speaker}/mm_fang_014.wav,metier,MM-014,example,fang,gold,true,SEEG.,SEEG,keep_fr
+mm_fr_015,wav/{speaker}/mm_fr_015.wav,metier,MM-015,example,fr,gold,true,EDAN.,EDAN,keep_fr
+mm_fang_015,wav/{speaker}/mm_fang_015.wav,metier,MM-015,example,fang,gold,true,EDAN.,EDAN,keep_fr
+mm_fr_016,wav/{speaker}/mm_fr_016.wav,metier,MM-016,example,fr,gold,true,Canal plus.,Canal+,keep_fr
+mm_fang_016,wav/{speaker}/mm_fang_016.wav,metier,MM-016,example,fang,gold,true,Canal plus.,Canal+,keep_fr
+mm_fr_017,wav/{speaker}/mm_fr_017.wav,metier,MM-017,example,fr,gold,true,SATCON.,SATCON,keep_fr
+mm_fang_017,wav/{speaker}/mm_fang_017.wav,metier,MM-017,example,fang,gold,true,SATCON.,SATCON,keep_fr
+mm_fr_018,wav/{speaker}/mm_fr_018.wav,metier,MM-018,example,fr,gold,true,Campus France.,Campus France,keep_fr
+mm_fang_018,wav/{speaker}/mm_fang_018.wav,metier,MM-018,example,fang,gold,true,Campus France.,Campus France,keep_fr
+mm_fr_019,wav/{speaker}/mm_fr_019.wav,metier,MM-019,example,fr,gold,true,UBA.,UBA,keep_fr
+mm_fang_019,wav/{speaker}/mm_fang_019.wav,metier,MM-019,example,fang,gold,true,UBA.,UBA,keep_fr
+mm_fr_020,wav/{speaker}/mm_fr_020.wav,metier,MM-020,example,fr,gold,true,BGFI.,BGFI,keep_fr
+mm_fang_020,wav/{speaker}/mm_fang_020.wav,metier,MM-020,example,fang,gold,true,BGFI.,BGFI,keep_fr
+mm_fr_021,wav/{speaker}/mm_fr_021.wav,metier,MM-021,example,fr,gold,true,Visa.,Visa,keep_fr
+mm_fang_021,wav/{speaker}/mm_fang_021.wav,metier,MM-021,example,fang,gold,true,Visa.,Visa,keep_fr
+mm_fr_022,wav/{speaker}/mm_fr_022.wav,metier,MM-022,example,fr,gold,true,Revendeur Plus.,Revendeur Plus,keep_fr
+mm_fang_022,wav/{speaker}/mm_fang_022.wav,metier,MM-022,example,fang,gold,true,Revendeur Plus.,Revendeur Plus,keep_fr
+mm_fr_023,wav/{speaker}/mm_fr_023.wav,metier,MM-023,example,fr,gold,true,Étoile cinq cinq cinq dièse.,*555#,keep_fr
+mm_fang_023,wav/{speaker}/mm_fang_023.wav,metier,MM-023,example,fang,gold,true,Étoile cinq cinq cinq dièse.,*555#,keep_fr
+mm_fr_024,wav/{speaker}/mm_fr_024.wav,metier,MM-024,example,fr,gold,true,Étoile deux deux deux dièse.,*222#,keep_fr
+mm_fang_024,wav/{speaker}/mm_fang_024.wav,metier,MM-024,example,fang,gold,true,Étoile deux deux deux dièse.,*222#,keep_fr
+mm_fr_025,wav/{speaker}/mm_fr_025.wav,metier,MM-025,example,fr,gold,true,Étoile cinq cinq cinq étoile quatre dièse.,*555*4#,keep_fr
+mm_fang_025,wav/{speaker}/mm_fang_025.wav,metier,MM-025,example,fang,gold,true,Étoile cinq cinq cinq étoile quatre dièse.,*555*4#,keep_fr
+mm_fr_026,wav/{speaker}/mm_fr_026.wav,metier,MM-026,example,fr,gold,true,Étoile cinq cinq cinq étoile quatre étoile deux dièse.,*555*4*2#,keep_fr
+mm_fang_026,wav/{speaker}/mm_fang_026.wav,metier,MM-026,example,fang,gold,true,Étoile cinq cinq cinq étoile quatre étoile deux dièse.,*555*4*2#,keep_fr
+mm_fr_027,wav/{speaker}/mm_fr_027.wav,metier,MM-027,example,fr,gold,true,Étoile cinq cinq cinq étoile cinq dièse.,*555*5#,keep_fr
+mm_fang_027,wav/{speaker}/mm_fang_027.wav,metier,MM-027,example,fang,gold,true,Étoile cinq cinq cinq étoile cinq dièse.,*555*5#,keep_fr
+mm_fr_028,wav/{speaker}/mm_fr_028.wav,metier,MM-028,example,fr,gold,true,Étoile cinq cinq cinq étoile six dièse.,*555*6#,keep_fr
+mm_fang_028,wav/{speaker}/mm_fang_028.wav,metier,MM-028,example,fang,gold,true,Étoile cinq cinq cinq étoile six dièse.,*555*6#,keep_fr
+mm_fr_029,wav/{speaker}/mm_fr_029.wav,metier,MM-029,example,fr,gold,true,Étoile deux deux deux étoile trois étoile un dièse.,*222*3*1#,keep_fr
+mm_fang_029,wav/{speaker}/mm_fang_029.wav,metier,MM-029,example,fang,gold,true,Étoile deux deux deux étoile trois étoile un dièse.,*222*3*1#,keep_fr
+mm_fr_030,wav/{speaker}/mm_fr_030.wav,metier,MM-030,example,fr,gold,true,Deux deux deux.,222,keep_fr
+mm_fang_030,wav/{speaker}/mm_fang_030.wav,metier,MM-030,example,fang,gold,true,Deux deux deux.,222,keep_fr
+mm_fr_031,wav/{speaker}/mm_fr_031.wav,metier,MM-031,example,fr,gold,true,"Plus deux quatre un, onze soixante-dix-neuf vingt-deux zéro zéro.",+241 11 79 22 00,keep_fr
+mm_fang_031,wav/{speaker}/mm_fang_031.wav,metier,MM-031,example,fang,gold,true,"Plus deux quatre un, onze soixante-dix-neuf vingt-deux zéro zéro.",+241 11 79 22 00,keep_fr
+mm_fr_032,wav/{speaker}/mm_fr_032.wav,metier,MM-032,example,fr,gold,true,Contact arobase moov-africa point g a.,contact@moov-africa.ga,keep_fr
+mm_fang_032,wav/{speaker}/mm_fang_032.wav,metier,MM-032,example,fang,gold,true,Contact arobase moov-africa point g a.,contact@moov-africa.ga,keep_fr
+mm_fr_033,wav/{speaker}/mm_fr_033.wav,metier,MM-033,example,fr,gold,true,Moov-africa point g a.,moov-africa.ga,keep_fr
+mm_fang_033,wav/{speaker}/mm_fang_033.wav,metier,MM-033,example,fang,gold,true,Moov-africa point g a.,moov-africa.ga,keep_fr
+mm_fr_034,wav/{speaker}/mm_fr_034.wav,metier,MM-034,example,fr,gold,true,Moov-money point g a.,moovmoney.ga,keep_fr
+mm_fang_034,wav/{speaker}/mm_fang_034.wav,metier,MM-034,example,fang,gold,true,Moov-money point g a.,moovmoney.ga,keep_fr
+mm_fr_035,wav/{speaker}/mm_fr_035.wav,metier,MM-035,example,fr,gold,true,Francs C F A.,FCFA,keep_fr
+mm_fang_035,wav/{speaker}/mm_fang_035.wav,metier,MM-035,example,fang,gold,true,Francs C F A.,FCFA,keep_fr
+mm_fr_036,wav/{speaker}/mm_fr_036.wav,metier,MM-036,example,fr,gold,true,Cinq Go.,Go,keep_fr
+mm_fang_036,wav/{speaker}/mm_fang_036.wav,metier,MM-036,example,fang,gold,true,Cinq Go.,Go,keep_fr
+mm_fr_037,wav/{speaker}/mm_fr_037.wav,metier,MM-037,example,fr,gold,true,Deux cents Mo.,Mo,keep_fr
+mm_fang_037,wav/{speaker}/mm_fang_037.wav,metier,MM-037,example,fang,gold,true,Deux cents Mo.,Mo,keep_fr
+mm_fr_038,wav/{speaker}/mm_fr_038.wav,metier,MM-038,example,fr,gold,true,S M S.,SMS,keep_fr
+mm_fang_038,wav/{speaker}/mm_fang_038.wav,metier,MM-038,example,fang,gold,true,S M S.,SMS,keep_fr
+mm_fr_039,wav/{speaker}/mm_fr_039.wav,metier,MM-039,example,fr,gold,true,Code PIN.,PIN,keep_fr
+mm_fang_039,wav/{speaker}/mm_fang_039.wav,metier,MM-039,example,fang,gold,true,Code PIN.,PIN,keep_fr
+mm_fr_040,wav/{speaker}/mm_fr_040.wav,metier,MM-040,example,fr,gold,true,Code PUK.,PUK,keep_fr
+mm_fang_040,wav/{speaker}/mm_fang_040.wav,metier,MM-040,example,fang,gold,true,Code PUK.,PUK,keep_fr
+mm_fr_041,wav/{speaker}/mm_fr_041.wav,metier,MM-041,example,fr,gold,true,O T P.,OTP,keep_fr
+mm_fang_041,wav/{speaker}/mm_fang_041.wav,metier,MM-041,example,fang,gold,true,O T P.,OTP,keep_fr
+mm_fr_042,wav/{speaker}/mm_fr_042.wav,metier,MM-042,example,fr,gold,true,U S S D.,USSD,keep_fr
+mm_fang_042,wav/{speaker}/mm_fang_042.wav,metier,MM-042,example,fang,gold,true,U S S D.,USSD,keep_fr
+mm_fr_043,wav/{speaker}/mm_fr_043.wav,metier,MM-043,example,fr,gold,true,A D S L.,ADSL,keep_fr
+mm_fang_043,wav/{speaker}/mm_fang_043.wav,metier,MM-043,example,fang,gold,true,A D S L.,ADSL,keep_fr
+mm_fr_044,wav/{speaker}/mm_fr_044.wav,metier,MM-044,example,fr,gold,true,DUO.,DUO,keep_fr
+mm_fang_044,wav/{speaker}/mm_fang_044.wav,metier,MM-044,example,fang,gold,true,DUO.,DUO,keep_fr
+mm_fr_045,wav/{speaker}/mm_fr_045.wav,metier,MM-045,example,fr,gold,true,F T T H.,FTTH,keep_fr
+mm_fang_045,wav/{speaker}/mm_fang_045.wav,metier,MM-045,example,fang,gold,true,F T T H.,FTTH,keep_fr
+mm_fr_046,wav/{speaker}/mm_fr_046.wav,metier,MM-046,example,fr,gold,true,Quatre G plus.,4G+,keep_fr
+mm_fang_046,wav/{speaker}/mm_fang_046.wav,metier,MM-046,example,fang,gold,true,Quatre G plus.,4G+,keep_fr
+mm_fr_047,wav/{speaker}/mm_fr_047.wav,metier,MM-047,example,fr,gold,true,U V.,UV,keep_fr
+mm_fang_047,wav/{speaker}/mm_fang_047.wav,metier,MM-047,example,fang,gold,true,U V.,UV,keep_fr
+mm_fr_048,wav/{speaker}/mm_fr_048.wav,metier,MM-048,example,fr,gold,true,A P I.,API,keep_fr
+mm_fang_048,wav/{speaker}/mm_fang_048.wav,metier,MM-048,example,fang,gold,true,A P I.,API,keep_fr
+mm_fr_049,wav/{speaker}/mm_fr_049.wav,metier,MM-049,example,fr,gold,true,K Y C.,KYC,keep_fr
+mm_fang_049,wav/{speaker}/mm_fang_049.wav,metier,MM-049,example,fang,gold,true,K Y C.,KYC,keep_fr
+mm_fr_050,wav/{speaker}/mm_fr_050.wav,metier,MM-050,example,fr,gold,true,Validez avec votre code PIN.,code PIN,keep_fr
+mm_fang_050,wav/{speaker}/mm_fang_050.wav,metier,MM-050,example,fang,gold,true,Validez avec votre code PIN.,code PIN,keep_fr
+mm_fr_051,wav/{speaker}/mm_fr_051.wav,metier,MM-051,example,fr,draft,false,Je veux ouvrir un compte Moov Money.,compte Moov Money,draft
+mm_fang_051,wav/{speaker}/mm_fang_051.wav,metier,MM-051,example,fang,draft,false,Ma kùmù ùaie compte Moov Money.,compte Moov Money,draft
+mm_fr_052,wav/{speaker}/mm_fr_052.wav,metier,MM-052,example,fr,draft,false,Comment ouvrir un compte Moov Money ?,ouvrir un compte,draft
+mm_fang_052,wav/{speaker}/mm_fang_052.wav,metier,MM-052,example,fang,draft,false,Ma kùmù ùaie compte Moov Money,ouvrir un compte,draft
+mm_fr_053,wav/{speaker}/mm_fr_053.wav,metier,MM-053,example,fr,draft,false,Comment activer mon compte ?,activer un compte,draft
+mm_fang_053,wav/{speaker}/mm_fang_053.wav,metier,MM-053,example,fang,draft,false,"Ba veu compte actif, yaah sanglé bissap yè?",activer un compte,draft
+mm_fr_054,wav/{speaker}/mm_fr_054.wav,metier,MM-054,example,fr,draft,false,Le compte doit-il être actif ?,compte actif,draft
+mm_fang_054,wav/{speaker}/mm_fang_054.wav,metier,MM-054,example,fang,draft,false,"Ye compte, ayienn, wùlù? eyong ba yienn, yaann, en ligne??",compte actif,draft
+mm_fr_055,wav/{speaker}/mm_fr_055.wav,metier,MM-055,example,fr,draft,false,Il faut une SIM identifiée à mon nom.,SIM identifiée,draft
+mm_fang_055,wav/{speaker}/mm_fang_055.wav,metier,MM-055,example,fang,draft,false,O bele SIM identifiée.,SIM identifiée,draft
+mm_fr_056,wav/{speaker}/mm_fr_056.wav,metier,MM-056,example,fr,draft,false,Quels documents faut-il pour devenir client ?,pièce d'identité,draft
+mm_fang_056,wav/{speaker}/mm_fang_056.wav,metier,MM-056,example,fang,draft,false,O bele pièce d'identité.,pièce d'identité,draft
+mm_fr_057,wav/{speaker}/mm_fr_057.wav,metier,MM-057,example,fr,draft,false,Je veux devenir client Moov Money.,devenir client,draft
+mm_fang_057,wav/{speaker}/mm_fang_057.wav,metier,MM-057,example,fang,draft,false,Ma kùmù ne client.,devenir client,draft
+mm_fr_058,wav/{speaker}/mm_fr_058.wav,metier,MM-058,example,fr,draft,false,Puis-je ouvrir mon compte en ligne ?,en ligne,draft
+mm_fang_058,wav/{speaker}/mm_fang_058.wav,metier,MM-058,example,fang,draft,false,O ne ùaie compte ai internet?,en ligne,draft
+mm_fr_059,wav/{speaker}/mm_fr_059.wav,metier,MM-059,example,fr,draft,false,Je peux ouvrir le compte en agence.,en agence,draft
+mm_fang_059,wav/{speaker}/mm_fang_059.wav,metier,MM-059,example,fang,draft,false,O ne ke ai agence.,en agence,draft
+mm_fr_060,wav/{speaker}/mm_fr_060.wav,metier,MM-060,example,fr,draft,false,J’ai reçu un mot de passe temporaire.,mot de passe temporaire,draft
+mm_fang_060,wav/{speaker}/mm_fang_060.wav,metier,MM-060,example,fang,draft,false,Ma kusi mot de passe temporaire.,mot de passe temporaire,draft
+mm_fr_061,wav/{speaker}/mm_fr_061.wav,metier,MM-061,example,fr,draft,false,Comment changer mon code PIN ?,changer le code PIN,draft
+mm_fang_061,wav/{speaker}/mm_fang_061.wav,metier,MM-061,example,fang,draft,false,"Ba veu compte actif, yaah sanglé bissap yè?",changer le code PIN,draft
+mm_fr_062,wav/{speaker}/mm_fr_062.wav,metier,MM-062,example,fr,draft,false,J’ai oublié mon code PIN.,PIN oublié,draft
+mm_fang_062,wav/{speaker}/mm_fang_062.wav,metier,MM-062,example,fang,draft,false,Ma se yem code PIN. Ma louai 222.,PIN oublié,draft
+mm_fr_063,wav/{speaker}/mm_fr_063.wav,metier,MM-063,example,fr,draft,false,Mon compte Moov Money est bloqué.,compte bloqué,draft
+mm_fang_063,wav/{speaker}/mm_fang_063.wav,metier,MM-063,example,fang,draft,false,Compte wom e ne bloqué. Ma louai 222.,compte bloqué,draft
+mm_fr_064,wav/{speaker}/mm_fr_064.wav,metier,MM-064,example,fr,draft,false,Ma SIM est bloquée.,SIM bloquée,draft
+mm_fang_064,wav/{speaker}/mm_fang_064.wav,metier,MM-064,example,fang,draft,false,SIM wom e ne bloquée.,SIM bloquée,draft
+mm_fr_065,wav/{speaker}/mm_fr_065.wav,metier,MM-065,example,fr,draft,false,Je dois définir un nouveau code secret.,code secret,draft
+mm_fang_065,wav/{speaker}/mm_fang_065.wav,metier,MM-065,example,fang,draft,false,O se kobo code secret ai bote.,code secret,draft
+mm_fr_066,wav/{speaker}/mm_fr_066.wav,metier,MM-066,example,fr,draft,false,Quel est mon solde Moov Money ?,solde,draft
+mm_fang_066,wav/{speaker}/mm_fang_066.wav,metier,MM-066,example,fang,draft,false,Eh solde wôme a ne tant yè?,solde,draft
+mm_fr_067,wav/{speaker}/mm_fr_067.wav,metier,MM-067,example,fr,draft,false,Je veux consulter mon solde.,consulter le solde,draft
+mm_fang_067,wav/{speaker}/mm_fang_067.wav,metier,MM-067,example,fang,draft,false,Ma kùmù yen solde.,consulter le solde,draft
+mm_fr_068,wav/{speaker}/mm_fr_068.wav,metier,MM-068,example,fr,draft,false,Montre-moi l’historique de mes paiements.,historique,draft
+mm_fang_068,wav/{speaker}/mm_fang_068.wav,metier,MM-068,example,fang,draft,false,Ma kùmù yen historique.,historique,draft
+mm_fr_069,wav/{speaker}/mm_fr_069.wav,metier,MM-069,example,fr,draft,false,Cette transaction a échoué.,transaction,draft
+mm_fang_069,wav/{speaker}/mm_fang_069.wav,metier,MM-069,example,fang,draft,false,Transaction e se ke.,transaction,draft
+mm_fr_070,wav/{speaker}/mm_fr_070.wav,metier,MM-070,example,fr,draft,false,Vérifiez le récapitulatif puis confirmez.,confirmation,draft
+mm_fang_070,wav/{speaker}/mm_fang_070.wav,metier,MM-070,example,fang,draft,false,"O yen récapitulatif, o ve confirmation.",confirmation,draft
+mm_fr_071,wav/{speaker}/mm_fr_071.wav,metier,MM-071,example,fr,draft,false,Vérifiez le récapitulatif.,récapitulatif,draft
+mm_fang_071,wav/{speaker}/mm_fang_071.wav,metier,MM-071,example,fang,draft,false,O yen récapitulatif.,récapitulatif,draft
+mm_fr_072,wav/{speaker}/mm_fr_072.wav,metier,MM-072,example,fr,draft,false,Validez l’opération.,valider,draft
+mm_fang_072,wav/{speaker}/mm_fang_072.wav,metier,MM-072,example,fang,draft,false,O ve opération.,valider,draft
+mm_fr_073,wav/{speaker}/mm_fr_073.wav,metier,MM-073,example,fr,draft,false,Je veux annuler le transfert.,annuler,draft
+mm_fang_073,wav/{speaker}/mm_fang_073.wav,metier,MM-073,example,fang,draft,false,Ma se ve transfert.,annuler,draft
+mm_fr_074,wav/{speaker}/mm_fr_074.wav,metier,MM-074,example,fr,draft,false,Ouvrez le menu Moov Money.,menu,draft
+mm_fang_074,wav/{speaker}/mm_fang_074.wav,metier,MM-074,example,fang,draft,false,O-ne ùaie menu Moov Money.,menu,draft
+mm_fr_075,wav/{speaker}/mm_fr_075.wav,metier,MM-075,example,fr,draft,false,Je veux faire un transfert.,transfert,draft
+mm_fang_075,wav/{speaker}/mm_fang_075.wav,metier,MM-075,example,fang,draft,false,Ma kùmù lôme mwaan.,transfert,draft
+mm_fr_076,wav/{speaker}/mm_fr_076.wav,metier,MM-076,example,fr,draft,false,Comment faire un transfert national ?,transfert national,draft
+mm_fang_076,wav/{speaker}/mm_fang_076.wav,metier,MM-076,example,fang,draft,false,Ba lôme mwaan ai Gabon yè?,transfert national,draft
+mm_fr_077,wav/{speaker}/mm_fr_077.wav,metier,MM-077,example,fr,draft,false,Envoie de l’argent à ce numéro.,envoyer de l'argent,draft
+mm_fang_077,wav/{speaker}/mm_fang_077.wav,metier,MM-077,example,fang,draft,false,"Ba lôme mwaan, e si Gabon yè?",envoyer de l'argent,draft
+mm_fr_078,wav/{speaker}/mm_fr_078.wav,metier,MM-078,example,fr,draft,false,Saisissez le numéro du bénéficiaire.,bénéficiaire,draft
+mm_fang_078,wav/{speaker}/mm_fang_078.wav,metier,MM-078,example,fang,draft,false,O ve numéro ya mote a kusi.,bénéficiaire,draft
+mm_fr_079,wav/{speaker}/mm_fr_079.wav,metier,MM-079,example,fr,draft,false,Saisissez le numéro de téléphone.,numéro de téléphone,draft
+mm_fang_079,wav/{speaker}/mm_fang_079.wav,metier,MM-079,example,fang,draft,false,O ve numéro.,numéro de téléphone,draft
+mm_fr_080,wav/{speaker}/mm_fr_080.wav,metier,MM-080,example,fr,draft,false,Je me suis trompé de numéro.,se tromper de numéro,draft
+mm_fang_080,wav/{speaker}/mm_fang_080.wav,metier,MM-080,example,fang,draft,false,Me dzie kia ke gna bikang?,se tromper de numéro,draft
+mm_fr_081,wav/{speaker}/mm_fr_081.wav,metier,MM-081,example,fr,draft,false,Comment annuler un transfert ?,annuler un transfert,draft
+mm_fang_081,wav/{speaker}/mm_fang_081.wav,metier,MM-081,example,fang,draft,false,Me dzie kia ke gna bikang?,annuler un transfert,draft
+mm_fr_082,wav/{speaker}/mm_fr_082.wav,metier,MM-082,example,fr,draft,false,Je veux un transfert CEMAC.,transfert CEMAC,draft
+mm_fang_082,wav/{speaker}/mm_fang_082.wav,metier,MM-082,example,fang,draft,false,Ma kùmù transfert CEMAC.,transfert CEMAC,draft
+mm_fr_083,wav/{speaker}/mm_fr_083.wav,metier,MM-083,example,fr,draft,false,Comment envoyer de l’argent à l’étranger ?,transfert international,draft
+mm_fang_083,wav/{speaker}/mm_fang_083.wav,metier,MM-083,example,fang,draft,false,Ba lôme mwaan ai étranger yè?,transfert international,draft
+mm_fr_084,wav/{speaker}/mm_fr_084.wav,metier,MM-084,example,fr,draft,false,Envoie de l’argent au Cameroun.,Cameroun,draft
+mm_fang_084,wav/{speaker}/mm_fang_084.wav,metier,MM-084,example,fang,draft,false,Ma lôme mwaan ai Cameroun.,Cameroun,draft
+mm_fr_085,wav/{speaker}/mm_fr_085.wav,metier,MM-085,example,fr,draft,false,Sélectionnez le pays.,pays,draft
+mm_fang_085,wav/{speaker}/mm_fang_085.wav,metier,MM-085,example,fang,draft,false,O ve si.,pays,draft
+mm_fr_086,wav/{speaker}/mm_fr_086.wav,metier,MM-086,example,fr,draft,false,Sélectionnez l’opérateur.,opérateur,draft
+mm_fang_086,wav/{speaker}/mm_fang_086.wav,metier,MM-086,example,fang,draft,false,O ve opérateur.,opérateur,draft
+mm_fr_087,wav/{speaker}/mm_fr_087.wav,metier,MM-087,example,fr,draft,false,Comment recevoir de l’argent de l’étranger ?,recevoir de l'argent,draft
+mm_fang_087,wav/{speaker}/mm_fang_087.wav,metier,MM-087,example,fang,draft,false,"Ye beu,  ne me lôme mwaan, ène-tii ataann?",recevoir de l'argent,draft
+mm_fr_088,wav/{speaker}/mm_fr_088.wav,metier,MM-088,example,fr,draft,false,Je veux recevoir une remittance.,remittance,draft
+mm_fang_088,wav/{speaker}/mm_fang_088.wav,metier,MM-088,example,fang,draft,false,Ma kùmù remittance.,remittance,draft
+mm_fr_089,wav/{speaker}/mm_fr_089.wav,metier,MM-089,example,fr,draft,false,Quels partenaires peuvent m’envoyer de l’argent ?,partenaire,draft
+mm_fang_089,wav/{speaker}/mm_fang_089.wav,metier,MM-089,example,fang,draft,false,Be partenaire be ne za?,partenaire,draft
+mm_fr_090,wav/{speaker}/mm_fr_090.wav,metier,MM-090,example,fr,draft,false,L’argent vient de l’étranger.,étranger,draft
+mm_fang_090,wav/{speaker}/mm_fang_090.wav,metier,MM-090,example,fang,draft,false,Mwan e so ai étranger.,étranger,draft
+mm_fr_091,wav/{speaker}/mm_fr_091.wav,metier,MM-091,example,fr,draft,false,Où puis-je déposer de l’argent ?,dépôt,draft
+mm_fang_091,wav/{speaker}/mm_fang_091.wav,metier,MM-091,example,fang,draft,false,"Ye Dépôt, a-ne, à zeuzeux?",dépôt,draft
+mm_fr_092,wav/{speaker}/mm_fr_092.wav,metier,MM-092,example,fr,draft,false,Je veux déposer de l’argent.,déposer,draft
+mm_fang_092,wav/{speaker}/mm_fang_092.wav,metier,MM-092,example,fang,draft,false,Ma kùmù ve mwan ai agent.,déposer,draft
+mm_fr_093,wav/{speaker}/mm_fr_093.wav,metier,MM-093,example,fr,draft,false,Je dépose chez un agent.,agent,draft
+mm_fang_093,wav/{speaker}/mm_fang_093.wav,metier,MM-093,example,fang,draft,false,Ma ke ai agent.,agent,draft
+mm_fr_094,wav/{speaker}/mm_fr_094.wav,metier,MM-094,example,fr,draft,false,Saisissez le code de l’agent.,code agent,draft
+mm_fang_094,wav/{speaker}/mm_fang_094.wav,metier,MM-094,example,fang,draft,false,O ve code agent.,code agent,draft
+mm_fr_095,wav/{speaker}/mm_fr_095.wav,metier,MM-095,example,fr,draft,false,Je veux faire un retrait.,retrait,draft
+mm_fang_095,wav/{speaker}/mm_fang_095.wav,metier,MM-095,example,fang,draft,false,"A-gnon mwann, a ne tant yè?",retrait,draft
+mm_fr_096,wav/{speaker}/mm_fr_096.wav,metier,MM-096,example,fr,draft,false,Je veux retirer de l’argent.,retirer,draft
+mm_fang_096,wav/{speaker}/mm_fang_096.wav,metier,MM-096,example,fang,draft,false,Ma kùmù kusi mwan.,retirer,draft
+mm_fr_097,wav/{speaker}/mm_fr_097.wav,metier,MM-097,example,fr,draft,false,Comment faire un retrait d’espèces ?,retrait d'espèces,draft
+mm_fang_097,wav/{speaker}/mm_fang_097.wav,metier,MM-097,example,fang,draft,false,Nge ve retrait d'espèces?,retrait d'espèces,draft
+mm_fr_098,wav/{speaker}/mm_fr_098.wav,metier,MM-098,example,fr,draft,false,Quels sont les frais de retrait ?,frais,draft
+mm_fang_098,wav/{speaker}/mm_fang_098.wav,metier,MM-098,example,fang,draft,false,Frais ya retrait e ne ve?,frais,draft
+mm_fr_099,wav/{speaker}/mm_fr_099.wav,metier,MM-099,example,fr,draft,false,Quel est le tarif d’un transfert ?,tarif,draft
+mm_fang_099,wav/{speaker}/mm_fang_099.wav,metier,MM-099,example,fang,draft,false,Tarif ya transfert e ne ve?,tarif,draft
+mm_fr_100,wav/{speaker}/mm_fr_100.wav,metier,MM-100,example,fr,draft,false,Consultez la grille tarifaire.,grille tarifaire,draft
+mm_fang_100,wav/{speaker}/mm_fang_100.wav,metier,MM-100,example,fang,draft,false,O yen grille tarifaire ai moovmoney.ga.,grille tarifaire,draft
+mm_fr_101,wav/{speaker}/mm_fr_101.wav,metier,MM-101,example,fr,draft,false,Le dépôt est-il gratuit ?,gratuit,draft
+mm_fang_101,wav/{speaker}/mm_fang_101.wav,metier,MM-101,example,fang,draft,false,Dépôt e se kobo mwan?,gratuit,draft
+mm_fr_102,wav/{speaker}/mm_fr_102.wav,metier,MM-102,example,fr,draft,false,Les frais sont un pourcentage.,pourcentage,draft
+mm_fang_102,wav/{speaker}/mm_fang_102.wav,metier,MM-102,example,fang,draft,false,Frais e ne pourcentage.,pourcentage,draft
+mm_fr_103,wav/{speaker}/mm_fr_103.wav,metier,MM-103,example,fr,draft,false,Les frais dépendent de la tranche.,tranche,draft
+mm_fang_103,wav/{speaker}/mm_fang_103.wav,metier,MM-103,example,fang,draft,false,Frais e ke nge tranche.,tranche,draft
+mm_fr_104,wav/{speaker}/mm_fr_104.wav,metier,MM-104,example,fr,draft,false,C’est un forfait selon la tranche.,forfait tarifaire,draft
+mm_fang_104,wav/{speaker}/mm_fang_104.wav,metier,MM-104,example,fang,draft,false,E ne forfait tarifaire.,forfait tarifaire,draft
+mm_fr_105,wav/{speaker}/mm_fr_105.wav,metier,MM-105,example,fr,draft,false,Je veux une recharge.,recharge,draft
+mm_fang_105,wav/{speaker}/mm_fang_105.wav,metier,MM-105,example,fang,draft,false,Ma kùmù recharge.,recharge,draft
+mm_fr_106,wav/{speaker}/mm_fr_106.wav,metier,MM-106,example,fr,draft,false,Achète du crédit téléphonique.,crédit téléphonique,draft
+mm_fang_106,wav/{speaker}/mm_fang_106.wav,metier,MM-106,example,fang,draft,false,Ma sôme crédit.,crédit téléphonique,draft
+mm_fr_107,wav/{speaker}/mm_fr_107.wav,metier,MM-107,example,fr,draft,false,Je veux acheter du crédit.,acheter du crédit,draft
+mm_fang_107,wav/{speaker}/mm_fang_107.wav,metier,MM-107,example,fang,draft,false,Ma kùmù sôme crédit.,acheter du crédit,draft
+mm_fr_108,wav/{speaker}/mm_fr_108.wav,metier,MM-108,example,fr,draft,false,Recharge le numéro de ma mère.,recharger un tiers,draft
+mm_fang_108,wav/{speaker}/mm_fang_108.wav,metier,MM-108,example,fang,draft,false,"Ye me ne sôme crédit, akal mote fe?",recharger un tiers,draft
+mm_fr_109,wav/{speaker}/mm_fr_109.wav,metier,MM-109,example,fr,draft,false,Je veux un forfait.,forfait,draft
+mm_fang_109,wav/{speaker}/mm_fang_109.wav,metier,MM-109,example,fang,draft,false,Ma kùmù forfait.,forfait,draft
+mm_fr_110,wav/{speaker}/mm_fr_110.wav,metier,MM-110,example,fr,draft,false,Je veux un pass data.,pass data,draft
+mm_fang_110,wav/{speaker}/mm_fang_110.wav,metier,MM-110,example,fang,draft,false,"Ma kùmù sôme Pass Data, ba boh yè?",pass data,draft
+mm_fr_111,wav/{speaker}/mm_fr_111.wav,metier,MM-111,example,fr,draft,false,Je veux un pass voix.,pass voix,draft
+mm_fang_111,wav/{speaker}/mm_fang_111.wav,metier,MM-111,example,fang,draft,false,Ma kùmù pass voix.,pass voix,draft
+mm_fr_112,wav/{speaker}/mm_fr_112.wav,metier,MM-112,example,fr,draft,false,J’ai besoin d’internet.,internet,draft
+mm_fang_112,wav/{speaker}/mm_fang_112.wav,metier,MM-112,example,fang,draft,false,Ma kùmù internet.,internet,draft
+mm_fr_113,wav/{speaker}/mm_fr_113.wav,metier,MM-113,example,fr,draft,false,La recharge est pour moi-même.,soi-même,draft
+mm_fang_113,wav/{speaker}/mm_fang_113.wav,metier,MM-113,example,fang,draft,false,Recharge e ne a me.,soi-même,draft
+mm_fr_114,wav/{speaker}/mm_fr_114.wav,metier,MM-114,example,fr,draft,false,C’est pour un tiers.,tiers,draft
+mm_fang_114,wav/{speaker}/mm_fang_114.wav,metier,MM-114,example,fang,draft,false,E ne a mote affe.,tiers,draft
+mm_fr_115,wav/{speaker}/mm_fr_115.wav,metier,MM-115,example,fr,draft,false,Je veux payer une facture.,facture,draft
+mm_fang_115,wav/{speaker}/mm_fang_115.wav,metier,MM-115,example,fang,draft,false,Ma kùmù yaan facture.,facture,draft
+mm_fr_116,wav/{speaker}/mm_fr_116.wav,metier,MM-116,example,fr,draft,false,Paie ma facture.,payer une facture,draft
+mm_fang_116,wav/{speaker}/mm_fang_116.wav,metier,MM-116,example,fang,draft,false,Ma yaan facture SEEG.,payer une facture,draft
+mm_fr_117,wav/{speaker}/mm_fr_117.wav,metier,MM-117,example,fr,draft,false,Je veux acheter des unités EDAN.,unités EDAN,draft
+mm_fang_117,wav/{speaker}/mm_fang_117.wav,metier,MM-117,example,fang,draft,false,Ma kùmù unités EDAN.,unités EDAN,draft
+mm_fr_118,wav/{speaker}/mm_fr_118.wav,metier,MM-118,example,fr,draft,false,Le compteur est-il enregistré ?,compteur,draft
+mm_fang_118,wav/{speaker}/mm_fang_118.wav,metier,MM-118,example,fang,draft,false,Compteur e ne enregistré?,compteur,draft
+mm_fr_119,wav/{speaker}/mm_fr_119.wav,metier,MM-119,example,fr,draft,false,Saisissez la référence.,référence,draft
+mm_fang_119,wav/{speaker}/mm_fang_119.wav,metier,MM-119,example,fang,draft,false,O ve référence.,référence,draft
+mm_fr_120,wav/{speaker}/mm_fr_120.wav,metier,MM-120,example,fr,draft,false,Quel est le matricule ?,matricule,draft
+mm_fang_120,wav/{speaker}/mm_fang_120.wav,metier,MM-120,example,fang,draft,false,Matricule e ne za?,matricule,draft
+mm_fr_121,wav/{speaker}/mm_fr_121.wav,metier,MM-121,example,fr,draft,false,Je veux payer ma fibre.,fibre,draft
+mm_fang_121,wav/{speaker}/mm_fang_121.wav,metier,MM-121,example,fang,draft,false,Ma yaan fibre.,fibre,draft
+mm_fr_122,wav/{speaker}/mm_fr_122.wav,metier,MM-122,example,fr,draft,false,Saisissez le numéro fixe.,numéro fixe,draft
+mm_fang_122,wav/{speaker}/mm_fang_122.wav,metier,MM-122,example,fang,draft,false,O ve numéro fixe.,numéro fixe,draft
+mm_fr_123,wav/{speaker}/mm_fr_123.wav,metier,MM-123,example,fr,draft,false,Je veux renouveler mon abonnement.,réabonnement,draft
+mm_fang_123,wav/{speaker}/mm_fang_123.wav,metier,MM-123,example,fang,draft,false,Ma kùmù réabonnement Canal+.,réabonnement,draft
+mm_fr_124,wav/{speaker}/mm_fr_124.wav,metier,MM-124,example,fr,draft,false,Vérifiez le numéro de carte.,carte d'abonné,draft
+mm_fang_124,wav/{speaker}/mm_fang_124.wav,metier,MM-124,example,fang,draft,false,O yen numéro ya carte.,carte d'abonné,draft
+mm_fr_125,wav/{speaker}/mm_fr_125.wav,metier,MM-125,example,fr,draft,false,Je dois payer les frais de dossier.,frais de dossier,draft
+mm_fang_125,wav/{speaker}/mm_fang_125.wav,metier,MM-125,example,fang,draft,false,Ba yaan tant yè akal Campus France?,frais de dossier,draft
+mm_fr_126,wav/{speaker}/mm_fr_126.wav,metier,MM-126,example,fr,draft,false,Saisissez le numéro de dossier.,numéro de dossier,draft
+mm_fang_126,wav/{speaker}/mm_fang_126.wav,metier,MM-126,example,fang,draft,false,O ve numéro de dossier.,numéro de dossier,draft
+mm_fr_127,wav/{speaker}/mm_fr_127.wav,metier,MM-127,example,fr,draft,false,Je veux faire un paiement.,paiement,draft
+mm_fang_127,wav/{speaker}/mm_fang_127.wav,metier,MM-127,example,fang,draft,false,Ma kùmù paiement.,paiement,draft
+mm_fr_128,wav/{speaker}/mm_fr_128.wav,metier,MM-128,example,fr,draft,false,Comment payer sur un site avec Moov Money ?,paiement en ligne,draft
+mm_fang_128,wav/{speaker}/mm_fang_128.wav,metier,MM-128,example,fang,draft,false,Nge ve paiement ai internet?,paiement en ligne,draft
+mm_fr_129,wav/{speaker}/mm_fr_129.wav,metier,MM-129,example,fr,draft,false,Je veux payer ce marchand.,payer un marchand,draft
+mm_fang_129,wav/{speaker}/mm_fang_129.wav,metier,MM-129,example,fang,draft,false,Ba yaan yè eh mote akùann?,payer un marchand,draft
+mm_fr_130,wav/{speaker}/mm_fr_130.wav,metier,MM-130,example,fr,draft,false,Saisissez le code marchand.,code marchand,draft
+mm_fang_130,wav/{speaker}/mm_fang_130.wav,metier,MM-130,example,fang,draft,false,O ve code marchand.,code marchand,draft
+mm_fr_131,wav/{speaker}/mm_fr_131.wav,metier,MM-131,example,fr,draft,false,Mon paiement a été refusé.,paiement refusé,draft
+mm_fang_131,wav/{speaker}/mm_fang_131.wav,metier,MM-131,example,fang,draft,false,Amù zée me seki à yaann?,paiement refusé,draft
+mm_fr_132,wav/{speaker}/mm_fr_132.wav,metier,MM-132,example,fr,draft,false,Le paiement a échoué : solde insuffisant.,solde insuffisant,draft
+mm_fang_132,wav/{speaker}/mm_fang_132.wav,metier,MM-132,example,fang,draft,false,Solde e se abele.,solde insuffisant,draft
+mm_fr_133,wav/{speaker}/mm_fr_133.wav,metier,MM-133,example,fr,draft,false,Le site marchand est partenaire.,site marchand,draft
+mm_fang_133,wav/{speaker}/mm_fang_133.wav,metier,MM-133,example,fang,draft,false,Site marchand e ne partenaire.,site marchand,draft
+mm_fr_134,wav/{speaker}/mm_fr_134.wav,metier,MM-134,example,fr,draft,false,Vous recevez une demande de confirmation.,demande de confirmation,draft
+mm_fang_134,wav/{speaker}/mm_fang_134.wav,metier,MM-134,example,fang,draft,false,O kusi demande de confirmation.,demande de confirmation,draft
+mm_fr_135,wav/{speaker}/mm_fr_135.wav,metier,MM-135,example,fr,draft,false,Je veux relier mon compte UBA.,relier un compte,draft
+mm_fang_135,wav/{speaker}/mm_fang_135.wav,metier,MM-135,example,fang,draft,false,"Ye me ne ve compte UBA, e Moov Money etée?",relier un compte,draft
+mm_fr_136,wav/{speaker}/mm_fr_136.wav,metier,MM-136,example,fr,draft,false,Transfère de mon compte UBA vers Moov Money.,transfert vers Moov Money,draft
+mm_fang_136,wav/{speaker}/mm_fang_136.wav,metier,MM-136,example,fang,draft,false,Ma lôme mwaan ai Moov Money ai UBA.,transfert vers Moov Money,draft
+mm_fr_137,wav/{speaker}/mm_fr_137.wav,metier,MM-137,example,fr,draft,false,Mets mon argent Moov Money sur UBA.,transfert vers UBA,draft
+mm_fang_137,wav/{speaker}/mm_fang_137.wav,metier,MM-137,example,fang,draft,false,Ma lôme mwaan ai UBA.,transfert vers UBA,draft
+mm_fr_138,wav/{speaker}/mm_fr_138.wav,metier,MM-138,example,fr,draft,false,Quel est mon solde UBA ?,solde UBA,draft
+mm_fang_138,wav/{speaker}/mm_fang_138.wav,metier,MM-138,example,fang,draft,false,Solde UBA e ne ve?,solde UBA,draft
+mm_fr_139,wav/{speaker}/mm_fr_139.wav,metier,MM-139,example,fr,draft,false,Comment fonctionne la carte Visa Moov Money ?,carte Visa Moov Money,draft
+mm_fang_139,wav/{speaker}/mm_fang_139.wav,metier,MM-139,example,fang,draft,false,Carte Visa Moov Money a-ne zée?,carte Visa Moov Money,draft
+mm_fr_140,wav/{speaker}/mm_fr_140.wav,metier,MM-140,example,fr,draft,false,Recharge ma carte Visa.,recharger la carte,draft
+mm_fang_140,wav/{speaker}/mm_fang_140.wav,metier,MM-140,example,fang,draft,false,Ma ve mwan ai carte Visa.,recharger la carte,draft
+mm_fr_141,wav/{speaker}/mm_fr_141.wav,metier,MM-141,example,fr,draft,false,Je veux retirer sans carte chez BGFI.,retrait sans carte,draft
+mm_fang_141,wav/{speaker}/mm_fang_141.wav,metier,MM-141,example,fang,draft,false,"Ye me ne a-gnon mwann, sans carte, akal BGFI?",retrait sans carte,draft
+mm_fr_142,wav/{speaker}/mm_fr_142.wav,metier,MM-142,example,fr,draft,false,Je veux accepter Moov Money dans mon commerce.,marchand,draft
+mm_fang_142,wav/{speaker}/mm_fang_142.wav,metier,MM-142,example,fang,draft,false,Ma kùmù ne marchand.,marchand,draft
+mm_fr_143,wav/{speaker}/mm_fr_143.wav,metier,MM-143,example,fr,draft,false,Comment devenir marchand ?,devenir marchand,draft
+mm_fang_143,wav/{speaker}/mm_fang_143.wav,metier,MM-143,example,fang,draft,false,"Me ne tamann, e mote ah-kùànn, yè??",devenir marchand,draft
+mm_fr_144,wav/{speaker}/mm_fr_144.wav,metier,MM-144,example,fr,draft,false,Je veux intégrer Moov Money à mon site.,intégrer Moov Money,draft
+mm_fang_144,wav/{speaker}/mm_fang_144.wav,metier,MM-144,example,fang,draft,false,Ma kùmù ve Moov Money ai site.,intégrer Moov Money,draft
+mm_fr_145,wav/{speaker}/mm_fr_145.wav,metier,MM-145,example,fr,draft,false,Comment devenir revendeur ?,revendeur,draft
+mm_fang_145,wav/{speaker}/mm_fang_145.wav,metier,MM-145,example,fang,draft,false,Ba ùaie revendeur yè?,revendeur,draft
+mm_fr_146,wav/{speaker}/mm_fr_146.wav,metier,MM-146,example,fr,draft,false,Comment recharger mes UV ?,approvisionnement,draft
+mm_fang_146,wav/{speaker}/mm_fang_146.wav,metier,MM-146,example,fang,draft,false,Ba ùaie revendeur yè?,approvisionnement,draft
+mm_fr_147,wav/{speaker}/mm_fr_147.wav,metier,MM-147,example,fr,draft,false,Où est le revendeur le plus proche ?,point de vente,draft
+mm_fang_147,wav/{speaker}/mm_fang_147.wav,metier,MM-147,example,fang,draft,false,"Ma zeng, beu revendeur?",point de vente,draft
+mm_fr_148,wav/{speaker}/mm_fr_148.wav,metier,MM-148,example,fr,draft,false,Je vais à la boutique.,boutique,draft
+mm_fang_148,wav/{speaker}/mm_fang_148.wav,metier,MM-148,example,fang,draft,false,Ma ke ai sôpe.,boutique,draft
+mm_fr_149,wav/{speaker}/mm_fr_149.wav,metier,MM-149,example,fr,draft,false,Où est l’agence commerciale ?,agence commerciale,draft
+mm_fang_149,wav/{speaker}/mm_fang_149.wav,metier,MM-149,example,fang,draft,false,Agence e ne vé ai Libreville?,agence commerciale,draft
+mm_fr_150,wav/{speaker}/mm_fr_150.wav,metier,MM-150,example,fr,draft,false,Je cherche une agence à Libreville.,Libreville,draft
+mm_fang_150,wav/{speaker}/mm_fang_150.wav,metier,MM-150,example,fang,draft,false,Ma so Libreville.,Libreville,draft
+mm_fr_151,wav/{speaker}/mm_fr_151.wav,metier,MM-151,example,fr,draft,false,Remplissez le bordereau de versement.,bordereau de versement,draft
+mm_fang_151,wav/{speaker}/mm_fang_151.wav,metier,MM-151,example,fang,draft,false,O ve bordereau de versement.,bordereau de versement,draft
+mm_fr_152,wav/{speaker}/mm_fr_152.wav,metier,MM-152,example,fr,draft,false,Quel est le plafond de mon compte ?,plafond,draft
+mm_fang_152,wav/{speaker}/mm_fang_152.wav,metier,MM-152,example,fang,draft,false,Plafond ya compte wué a ne tant yè?,plafond,draft
+mm_fr_153,wav/{speaker}/mm_fr_153.wav,metier,MM-153,example,fr,draft,false,Saisissez le montant.,montant,draft
+mm_fang_153,wav/{speaker}/mm_fang_153.wav,metier,MM-153,example,fang,draft,false,O ve montant.,montant,draft
+mm_fr_154,wav/{speaker}/mm_fr_154.wav,metier,MM-154,example,fr,draft,false,Quel est le montant maximal d’un transfert ?,montant maximal,draft
+mm_fang_154,wav/{speaker}/mm_fang_154.wav,metier,MM-154,example,fang,draft,false,"Tant yè, maximal me ne lôme?",montant maximal,draft
+mm_fr_155,wav/{speaker}/mm_fr_155.wav,metier,MM-155,example,fr,draft,false,Saisissez le montant.,saisir,draft
+mm_fang_155,wav/{speaker}/mm_fang_155.wav,metier,MM-155,example,fang,draft,false,O ve montant.,saisir,draft
+mm_fr_156,wav/{speaker}/mm_fr_156.wav,metier,MM-156,example,fr,draft,false,Sélectionnez le pass.,sélectionner,draft
+mm_fang_156,wav/{speaker}/mm_fang_156.wav,metier,MM-156,example,fang,draft,false,O ve pass.,sélectionner,draft
+mm_fr_157,wav/{speaker}/mm_fr_157.wav,metier,MM-157,example,fr,draft,false,Ouvrez le menu Moov Money.,ouvrir le menu,draft
+mm_fang_157,wav/{speaker}/mm_fang_157.wav,metier,MM-157,example,fang,draft,false,O-ne ùaie menu Moov Money.,ouvrir le menu,draft
+mm_fr_158,wav/{speaker}/mm_fr_158.wav,metier,MM-158,example,fr,draft,false,Ouvrez l’application Moov Money.,application,draft
+mm_fang_158,wav/{speaker}/mm_fang_158.wav,metier,MM-158,example,fang,draft,false,O-ne ùaie application Moov Money.,application,draft
+mm_fr_159,wav/{speaker}/mm_fr_159.wav,metier,MM-159,example,fr,draft,false,Composez depuis votre téléphone Moov.,téléphone Moov,draft
+mm_fang_159,wav/{speaker}/mm_fang_159.wav,metier,MM-159,example,fang,draft,false,O-ne louai e nkôh ntangane Moov.,téléphone Moov,draft
+mm_fr_160,wav/{speaker}/mm_fr_160.wav,metier,MM-160,example,fr,draft,false,Je veux parler à un conseiller.,conseiller,draft
+mm_fang_160,wav/{speaker}/mm_fang_160.wav,metier,MM-160,example,fang,draft,false,Ma kùmù kobo conseiller.,conseiller,draft
+mm_fr_161,wav/{speaker}/mm_fr_161.wav,metier,MM-161,example,fr,draft,false,Joignez le service client.,service client,draft
+mm_fang_161,wav/{speaker}/mm_fang_161.wav,metier,MM-161,example,fang,draft,false,O-ne louai service client 222.,service client,draft
+mm_fr_162,wav/{speaker}/mm_fr_162.wav,metier,MM-162,example,fr,draft,false,On ouvre un ticket.,ticket,draft
+mm_fang_162,wav/{speaker}/mm_fang_162.wav,metier,MM-162,example,fang,draft,false,Bi tôle ticket.,ticket,draft
+mm_fr_163,wav/{speaker}/mm_fr_163.wav,metier,MM-163,example,fr,draft,false,Je veux faire une réclamation.,réclamation,draft
+mm_fang_163,wav/{speaker}/mm_fang_163.wav,metier,MM-163,example,fang,draft,false,Ma kùmù réclamation.,réclamation,draft
+mm_fr_164,wav/{speaker}/mm_fr_164.wav,metier,MM-164,example,fr,draft,false,On escalade vers un conseiller.,escalade,draft
+mm_fang_164,wav/{speaker}/mm_fang_164.wav,metier,MM-164,example,fang,draft,false,Bi ve escalade a conseiller.,escalade,draft
+mm_fr_165,wav/{speaker}/mm_fr_165.wav,metier,MM-165,example,fr,draft,false,Je veux parler à un agent.,parler à un agent,draft
+mm_fang_165,wav/{speaker}/mm_fang_165.wav,metier,MM-165,example,fang,draft,false,Ma kùmù kobo ya un agent.,parler à un agent,draft
+mm_fr_166,wav/{speaker}/mm_fr_166.wav,metier,MM-166,example,fr,draft,false,J’ai besoin d’assistance.,assistance,draft
+mm_fang_166,wav/{speaker}/mm_fang_166.wav,metier,MM-166,example,fang,draft,false,Ma kùmù mvôh.,assistance,draft
+mm_fr_167,wav/{speaker}/mm_fr_167.wav,metier,MM-167,example,fr,gold,false,Composez le deux deux deux.,composez,validated
+mm_fang_167,wav/{speaker}/mm_fang_167.wav,metier,MM-167,example,fang,gold,false,O-ne louai deux deux deux.,composez,validated
+mm_fr_168,wav/{speaker}/mm_fr_168.wav,metier,MM-168,example,fr,gold,false,Appelez le service client.,appelez,validated
+mm_fang_168,wav/{speaker}/mm_fang_168.wav,metier,MM-168,example,fang,gold,false,Allouai service client.,appelez,validated
+mm_fr_169,wav/{speaker}/mm_fr_169.wav,metier,MM-169,example,fr,gold,true,Zéro.,0,keep_fr
+mm_fang_169,wav/{speaker}/mm_fang_169.wav,metier,MM-169,example,fang,gold,true,Zéro.,0,keep_fr
+mm_fr_170,wav/{speaker}/mm_fr_170.wav,metier,MM-170,example,fr,gold,true,Un.,1,keep_fr
+mm_fang_170,wav/{speaker}/mm_fang_170.wav,metier,MM-170,example,fang,gold,true,Un.,1,keep_fr
+mm_fr_171,wav/{speaker}/mm_fr_171.wav,metier,MM-171,example,fr,gold,true,Deux.,2,keep_fr
+mm_fang_171,wav/{speaker}/mm_fang_171.wav,metier,MM-171,example,fang,gold,true,Deux.,2,keep_fr
+mm_fr_172,wav/{speaker}/mm_fr_172.wav,metier,MM-172,example,fr,gold,true,Trois.,3,keep_fr
+mm_fang_172,wav/{speaker}/mm_fang_172.wav,metier,MM-172,example,fang,gold,true,Trois.,3,keep_fr
+mm_fr_173,wav/{speaker}/mm_fr_173.wav,metier,MM-173,example,fr,gold,true,Quatre.,4,keep_fr
+mm_fang_173,wav/{speaker}/mm_fang_173.wav,metier,MM-173,example,fang,gold,true,Quatre.,4,keep_fr
+mm_fr_174,wav/{speaker}/mm_fr_174.wav,metier,MM-174,example,fr,gold,true,Cinq.,5,keep_fr
+mm_fang_174,wav/{speaker}/mm_fang_174.wav,metier,MM-174,example,fang,gold,true,Cinq.,5,keep_fr
+mm_fr_175,wav/{speaker}/mm_fr_175.wav,metier,MM-175,example,fr,gold,true,Six.,6,keep_fr
+mm_fang_175,wav/{speaker}/mm_fang_175.wav,metier,MM-175,example,fang,gold,true,Six.,6,keep_fr
+mm_fr_176,wav/{speaker}/mm_fr_176.wav,metier,MM-176,example,fr,gold,true,Sept.,7,keep_fr
+mm_fang_176,wav/{speaker}/mm_fang_176.wav,metier,MM-176,example,fang,gold,true,Sept.,7,keep_fr
+mm_fr_177,wav/{speaker}/mm_fr_177.wav,metier,MM-177,example,fr,gold,true,Huit.,8,keep_fr
+mm_fang_177,wav/{speaker}/mm_fang_177.wav,metier,MM-177,example,fang,gold,true,Huit.,8,keep_fr
+mm_fr_178,wav/{speaker}/mm_fr_178.wav,metier,MM-178,example,fr,gold,true,Neuf.,9,keep_fr
+mm_fang_178,wav/{speaker}/mm_fang_178.wav,metier,MM-178,example,fang,gold,true,Neuf.,9,keep_fr
+mm_fr_179,wav/{speaker}/mm_fr_179.wav,metier,MM-179,example,fr,gold,true,Dix.,10,keep_fr
+mm_fang_179,wav/{speaker}/mm_fang_179.wav,metier,MM-179,example,fang,gold,true,Dix.,10,keep_fr
+mm_fr_180,wav/{speaker}/mm_fr_180.wav,metier,MM-180,example,fr,gold,true,Onze.,11,keep_fr
+mm_fang_180,wav/{speaker}/mm_fang_180.wav,metier,MM-180,example,fang,gold,true,Onze.,11,keep_fr
+mm_fr_181,wav/{speaker}/mm_fr_181.wav,metier,MM-181,example,fr,gold,true,Douze.,12,keep_fr
+mm_fang_181,wav/{speaker}/mm_fang_181.wav,metier,MM-181,example,fang,gold,true,Douze.,12,keep_fr
+mm_fr_182,wav/{speaker}/mm_fr_182.wav,metier,MM-182,example,fr,gold,true,Treize.,13,keep_fr
+mm_fang_182,wav/{speaker}/mm_fang_182.wav,metier,MM-182,example,fang,gold,true,Treize.,13,keep_fr
+mm_fr_183,wav/{speaker}/mm_fr_183.wav,metier,MM-183,example,fr,gold,true,Quatorze.,14,keep_fr
+mm_fang_183,wav/{speaker}/mm_fang_183.wav,metier,MM-183,example,fang,gold,true,Quatorze.,14,keep_fr
+mm_fr_184,wav/{speaker}/mm_fr_184.wav,metier,MM-184,example,fr,gold,true,Quinze.,15,keep_fr
+mm_fang_184,wav/{speaker}/mm_fang_184.wav,metier,MM-184,example,fang,gold,true,Quinze.,15,keep_fr
+mm_fr_185,wav/{speaker}/mm_fr_185.wav,metier,MM-185,example,fr,gold,true,Seize.,16,keep_fr
+mm_fang_185,wav/{speaker}/mm_fang_185.wav,metier,MM-185,example,fang,gold,true,Seize.,16,keep_fr
+mm_fr_186,wav/{speaker}/mm_fr_186.wav,metier,MM-186,example,fr,gold,true,Dix-sept.,17,keep_fr
+mm_fang_186,wav/{speaker}/mm_fang_186.wav,metier,MM-186,example,fang,gold,true,Dix-sept.,17,keep_fr
+mm_fr_187,wav/{speaker}/mm_fr_187.wav,metier,MM-187,example,fr,gold,true,Dix-huit.,18,keep_fr
+mm_fang_187,wav/{speaker}/mm_fang_187.wav,metier,MM-187,example,fang,gold,true,Dix-huit.,18,keep_fr
+mm_fr_188,wav/{speaker}/mm_fr_188.wav,metier,MM-188,example,fr,gold,true,Dix-neuf.,19,keep_fr
+mm_fang_188,wav/{speaker}/mm_fang_188.wav,metier,MM-188,example,fang,gold,true,Dix-neuf.,19,keep_fr
+mm_fr_189,wav/{speaker}/mm_fr_189.wav,metier,MM-189,example,fr,gold,true,Vingt.,20,keep_fr
+mm_fang_189,wav/{speaker}/mm_fang_189.wav,metier,MM-189,example,fang,gold,true,Vingt.,20,keep_fr
+mm_fr_190,wav/{speaker}/mm_fr_190.wav,metier,MM-190,example,fr,gold,true,Trente.,30,keep_fr
+mm_fang_190,wav/{speaker}/mm_fang_190.wav,metier,MM-190,example,fang,gold,true,Trente.,30,keep_fr
+mm_fr_191,wav/{speaker}/mm_fr_191.wav,metier,MM-191,example,fr,gold,true,Cinquante.,50,keep_fr
+mm_fang_191,wav/{speaker}/mm_fang_191.wav,metier,MM-191,example,fang,gold,true,Cinquante.,50,keep_fr
+mm_fr_192,wav/{speaker}/mm_fr_192.wav,metier,MM-192,example,fr,gold,true,Cent.,100,keep_fr
+mm_fang_192,wav/{speaker}/mm_fang_192.wav,metier,MM-192,example,fang,gold,true,Cent.,100,keep_fr
+mm_fr_193,wav/{speaker}/mm_fr_193.wav,metier,MM-193,example,fr,gold,true,Cent cinquante.,150,keep_fr
+mm_fang_193,wav/{speaker}/mm_fang_193.wav,metier,MM-193,example,fang,gold,true,Cent cinquante.,150,keep_fr
+mm_fr_194,wav/{speaker}/mm_fr_194.wav,metier,MM-194,example,fr,gold,true,Deux cents.,200,keep_fr
+mm_fang_194,wav/{speaker}/mm_fang_194.wav,metier,MM-194,example,fang,gold,true,Deux cents.,200,keep_fr
+mm_fr_195,wav/{speaker}/mm_fr_195.wav,metier,MM-195,example,fr,gold,true,Cinq cents.,500,keep_fr
+mm_fang_195,wav/{speaker}/mm_fang_195.wav,metier,MM-195,example,fang,gold,true,Cinq cents.,500,keep_fr
+mm_fr_196,wav/{speaker}/mm_fr_196.wav,metier,MM-196,example,fr,gold,true,Mille.,1 000,keep_fr
+mm_fang_196,wav/{speaker}/mm_fang_196.wav,metier,MM-196,example,fang,gold,true,Mille.,1 000,keep_fr
+mm_fr_197,wav/{speaker}/mm_fr_197.wav,metier,MM-197,example,fr,gold,true,Deux mille.,2 000,keep_fr
+mm_fang_197,wav/{speaker}/mm_fang_197.wav,metier,MM-197,example,fang,gold,true,Deux mille.,2 000,keep_fr
+mm_fr_198,wav/{speaker}/mm_fr_198.wav,metier,MM-198,example,fr,gold,true,Cinq mille.,5 000,keep_fr
+mm_fang_198,wav/{speaker}/mm_fang_198.wav,metier,MM-198,example,fang,gold,true,Cinq mille.,5 000,keep_fr
+mm_fr_199,wav/{speaker}/mm_fr_199.wav,metier,MM-199,example,fr,gold,true,Dix mille.,10 000,keep_fr
+mm_fang_199,wav/{speaker}/mm_fang_199.wav,metier,MM-199,example,fang,gold,true,Dix mille.,10 000,keep_fr
+mm_fr_200,wav/{speaker}/mm_fr_200.wav,metier,MM-200,example,fr,gold,true,Vingt mille.,20 000,keep_fr
+mm_fang_200,wav/{speaker}/mm_fang_200.wav,metier,MM-200,example,fang,gold,true,Vingt mille.,20 000,keep_fr
+mm_fr_201,wav/{speaker}/mm_fr_201.wav,metier,MM-201,example,fr,gold,true,Cinquante mille.,50 000,keep_fr
+mm_fang_201,wav/{speaker}/mm_fang_201.wav,metier,MM-201,example,fang,gold,true,Cinquante mille.,50 000,keep_fr
+mm_fr_202,wav/{speaker}/mm_fr_202.wav,metier,MM-202,example,fr,gold,true,Cent mille.,100 000,keep_fr
+mm_fang_202,wav/{speaker}/mm_fang_202.wav,metier,MM-202,example,fang,gold,true,Cent mille.,100 000,keep_fr
+mm_fr_203,wav/{speaker}/mm_fr_203.wav,metier,MM-203,example,fr,gold,true,Pourcent.,pourcent,keep_fr
+mm_fang_203,wav/{speaker}/mm_fang_203.wav,metier,MM-203,example,fang,gold,true,Pourcent.,pourcent,keep_fr
+mm_fr_204,wav/{speaker}/mm_fr_204.wav,metier,MM-204,example,fr,gold,true,Étoile.,étoile,keep_fr
+mm_fang_204,wav/{speaker}/mm_fang_204.wav,metier,MM-204,example,fang,gold,true,Étoile.,étoile,keep_fr
+mm_fr_205,wav/{speaker}/mm_fr_205.wav,metier,MM-205,example,fr,gold,true,Dièse.,dièse,keep_fr
+mm_fang_205,wav/{speaker}/mm_fang_205.wav,metier,MM-205,example,fang,gold,true,Dièse.,dièse,keep_fr
+cv_fr_001,wav/{speaker}/cv_fr_001.wav,conversationnel,CV-001,example,fr,gold,false,Bonjour.,bonjour,validated
+cv_fang_001,wav/{speaker}/cv_fang_001.wav,conversationnel,CV-001,example,fang,gold,false,Mbolo.,bonjour,validated
+cv_fr_002,wav/{speaker}/cv_fr_002.wav,conversationnel,CV-002,example,fr,gold,false,Bonjour à tous.,bonjour (plusieurs),validated
+cv_fang_002,wav/{speaker}/cv_fang_002.wav,conversationnel,CV-002,example,fang,gold,false,Mbolani.,bonjour (plusieurs),validated
+cv_fr_003,wav/{speaker}/cv_fr_003.wav,conversationnel,CV-003,example,fr,gold,false,Merci.,merci,validated
+cv_fang_003,wav/{speaker}/cv_fang_003.wav,conversationnel,CV-003,example,fang,gold,false,Akiba.,merci,validated
+cv_fr_004,wav/{speaker}/cv_fr_004.wav,conversationnel,CV-004,example,fr,gold,false,Merci beaucoup.,merci beaucoup,validated
+cv_fang_004,wav/{speaker}/cv_fang_004.wav,conversationnel,CV-004,example,fang,gold,false,Akiba abui.,merci beaucoup,validated
+cv_fr_005,wav/{speaker}/cv_fr_005.wav,conversationnel,CV-005,example,fr,gold,false,J’ai compris.,j'ai compris,validated
+cv_fang_005,wav/{speaker}/cv_fang_005.wav,conversationnel,CV-005,example,fang,gold,false,Ma yem.,j'ai compris,validated
+cv_fr_006,wav/{speaker}/cv_fr_006.wav,conversationnel,CV-006,example,fr,gold,false,Je ne sais pas.,je ne sais pas,validated
+cv_fang_006,wav/{speaker}/cv_fang_006.wav,conversationnel,CV-006,example,fang,gold,false,Ma kobo foulassi.,je ne sais pas,validated
+cv_fr_007,wav/{speaker}/cv_fr_007.wav,conversationnel,CV-007,example,fr,gold,false,Je veux de l’aide.,je veux,validated
+cv_fang_007,wav/{speaker}/cv_fang_007.wav,conversationnel,CV-007,example,fang,gold,false,Ma koumou.,je veux,validated
+cv_fr_008,wav/{speaker}/cv_fr_008.wav,conversationnel,CV-008,example,fr,gold,false,J’ai besoin d’aide.,j'ai besoin,validated
+cv_fang_008,wav/{speaker}/cv_fang_008.wav,conversationnel,CV-008,example,fang,gold,false,Ma yi vouala.,j'ai besoin,validated
+cv_fr_009,wav/{speaker}/cv_fr_009.wav,conversationnel,CV-009,example,fr,gold,false,Autre chose ?,autre chose ?,validated
+cv_fang_009,wav/{speaker}/cv_fang_009.wav,conversationnel,CV-009,example,fang,gold,false,O bele dzam à affe ?,autre chose ?,validated
+cv_fr_010,wav/{speaker}/cv_fr_010.wav,conversationnel,CV-010,example,fr,gold,false,Je n’ai pas compris.,je ne comprends pas,validated
+cv_fang_010,wav/{speaker}/cv_fang_010.wav,conversationnel,CV-010,example,fang,gold,false,Ma se yem abo.,je ne comprends pas,validated
+cv_fr_011,wav/{speaker}/cv_fr_011.wav,conversationnel,CV-011,example,fr,gold,false,Merci beaucoup. Autre chose ?,clôture remerciement,validated
+cv_fang_011,wav/{speaker}/cv_fang_011.wav,conversationnel,CV-011,example,fang,gold,false,Akiba abui. O bele dzam à affe ?,clôture remerciement,validated
+cv_fr_012,wav/{speaker}/cv_fr_012.wav,conversationnel,CV-012,example,fr,gold,false,Je suis Ayem.,je suis Ayem,validated
+cv_fang_012,wav/{speaker}/cv_fang_012.wav,conversationnel,CV-012,example,fang,gold,false,Ma ne Ayem.,je suis Ayem,validated
+cv_fr_013,wav/{speaker}/cv_fr_013.wav,conversationnel,CV-013,example,fr,gold,false,"Bonjour. Je suis Ayem, je peux vous aider pour Gabon Telecom Moov Africa.",présentation Ayem,ok
+cv_fang_013,wav/{speaker}/cv_fang_013.wav,conversationnel,CV-013,example,fang,gold,false,Mbolo. Me ne ewoualah Ayem.,présentation Ayem,ok
+cv_fr_014,wav/{speaker}/cv_fr_014.wav,conversationnel,CV-014,example,fr,gold,false,Je ne demande jamais le code PIN. Contactez un agent ou le deux deux deux.,consigne PIN,validated
+cv_fang_014,wav/{speaker}/cv_fang_014.wav,conversationnel,CV-014,example,fang,gold,false,Ma se kobo code PIN ai bote.,consigne PIN,validated
+cv_fr_015,wav/{speaker}/cv_fr_015.wav,conversationnel,CV-015,example,fr,gold,false,"Doucement, s’il vous plaît.",doucement,validated
+cv_fang_015,wav/{speaker}/cv_fang_015.wav,conversationnel,CV-015,example,fang,gold,false,O tetacke engougoy,doucement,validated
+cv_fr_016,wav/{speaker}/cv_fr_016.wav,conversationnel,CV-016,example,fr,draft,false,Bonsoir.,bonsoir,draft
+cv_fang_016,wav/{speaker}/cv_fang_016.wav,conversationnel,CV-016,example,fang,draft,false,Mbolo.,bonsoir,draft
+cv_fr_017,wav/{speaker}/cv_fr_017.wav,conversationnel,CV-017,example,fr,draft,false,Salut.,salut,draft
+cv_fang_017,wav/{speaker}/cv_fang_017.wav,conversationnel,CV-017,example,fang,draft,false,Mbolo.,salut,draft
+cv_fr_018,wav/{speaker}/cv_fr_018.wav,conversationnel,CV-018,example,fr,draft,false,Comment allez-vous ?,comment allez-vous,draft
+cv_fang_018,wav/{speaker}/cv_fang_018.wav,conversationnel,CV-018,example,fang,draft,false,Ye wa ve mbia?,comment allez-vous,draft
+cv_fr_019,wav/{speaker}/cv_fr_019.wav,conversationnel,CV-019,example,fr,draft,false,Ça va ?,ça va,draft
+cv_fang_019,wav/{speaker}/cv_fang_019.wav,conversationnel,CV-019,example,fang,draft,false,Ma ve mbia.,ça va,draft
+cv_fr_020,wav/{speaker}/cv_fr_020.wav,conversationnel,CV-020,example,fr,draft,false,S’il vous plaît.,s'il vous plaît,draft
+cv_fang_020,wav/{speaker}/cv_fang_020.wav,conversationnel,CV-020,example,fang,draft,false,O ve mvôh.,s'il vous plaît,draft
+cv_fr_021,wav/{speaker}/cv_fr_021.wav,conversationnel,CV-021,example,fr,draft,false,Oui.,oui,draft
+cv_fang_021,wav/{speaker}/cv_fang_021.wav,conversationnel,CV-021,example,fang,draft,false,E.,oui,draft
+cv_fr_022,wav/{speaker}/cv_fr_022.wav,conversationnel,CV-022,example,fr,draft,false,Non.,non,draft
+cv_fang_022,wav/{speaker}/cv_fang_022.wav,conversationnel,CV-022,example,fang,draft,false,Ee.,non,draft
+cv_fr_023,wav/{speaker}/cv_fr_023.wav,conversationnel,CV-023,example,fr,draft,false,D’accord.,d'accord,draft
+cv_fang_023,wav/{speaker}/cv_fang_023.wav,conversationnel,CV-023,example,fang,draft,false,"E, ma yem.",d'accord,draft
+cv_fr_024,wav/{speaker}/cv_fr_024.wav,conversationnel,CV-024,example,fr,draft,false,Attendez.,attendez,draft
+cv_fang_024,wav/{speaker}/cv_fang_024.wav,conversationnel,CV-024,example,fang,draft,false,O siili.,attendez,draft
+cv_fr_025,wav/{speaker}/cv_fr_025.wav,conversationnel,CV-025,example,fr,draft,false,"Un instant, s’il vous plaît.",un instant,draft
+cv_fang_025,wav/{speaker}/cv_fang_025.wav,conversationnel,CV-025,example,fang,draft,false,Nge nlem.,un instant,draft
+cv_fr_026,wav/{speaker}/cv_fr_026.wav,conversationnel,CV-026,example,fr,draft,false,"Répétez, s’il vous plaît.",répétez,draft
+cv_fang_026,wav/{speaker}/cv_fang_026.wav,conversationnel,CV-026,example,fang,draft,false,O kobo nge fe.,répétez,draft
+cv_fr_027,wav/{speaker}/cv_fr_027.wav,conversationnel,CV-027,example,fr,draft,false,Parlez plus lentement.,plus lentement,draft
+cv_fang_027,wav/{speaker}/cv_fang_027.wav,conversationnel,CV-027,example,fang,draft,false,O kobo nge nlem.,plus lentement,draft
+cv_fr_028,wav/{speaker}/cv_fr_028.wav,conversationnel,CV-028,example,fr,draft,false,Parlez plus fort.,plus fort,draft
+cv_fang_028,wav/{speaker}/cv_fang_028.wav,conversationnel,CV-028,example,fang,draft,false,O kobo nge abui.,plus fort,draft
+cv_fr_029,wav/{speaker}/cv_fr_029.wav,conversationnel,CV-029,example,fr,draft,false,Je n’ai pas compris.,je n'ai pas compris,draft
+cv_fang_029,wav/{speaker}/cv_fang_029.wav,conversationnel,CV-029,example,fang,draft,false,Ma se yem abo.,je n'ai pas compris,draft
+cv_fr_030,wav/{speaker}/cv_fr_030.wav,conversationnel,CV-030,example,fr,draft,false,Ce n’est pas ça.,ce n'est pas ça,draft
+cv_fang_030,wav/{speaker}/cv_fang_030.wav,conversationnel,CV-030,example,fang,draft,false,E se abo.,ce n'est pas ça,draft
+cv_fr_031,wav/{speaker}/cv_fr_031.wav,conversationnel,CV-031,example,fr,draft,false,"Oui, c’est ça.",oui c'est ça,draft
+cv_fang_031,wav/{speaker}/cv_fang_031.wav,conversationnel,CV-031,example,fang,draft,false,"E, e ne abo.",oui c'est ça,draft
+cv_fr_032,wav/{speaker}/cv_fr_032.wav,conversationnel,CV-032,example,fr,draft,false,C’est tout.,c'est tout,draft
+cv_fang_032,wav/{speaker}/cv_fang_032.wav,conversationnel,CV-032,example,fang,draft,false,E ne dzam otsu.,c'est tout,draft
+cv_fr_033,wav/{speaker}/cv_fr_033.wav,conversationnel,CV-033,example,fr,draft,false,J’ai une autre question.,j'ai une autre question,draft
+cv_fang_033,wav/{speaker}/cv_fang_033.wav,conversationnel,CV-033,example,fang,draft,false,Ma bele misili affe.,j'ai une autre question,draft
+cv_fr_034,wav/{speaker}/cv_fr_034.wav,conversationnel,CV-034,example,fr,draft,false,Qui es-tu ?,qui es-tu,draft
+cv_fang_034,wav/{speaker}/cv_fang_034.wav,conversationnel,CV-034,example,fang,draft,false,O ne za?,qui es-tu,draft
+cv_fr_035,wav/{speaker}/cv_fr_035.wav,conversationnel,CV-035,example,fr,draft,false,C’est qui Ayem ?,c'est qui Ayem,draft
+cv_fang_035,wav/{speaker}/cv_fang_035.wav,conversationnel,CV-035,example,fang,draft,false,Ayem e ne za?,c'est qui Ayem,draft
+cv_fr_036,wav/{speaker}/cv_fr_036.wav,conversationnel,CV-036,example,fr,draft,false,Comment tu t’appelles ?,comment tu t'appelles,draft
+cv_fang_036,wav/{speaker}/cv_fang_036.wav,conversationnel,CV-036,example,fang,draft,false,Dzin dsô e ne za?,comment tu t'appelles,draft
+cv_fr_037,wav/{speaker}/cv_fr_037.wav,conversationnel,CV-037,example,fr,draft,false,Que peux-tu faire ?,que peux-tu faire,draft
+cv_fang_037,wav/{speaker}/cv_fang_037.wav,conversationnel,CV-037,example,fang,draft,false,O ne yiane dzam ve?,que peux-tu faire,draft
+cv_fr_038,wav/{speaker}/cv_fr_038.wav,conversationnel,CV-038,example,fr,draft,false,Au revoir.,au revoir,draft
+cv_fang_038,wav/{speaker}/cv_fang_038.wav,conversationnel,CV-038,example,fang,draft,false,O ke mbia.,au revoir,draft
+cv_fr_039,wav/{speaker}/cv_fr_039.wav,conversationnel,CV-039,example,fr,draft,false,À bientôt.,à bientôt,draft
+cv_fang_039,wav/{speaker}/cv_fang_039.wav,conversationnel,CV-039,example,fang,draft,false,Nge nlem fe.,à bientôt,draft
+cv_fr_040,wav/{speaker}/cv_fr_040.wav,conversationnel,CV-040,example,fr,draft,false,Bonne journée.,bonne journée,draft
+cv_fang_040,wav/{speaker}/cv_fang_040.wav,conversationnel,CV-040,example,fang,draft,false,Ngon e ve mbia.,bonne journée,draft
+cv_fr_041,wav/{speaker}/cv_fr_041.wav,conversationnel,CV-041,example,fr,draft,false,Excusez-moi.,excusez-moi,draft
+cv_fang_041,wav/{speaker}/cv_fang_041.wav,conversationnel,CV-041,example,fang,draft,false,Ma sili ndôh.,excusez-moi,draft
+cv_fr_042,wav/{speaker}/cv_fr_042.wav,conversationnel,CV-042,example,fr,draft,false,Je voudrais de l’aide.,je voudrais de l'aide,draft
+cv_fang_042,wav/{speaker}/cv_fang_042.wav,conversationnel,CV-042,example,fang,draft,false,Ma koumou ve mvôh.,je voudrais de l'aide,draft
+cv_fr_043,wav/{speaker}/cv_fr_043.wav,conversationnel,CV-043,example,fr,draft,false,Pouvez-vous m’aider ?,pouvez-vous m'aider,draft
+cv_fang_043,wav/{speaker}/cv_fang_043.wav,conversationnel,CV-043,example,fang,draft,false,O ne ve me mvôh?,pouvez-vous m'aider,draft
+cv_fr_044,wav/{speaker}/cv_fr_044.wav,conversationnel,CV-044,example,fr,draft,false,Je confirme.,je confirme,draft
+cv_fang_044,wav/{speaker}/cv_fang_044.wav,conversationnel,CV-044,example,fang,draft,false,"Ma yem, ma ve.",je confirme,draft
+cv_fr_045,wav/{speaker}/cv_fr_045.wav,conversationnel,CV-045,example,fr,draft,false,J’annule.,j'annule,draft
+cv_fang_045,wav/{speaker}/cv_fang_045.wav,conversationnel,CV-045,example,fang,draft,false,Ma se ve.,j'annule,draft
+cv_fr_046,wav/{speaker}/cv_fr_046.wav,conversationnel,CV-046,example,fr,draft,false,Je souhaite de l’aide.,je souhaite,draft
+cv_fang_046,wav/{speaker}/cv_fang_046.wav,conversationnel,CV-046,example,fang,draft,false,Ma nsua.,je souhaite,draft
+cv_fr_047,wav/{speaker}/cv_fr_047.wav,conversationnel,CV-047,example,fr,draft,false,Pouvez-vous m’expliquer ?,pouvez-vous,draft
+cv_fang_047,wav/{speaker}/cv_fang_047.wav,conversationnel,CV-047,example,fang,draft,false,O ne yalan?,pouvez-vous,draft
+cv_fr_048,wav/{speaker}/cv_fr_048.wav,conversationnel,CV-048,example,fr,draft,false,Comment faire ?,comment,draft
+cv_fang_048,wav/{speaker}/cv_fang_048.wav,conversationnel,CV-048,example,fang,draft,false,Nge ve?,comment,draft
+cv_fr_049,wav/{speaker}/cv_fr_049.wav,conversationnel,CV-049,example,fr,draft,false,Pourquoi ?,pourquoi,draft
+cv_fang_049,wav/{speaker}/cv_fang_049.wav,conversationnel,CV-049,example,fang,draft,false,Abo ve?,pourquoi,draft
+cv_fr_050,wav/{speaker}/cv_fr_050.wav,conversationnel,CV-050,example,fr,draft,false,Combien ?,combien,draft
+cv_fang_050,wav/{speaker}/cv_fang_050.wav,conversationnel,CV-050,example,fang,draft,false,Abele ve?,combien,draft
+cv_fr_051,wav/{speaker}/cv_fr_051.wav,conversationnel,CV-051,example,fr,draft,false,Où ?,où,draft
+cv_fang_051,wav/{speaker}/cv_fang_051.wav,conversationnel,CV-051,example,fang,draft,false,Vé?,où,draft
+cv_fr_052,wav/{speaker}/cv_fr_052.wav,conversationnel,CV-052,example,fr,draft,false,Quand ?,quand,draft
+cv_fang_052,wav/{speaker}/cv_fang_052.wav,conversationnel,CV-052,example,fang,draft,false,Nge ve?,quand,draft
+cv_fr_053,wav/{speaker}/cv_fr_053.wav,conversationnel,CV-053,example,fr,draft,false,Qu’est-ce que c’est ?,qu'est-ce que c'est,draft
+cv_fang_053,wav/{speaker}/cv_fang_053.wav,conversationnel,CV-053,example,fang,draft,false,E ne za?,qu'est-ce que c'est,draft
+cv_fr_054,wav/{speaker}/cv_fr_054.wav,conversationnel,CV-054,example,fr,draft,false,Comment ça marche ?,comment ça marche,draft
+cv_fang_054,wav/{speaker}/cv_fang_054.wav,conversationnel,CV-054,example,fang,draft,false,E ne nge ve?,comment ça marche,draft
+cv_fr_055,wav/{speaker}/cv_fr_055.wav,conversationnel,CV-055,example,fr,draft,false,C’est bon.,c'est bon,draft
+cv_fang_055,wav/{speaker}/cv_fang_055.wav,conversationnel,CV-055,example,fang,draft,false,E ne mbia.,c'est bon,draft
+cv_fr_056,wav/{speaker}/cv_fr_056.wav,conversationnel,CV-056,example,fr,draft,false,Ce n’est pas bon.,ce n'est pas bon,draft
+cv_fang_056,wav/{speaker}/cv_fang_056.wav,conversationnel,CV-056,example,fang,draft,false,E se mbia.,ce n'est pas bon,draft
+cv_fr_057,wav/{speaker}/cv_fr_057.wav,conversationnel,CV-057,example,fr,draft,false,Encore.,encore,draft
+cv_fang_057,wav/{speaker}/cv_fang_057.wav,conversationnel,CV-057,example,fang,draft,false,Nge fe.,encore,draft
+cv_fr_058,wav/{speaker}/cv_fr_058.wav,conversationnel,CV-058,example,fr,draft,false,Recommencez.,recommencez,draft
+cv_fang_058,wav/{speaker}/cv_fang_058.wav,conversationnel,CV-058,example,fang,draft,false,O tôle nge osu.,recommencez,draft
+cv_fr_059,wav/{speaker}/cv_fr_059.wav,conversationnel,CV-059,example,fr,draft,false,Arrêtez.,arrêtez,draft
+cv_fang_059,wav/{speaker}/cv_fang_059.wav,conversationnel,CV-059,example,fang,draft,false,O si.,arrêtez,draft
+cv_fr_060,wav/{speaker}/cv_fr_060.wav,conversationnel,CV-060,example,fr,draft,false,Continuez.,continuez,draft
+cv_fang_060,wav/{speaker}/cv_fang_060.wav,conversationnel,CV-060,example,fang,draft,false,O ke nge.,continuez,draft
+cv_fr_061,wav/{speaker}/cv_fr_061.wav,conversationnel,CV-061,example,fr,draft,false,Écoutez.,écoutez,draft
+cv_fang_061,wav/{speaker}/cv_fang_061.wav,conversationnel,CV-061,example,fang,draft,false,O yôh.,écoutez,draft
+cv_fr_062,wav/{speaker}/cv_fr_062.wav,conversationnel,CV-062,example,fr,draft,false,Expliquez-moi.,expliquez-moi,draft
+cv_fang_062,wav/{speaker}/cv_fang_062.wav,conversationnel,CV-062,example,fang,draft,false,O yalan me.,expliquez-moi,draft
+cv_fr_063,wav/{speaker}/cv_fr_063.wav,conversationnel,CV-063,example,fr,draft,false,J’ai un problème.,j'ai un problème,draft
+cv_fang_063,wav/{speaker}/cv_fang_063.wav,conversationnel,CV-063,example,fang,draft,false,Ma bele souci.,j'ai un problème,draft
+cv_fr_064,wav/{speaker}/cv_fr_064.wav,conversationnel,CV-064,example,fr,draft,false,Ça ne marche pas.,ça ne marche pas,draft
+cv_fang_064,wav/{speaker}/cv_fang_064.wav,conversationnel,CV-064,example,fang,draft,false,E se ke.,ça ne marche pas,draft
+cv_fr_065,wav/{speaker}/cv_fr_065.wav,conversationnel,CV-065,example,fr,draft,false,Réessayez.,réessayez,draft
+cv_fang_065,wav/{speaker}/cv_fang_065.wav,conversationnel,CV-065,example,fang,draft,false,O ke nge fe.,réessayez,draft
+cv_fr_066,wav/{speaker}/cv_fr_066.wav,conversationnel,CV-066,example,fr,draft,false,Plus tard.,plus tard,draft
+cv_fang_066,wav/{speaker}/cv_fang_066.wav,conversationnel,CV-066,example,fang,draft,false,Nge nlem.,plus tard,draft
+cv_fr_067,wav/{speaker}/cv_fr_067.wav,conversationnel,CV-067,example,fr,draft,false,Maintenant.,maintenant,draft
+cv_fang_067,wav/{speaker}/cv_fang_067.wav,conversationnel,CV-067,example,fang,draft,false,Nge eni.,maintenant,draft
+cv_fr_068,wav/{speaker}/cv_fr_068.wav,conversationnel,CV-068,example,fr,draft,false,Aujourd’hui.,aujourd'hui,draft
+cv_fang_068,wav/{speaker}/cv_fang_068.wav,conversationnel,CV-068,example,fang,draft,false,Ngon eni.,aujourd'hui,draft
+cv_fr_069,wav/{speaker}/cv_fr_069.wav,conversationnel,CV-069,example,fr,draft,false,Pas encore.,pas encore,draft
+cv_fang_069,wav/{speaker}/cv_fang_069.wav,conversationnel,CV-069,example,fang,draft,false,E se nge.,pas encore,draft
+cv_fr_070,wav/{speaker}/cv_fr_070.wav,conversationnel,CV-070,example,fr,draft,false,C’est déjà fait.,déjà,draft
+cv_fang_070,wav/{speaker}/cv_fang_070.wav,conversationnel,CV-070,example,fang,draft,false,E ne nge.,déjà,draft
+cv_fr_071,wav/{speaker}/cv_fr_071.wav,conversationnel,CV-071,example,fr,draft,false,Peut-être.,peut-être,draft
+cv_fang_071,wav/{speaker}/cv_fang_071.wav,conversationnel,CV-071,example,fang,draft,false,Nge to.,peut-être,draft
+cv_fr_072,wav/{speaker}/cv_fr_072.wav,conversationnel,CV-072,example,fr,draft,false,Je ne suis pas sûr.,je ne suis pas sûr,draft
+cv_fang_072,wav/{speaker}/cv_fang_072.wav,conversationnel,CV-072,example,fang,draft,false,Ma se yem nge mbia.,je ne suis pas sûr,draft
+cv_fr_073,wav/{speaker}/cv_fr_073.wav,conversationnel,CV-073,example,fr,draft,false,C’est clair.,c'est clair,draft
+cv_fang_073,wav/{speaker}/cv_fang_073.wav,conversationnel,CV-073,example,fang,draft,false,Ma yem.,c'est clair,draft
+cv_fr_074,wav/{speaker}/cv_fr_074.wav,conversationnel,CV-074,example,fr,draft,false,"D’accord, merci.",d'accord merci,draft
+cv_fang_074,wav/{speaker}/cv_fang_074.wav,conversationnel,CV-074,example,fang,draft,false,"E, akiba.",d'accord merci,draft
+cv_fr_075,wav/{speaker}/cv_fr_075.wav,conversationnel,CV-075,example,fr,draft,false,Non merci.,non merci,draft
+cv_fang_075,wav/{speaker}/cv_fang_075.wav,conversationnel,CV-075,example,fang,draft,false,"Ee, akiba.",non merci,draft
+cv_fr_076,wav/{speaker}/cv_fr_076.wav,conversationnel,CV-076,example,fr,draft,false,"Oui, s’il vous plaît.",oui s'il vous plaît,draft
+cv_fang_076,wav/{speaker}/cv_fang_076.wav,conversationnel,CV-076,example,fang,draft,false,"E, o ve mvôh.",oui s'il vous plaît,draft
+cv_fr_077,wav/{speaker}/cv_fr_077.wav,conversationnel,CV-077,example,fr,draft,false,"C’est tout, merci.",c'est tout merci,draft
+cv_fang_077,wav/{speaker}/cv_fang_077.wav,conversationnel,CV-077,example,fang,draft,false,"E ne otsu, akiba.",c'est tout merci,draft
+cv_fr_078,wav/{speaker}/cv_fr_078.wav,conversationnel,CV-078,example,fr,draft,false,"Allô, vous m’entendez ?",allô,draft
+cv_fang_078,wav/{speaker}/cv_fang_078.wav,conversationnel,CV-078,example,fang,draft,false,"Mbolo, o yôh me?",allô,draft
+cv_fr_079,wav/{speaker}/cv_fr_079.wav,conversationnel,CV-079,example,fr,draft,false,Je vous écoute.,je vous écoute,draft
+cv_fang_079,wav/{speaker}/cv_fang_079.wav,conversationnel,CV-079,example,fang,draft,false,Ma yôh wa.,je vous écoute,draft
+cv_fr_080,wav/{speaker}/cv_fr_080.wav,conversationnel,CV-080,example,fr,draft,false,De rien.,de rien,draft
+cv_fang_080,wav/{speaker}/cv_fang_080.wav,conversationnel,CV-080,example,fang,draft,false,E se dzam.,de rien,draft
+cv_fr_081,wav/{speaker}/cv_fr_081.wav,conversationnel,CV-081,example,fr,draft,false,Je suis désolé.,je suis désolé,draft
+cv_fang_081,wav/{speaker}/cv_fang_081.wav,conversationnel,CV-081,example,fang,draft,false,Ma sili ndôh.,je suis désolé,draft
+cv_fr_082,wav/{speaker}/cv_fr_082.wav,conversationnel,CV-082,example,fr,draft,false,Ce n’est pas grave.,ce n'est pas grave,draft
+cv_fang_082,wav/{speaker}/cv_fang_082.wav,conversationnel,CV-082,example,fang,draft,false,E se souci.,ce n'est pas grave,draft
+cv_fr_083,wav/{speaker}/cv_fr_083.wav,conversationnel,CV-083,example,fr,draft,false,Parlez en fang.,parlez en fang,draft
+cv_fang_083,wav/{speaker}/cv_fang_083.wav,conversationnel,CV-083,example,fang,draft,false,O kobo fang.,parlez en fang,draft
+cv_fr_084,wav/{speaker}/cv_fr_084.wav,conversationnel,CV-084,example,fr,draft,false,Parlez en yipunu.,parlez en yipunu,draft
+cv_fang_084,wav/{speaker}/cv_fang_084.wav,conversationnel,CV-084,example,fang,draft,false,O kobo yipunu.,parlez en yipunu,draft
+cv_fr_085,wav/{speaker}/cv_fr_085.wav,conversationnel,CV-085,example,fr,draft,false,Parlez en français.,parlez en français,draft
+cv_fang_085,wav/{speaker}/cv_fang_085.wav,conversationnel,CV-085,example,fang,draft,false,O kobo foulassi.,parlez en français,draft
+cv_fr_086,wav/{speaker}/cv_fr_086.wav,conversationnel,CV-086,example,fr,draft,false,Je parle fang.,je parle fang,draft
+cv_fang_086,wav/{speaker}/cv_fang_086.wav,conversationnel,CV-086,example,fang,draft,false,Ma kobo fang.,je parle fang,draft
+cv_fr_087,wav/{speaker}/cv_fr_087.wav,conversationnel,CV-087,example,fr,draft,false,Je parle yipunu.,je parle punu,draft
+cv_fang_087,wav/{speaker}/cv_fang_087.wav,conversationnel,CV-087,example,fang,draft,false,Ma kobo yipunu.,je parle punu,draft
+cv_fr_088,wav/{speaker}/cv_fr_088.wav,conversationnel,CV-088,example,fr,draft,false,Je ne parle pas bien français.,je ne parle pas bien français,draft
+cv_fang_088,wav/{speaker}/cv_fang_088.wav,conversationnel,CV-088,example,fang,draft,false,Ma se kobo foulassi nge mbia.,je ne parle pas bien français,draft
+cv_fr_089,wav/{speaker}/cv_fr_089.wav,conversationnel,CV-089,example,fr,draft,false,C’est pour moi.,pour moi,draft
+cv_fang_089,wav/{speaker}/cv_fang_089.wav,conversationnel,CV-089,example,fang,draft,false,A me.,pour moi,draft
+cv_fr_090,wav/{speaker}/cv_fr_090.wav,conversationnel,CV-090,example,fr,draft,false,C’est pour quelqu’un d’autre.,pour quelqu'un d'autre,draft
+cv_fang_090,wav/{speaker}/cv_fang_090.wav,conversationnel,CV-090,example,fang,draft,false,A mote affe.,pour quelqu'un d'autre,draft
+cv_fr_091,wav/{speaker}/cv_fr_091.wav,conversationnel,CV-091,example,fr,draft,false,C’est pour ma mère.,ma mère,draft
+cv_fang_091,wav/{speaker}/cv_fang_091.wav,conversationnel,CV-091,example,fang,draft,false,Nya wom.,ma mère,draft
+cv_fr_092,wav/{speaker}/cv_fr_092.wav,conversationnel,CV-092,example,fr,draft,false,C’est pour mon père.,mon père,draft
+cv_fang_092,wav/{speaker}/cv_fang_092.wav,conversationnel,CV-092,example,fang,draft,false,Esa wom.,mon père,draft
+cv_fr_093,wav/{speaker}/cv_fr_093.wav,conversationnel,CV-093,example,fr,draft,false,C’est pour mes parents.,mes parents,draft
+cv_fang_093,wav/{speaker}/cv_fang_093.wav,conversationnel,CV-093,example,fang,draft,false,Bot bera wom.,mes parents,draft
+cv_fr_094,wav/{speaker}/cv_fr_094.wav,conversationnel,CV-094,example,fr,draft,false,On arrête là.,on arrête là,draft
+cv_fang_094,wav/{speaker}/cv_fang_094.wav,conversationnel,CV-094,example,fang,draft,false,Bi si eni.,on arrête là,draft
+cv_fr_095,wav/{speaker}/cv_fr_095.wav,conversationnel,CV-095,example,fr,draft,false,Vous m’entendez ?,vous m'entendez,draft
+cv_fang_095,wav/{speaker}/cv_fang_095.wav,conversationnel,CV-095,example,fang,draft,false,O yôh me?,vous m'entendez,draft
+cv_fr_096,wav/{speaker}/cv_fr_096.wav,conversationnel,CV-096,example,fr,draft,false,C’est trop rapide.,c'est trop rapide,draft
+cv_fang_096,wav/{speaker}/cv_fang_096.wav,conversationnel,CV-096,example,fang,draft,false,O kobo nge abui.,c'est trop rapide,draft
+cv_fr_097,wav/{speaker}/cv_fr_097.wav,conversationnel,CV-097,example,fr,draft,false,Bienvenue.,bienvenue,draft
+cv_fang_097,wav/{speaker}/cv_fang_097.wav,conversationnel,CV-097,example,fang,draft,false,"Mbolo, o so mbia.",bienvenue,draft
+cv_fr_098,wav/{speaker}/cv_fr_098.wav,conversationnel,CV-098,example,fr,draft,false,Avec plaisir.,avec plaisir,draft
+cv_fang_098,wav/{speaker}/cv_fang_098.wav,conversationnel,CV-098,example,fang,draft,false,Ma ve nge mbia.,avec plaisir,draft
+cv_fr_099,wav/{speaker}/cv_fr_099.wav,conversationnel,CV-099,example,fr,draft,false,Je vous remercie.,je vous remercie,draft
+cv_fang_099,wav/{speaker}/cv_fang_099.wav,conversationnel,CV-099,example,fang,draft,false,Akiba abui.,je vous remercie,draft
+cv_fr_100,wav/{speaker}/cv_fr_100.wav,conversationnel,CV-100,example,fr,draft,false,À tout à l’heure.,à tout à l'heure,draft
+cv_fang_100,wav/{speaker}/cv_fang_100.wav,conversationnel,CV-100,example,fang,draft,false,Nge nlem fe.,à tout à l'heure,draft
+cv_fr_101,wav/{speaker}/cv_fr_101.wav,conversationnel,CV-101,example,fr,draft,false,Très bien.,très bien,draft
+cv_fang_101,wav/{speaker}/cv_fang_101.wav,conversationnel,CV-101,example,fang,draft,false,Mbia abui.,très bien,draft
+cv_fr_102,wav/{speaker}/cv_fr_102.wav,conversationnel,CV-102,example,fr,draft,false,Je n’entends rien.,je n'entends rien,draft
+cv_fang_102,wav/{speaker}/cv_fang_102.wav,conversationnel,CV-102,example,fang,draft,false,Ma se yôh dzam.,je n'entends rien,draft
+cv_fr_103,wav/{speaker}/cv_fr_103.wav,conversationnel,CV-103,example,fr,draft,false,Comment puis-je vous aider ?,comment puis-je vous aider,draft
+cv_fang_103,wav/{speaker}/cv_fang_103.wav,conversationnel,CV-103,example,fang,draft,false,Ma ne ve wa mvôh nge ve?,comment puis-je vous aider,draft
+cv_fr_104,wav/{speaker}/cv_fr_104.wav,conversationnel,CV-104,example,fr,draft,false,Un conseiller va vous aider.,un conseiller va vous aider,draft
+cv_fang_104,wav/{speaker}/cv_fang_104.wav,conversationnel,CV-104,example,fang,draft,false,Conseiller a ne ve wa mvôh.,un conseiller va vous aider,draft
+fq_fr_001_q,wav/{speaker}/fq_fr_001_q.wav,faq,FQ-001,question,fr,gold,false,Qu’est-ce que Moov Money ?,,ok
+fq_fr_001_a,wav/{speaker}/fq_fr_001_a.wav,faq,FQ-001,answer,fr,gold,false,"Moov Money est le Mobile Money de Moov Africa Gabon Telecom : envoyer de l’argent, acheter du crédit, payer des factures, activer des forfaits. Accès : *555# ou l’application. Ne partagez jamais votre code PIN.",,ok
+fq_fang_001_q,wav/{speaker}/fq_fang_001_q.wav,faq,FQ-001,question,fang,gold,false,Moov Money à ne zé?,,ok
+fq_fang_001_q2,wav/{speaker}/fq_fang_001_q2.wav,faq,FQ-001,question,fang,gold,false,Dzie neuh ? Moov Money,,ok
+fq_fang_001_a,wav/{speaker}/fq_fang_001_a.wav,faq,FQ-001,answer,fang,gold,false,"Moov Money a-ne Mobile Money ye Moov Africa Gabon Telecom. O-ne lôme mwaan, o-ne sôme crédit, o-ne llaane meuvôla, o-ne some forfait. Gni-yeu : *555#. o-ne feu keh à plication Mouve Money. Otahkeille  code PIN wué",,ok
+fq_fr_002_q,wav/{speaker}/fq_fr_002_q.wav,faq,FQ-002,question,fr,gold,false,Comment ouvrir un compte Moov Money ?,,ok
+fq_fr_002_a,wav/{speaker}/fq_fr_002_a.wav,faq,FQ-002,answer,fr,gold,false,"En agence, chez un revendeur agréé, ou en ligne si votre SIM Moov est identifiée à votre nom.",,ok
+fq_fang_002_q,wav/{speaker}/fq_fang_002_q.wav,faq,FQ-002,question,fang,gold,false,Ma kùmù ùaie compte Moov Money,,ok
+fq_fang_002_q2,wav/{speaker}/fq_fang_002_q2.wav,faq,FQ-002,question,fang,gold,false,Ba ùaie compte Moov Money yè?,,ok
+fq_fang_002_q3,wav/{speaker}/fq_fang_002_q3.wav,faq,FQ-002,question,fang,gold,false,Vouale ye ma à ne ba u-ai compte Moov Money?,,ok
+fq_fang_002_a,wav/{speaker}/fq_fang_002_a.wav,faq,FQ-002,answer,fang,gold,false,"O-ne keh à sôpe ba kouaane beu sim, gue-ki internet eyong sim abeleu éwoula dué",,ok
+fq_fr_003_q,wav/{speaker}/fq_fr_003_q.wav,faq,FQ-003,question,fr,gold,false,Comment activer mon compte et changer le mot de passe temporaire ?,,ok
+fq_fr_003_a,wav/{speaker}/fq_fr_003_a.wav,faq,FQ-003,answer,fr,gold,false,Composez *555# et utilisez la fonction de changement de mot de passe. Ne communiquez jamais le code PIN à l’assistant.,,ok
+fq_fang_003_q,wav/{speaker}/fq_fang_003_q.wav,faq,FQ-003,question,fang,gold,false,"Ba veu compte actif, yaah sanglé bissap yè?",,ok
+fq_fang_003_a,wav/{speaker}/fq_fang_003_a.wav,faq,FQ-003,answer,fang,gold,false,O-ne louai *555#. O-ne feu sanglé bissap. Otah me keu code PIN wué,,ok
+fq_fr_004_q,wav/{speaker}/fq_fr_004_q.wav,faq,FQ-004,question,fr,gold,false,Comment envoyer de l’argent au Gabon ?,,ok
+fq_fr_004_a,wav/{speaker}/fq_fr_004_a.wav,faq,FQ-004,answer,fr,gold,false,"Menu Transfert via *555# ou l’application : numéro du bénéficiaire, montant, puis confirmation avec le code PIN sur le téléphone — jamais dans le chat.",,ok
+fq_fang_004_q,wav/{speaker}/fq_fang_004_q.wav,faq,FQ-004,question,fang,gold,false,"Ba lôme mwaan, e si Gabon yè?",,ok
+fq_fang_004_q2,wav/{speaker}/fq_fang_004_q2.wav,faq,FQ-004,question,fang,gold,false,"Bah lôme mwann yè, e si Gabon?",,ok
+fq_fang_004_a,wav/{speaker}/fq_fang_004_a.wav,faq,FQ-004,answer,fang,gold,false,"allouaie : *555# . o-ne fe kà plication. Ah ve numéro, yaa tant, e mote wé lôme mwann. Ah ve, e code PIN wué — A tann, ye tchat.",,ok
+fq_fr_005_q,wav/{speaker}/fq_fr_005_q.wav,faq,FQ-005,question,fr,gold,false,Quel est le montant maximal d’un transfert ?,,ok
+fq_fr_005_a,wav/{speaker}/fq_fr_005_a.wav,faq,FQ-005,answer,fr,gold,false,La grille publique indique 1 000 000 FCFA par opération.,,ok
+fq_fang_005_q,wav/{speaker}/fq_fang_005_q.wav,faq,FQ-005,question,fang,gold,false,"Tant yè, maximal me ne lôme?",,ok
+fq_fang_005_q2,wav/{speaker}/fq_fang_005_q2.wav,faq,FQ-005,question,fang,gold,false,"Tant yè, me ne lôme abbouigne?",,ok
+fq_fang_005_a,wav/{speaker}/fq_fang_005_a.wav,faq,FQ-005,answer,fang,gold,false,"O-ne lôme, à ke tuii, 1 000 000 Franc CFA",,ok
+fq_fr_006_q,wav/{speaker}/fq_fr_006_q.wav,faq,FQ-006,question,fr,gold,false,"Je me suis trompé de numéro, puis-je annuler le transfert ?",,ok
+fq_fr_006_a,wav/{speaker}/fq_fr_006_a.wav,faq,FQ-006,answer,fr,gold,false,Expliquez la situation : procédure d’annulation ou escalade selon les règles publiées. Un conseiller peut prendre le relais (222).,,ok
+fq_fang_006_q,wav/{speaker}/fq_fang_006_q.wav,faq,FQ-006,question,fang,gold,false,Me dzie kia ke gna bikang?,,ok
+fq_fang_006_q2,wav/{speaker}/fq_fang_006_q2.wav,faq,FQ-006,question,fang,gold,false,Yo-ne kic transfert?,,ok
+fq_fang_006_q3,wav/{speaker}/fq_fang_006_q3.wav,faq,FQ-006,question,fang,gold,false,Ma kùmù kic transfert?,,ok
+fq_fang_006_a,wav/{speaker}/fq_fang_006_a.wav,faq,FQ-006,answer,fang,gold,false,"Teleye yalan: Yaa-ne, étôme annulation? O-ne louai 222,  o-ne fe kobo ya un agent.",,ok
+fq_fr_007_q,wav/{speaker}/fq_fr_007_q.wav,faq,FQ-007,question,fr,gold,false,Le dépôt d’argent est-il payant ?,,ok
+fq_fr_007_a,wav/{speaker}/fq_fr_007_a.wav,faq,FQ-007,answer,fr,gold,false,"Non, la grille tarifaire publique l’annonce gratuit.",,ok
+fq_fang_007_q,wav/{speaker}/fq_fang_007_q.wav,faq,FQ-007,question,fang,gold,false,"Ye Dépôt, a-ne, à zeuzeux?",,ok
+fq_fang_007_a,wav/{speaker}/fq_fang_007_a.wav,faq,FQ-007,answer,fang,gold,false,"Calarte à me tant, a dzo nah: Dépôt à mwann, a-ne à zeuzeux.",,ok
+fq_fr_008_q,wav/{speaker}/fq_fr_008_q.wav,faq,FQ-008,question,fr,gold,false,Combien coûte un retrait ?,,ok
+fq_fr_008_a,wav/{speaker}/fq_fr_008_a.wav,faq,FQ-008,answer,fr,gold,false,"Selon la grille publique : 3 % jusqu’à 160 000 FCFA, puis 5 000 FCFA par tranche publiée jusqu’à 500 000 FCFA.",,ok
+fq_fang_008_q,wav/{speaker}/fq_fang_008_q.wav,faq,FQ-008,question,fang,gold,false,"A-gnon mwann, a ne tant yè?",,ok
+fq_fang_008_q2,wav/{speaker}/fq_fang_008_q2.wav,faq,FQ-008,question,fang,gold,false,"Gué makùmù, a-gnon mwann, ma yaan ne tant yè?",,ok
+fq_fang_008_a,wav/{speaker}/fq_fang_008_a.wav,faq,FQ-008,answer,fang,gold,false,"Calarte à me tant, a dzo nah: 3% a ke tuii 160 000 Franc CFA, 5 000 FCFA guap abime da ke tuii 500 000 Franc CFA.",,ok
+fq_fr_009_q,wav/{speaker}/fq_fr_009_q.wav,faq,FQ-009,question,fr,gold,false,Quel est le retrait maximal par opération ?,,ok
+fq_fr_009_a,wav/{speaker}/fq_fr_009_a.wav,faq,FQ-009,answer,fr,gold,false,500 000 FCFA selon la grille publique.,,ok
+fq_fang_009_q,wav/{speaker}/fq_fang_009_q.wav,faq,FQ-009,question,fang,gold,false,Retrait maximal e ne tant yè?,,ok
+fq_fang_009_a,wav/{speaker}/fq_fang_009_a.wav,faq,FQ-009,answer,fang,gold,false,"Calarte à me tant, a dzo 500 000 Franc CFA",,ok
+fq_fr_010_q,wav/{speaker}/fq_fr_010_q.wav,faq,FQ-010,question,fr,gold,false,Puis-je recharger un autre numéro ?,,ok
+fq_fr_010_a,wav/{speaker}/fq_fr_010_a.wav,faq,FQ-010,answer,fr,gold,false,"Oui, le parcours permet de choisir son numéro ou celui d’un tiers.",,ok
+fq_fang_010_q,wav/{speaker}/fq_fang_010_q.wav,faq,FQ-010,question,fang,gold,false,"Ye me ne sôme crédit, akal mote fe?",,ok
+fq_fang_010_q2,wav/{speaker}/fq_fang_010_q2.wav,faq,FQ-010,question,fang,gold,false,"Makùmu sôme crédit, akal mote fe?",,ok
+fq_fang_010_a,wav/{speaker}/fq_fang_010_a.wav,faq,FQ-010,answer,fang,gold,false,"O oué! o-ne ve numéro wué, gué ki, egni mote affe.",,ok
+fq_fr_011_q,wav/{speaker}/fq_fr_011_q.wav,faq,FQ-011,question,fr,gold,false,Quel code permet d’acheter un forfait ?,,ok
+fq_fr_011_a,wav/{speaker}/fq_fr_011_a.wav,faq,FQ-011,answer,fr,gold,false,"*555*4#, l’application MyMoov ou l’e-catalogue.",,ok
+fq_fang_011_q,wav/{speaker}/fq_fang_011_q.wav,faq,FQ-011,question,fang,gold,false,Code em-bé à some credit?,,ok
+fq_fang_011_q2,wav/{speaker}/fq_fang_011_q2.wav,faq,FQ-011,question,fang,gold,false,Code em-bé à some forfait?,,ok
+fq_fang_011_a,wav/{speaker}/fq_fang_011_a.wav,faq,FQ-011,answer,fang,gold,false,"A louai *555*4#, o-ne fe ka plication MyMoov, gué ki i-catalogue.",,ok
+fq_fr_012_q,wav/{speaker}/fq_fr_012_q.wav,faq,FQ-012,question,fr,gold,false,Comment activer un Pass Data ?,,ok
+fq_fr_012_a,wav/{speaker}/fq_fr_012_a.wav,faq,FQ-012,answer,fr,gold,false,Composez *555*4# ou ouvrez l’application Moov Money. Vérifiez le solde. Ne partagez jamais le PIN. Aide : 222.,,ok
+fq_fang_012_q,wav/{speaker}/fq_fang_012_q.wav,faq,FQ-012,question,fang,gold,false,"Ma kùmù sôme Pass Data, ba boh yè?",,ok
+fq_fang_012_q2,wav/{speaker}/fq_fang_012_q2.wav,faq,FQ-012,question,fang,gold,false,Ma boh yè ne me some Pass Data?,,ok
+fq_fang_012_a,wav/{speaker}/fq_fang_012_a.wav,faq,FQ-012,answer,fang,gold,false,"O-ne sôme Pass Data,  ya * 555 * 4 #, ya application Mùve Money, o-ne yen, e solde wué. Otah me keu,  gué ki mote, e code PIN wué. O-ne fe louai 222.",,ok
+fq_fr_013_q,wav/{speaker}/fq_fr_013_q.wav,faq,FQ-013,question,fr,draft,false,Puis-je payer la SEEG avec Moov Money ?,,draft
+fq_fr_013_a,wav/{speaker}/fq_fr_013_a.wav,faq,FQ-013,answer,fr,draft,false,"Oui, via *555*6# ou l’application.",,draft
+fq_fang_013_q,wav/{speaker}/fq_fang_013_q.wav,faq,FQ-013,question,fang,draft,false,"Ye me ne yaan SEEG, ya Moov Money?",,draft
+fq_fang_013_q2,wav/{speaker}/fq_fang_013_q2.wav,faq,FQ-013,question,fang,draft,false,"Ba yaan SEEG yè, ya Moov Money?",,draft
+fq_fang_013_a,wav/{speaker}/fq_fang_013_a.wav,faq,FQ-013,answer,fang,draft,false,"O-oué! O-ne louai *555*6#, gue-ki o-ne fe kà plication.",,draft
+fq_fr_014_q,wav/{speaker}/fq_fr_014_q.wav,faq,FQ-014,question,fr,gold,false,Combien coûte le paiement d’une facture SEEG ?,,ok
+fq_fr_014_a,wav/{speaker}/fq_fr_014_a.wav,faq,FQ-014,answer,fr,gold,false,La grille publique affiche 500 FCFA.,,ok
+fq_fang_014_q,wav/{speaker}/fq_fang_014_q.wav,faq,FQ-014,question,fang,gold,false,Frais ya facture SEEG a ne tant yè?,,ok
+fq_fang_014_a,wav/{speaker}/fq_fang_014_a.wav,faq,FQ-014,answer,fang,gold,false,"Calarte à me tant, a dzo 500 Franc CFA.",,ok
+fq_fr_015_q,wav/{speaker}/fq_fr_015_q.wav,faq,FQ-015,question,fr,gold,false,Quelles factures Gabon Telecom sont prises en charge ?,,ok
+fq_fr_015_a,wav/{speaker}/fq_fr_015_a.wav,faq,FQ-015,answer,fr,gold,false,"ADSL, DUO et Fibre.",,ok
+fq_fang_015_q,wav/{speaker}/fq_fang_015_q.wav,faq,FQ-015,question,fang,gold,false,Za vale be Factures Gabon Telecom a-gnon?,,ok
+fq_fang_015_a,wav/{speaker}/fq_fang_015_a.wav,faq,FQ-015,answer,fang,gold,false,"ADSL, DUO to fibre.",,ok
+fq_fr_016_q,wav/{speaker}/fq_fr_016_q.wav,faq,FQ-016,question,fr,gold,false,Le réabonnement Canal+ est-il payant ?,,ok
+fq_fr_016_a,wav/{speaker}/fq_fr_016_a.wav,faq,FQ-016,answer,fr,gold,false,La grille publique indique que le service est gratuit.,,ok
+fq_fang_016_q,wav/{speaker}/fq_fang_016_q.wav,faq,FQ-016,question,fang,gold,false,Réabonnement Canal+ e ne tant yè?,,ok
+fq_fang_016_a,wav/{speaker}/fq_fang_016_a.wav,faq,FQ-016,answer,fang,gold,false,"Calarte à me tant, a dzo nah: Réabonnement Canal+ à mwann, a-ne à zeuzeux.",,ok
+fq_fr_017_q,wav/{speaker}/fq_fr_017_q.wav,faq,FQ-017,question,fr,gold,false,Puis-je payer SATCON ?,,ok
+fq_fr_017_a,wav/{speaker}/fq_fr_017_a.wav,faq,FQ-017,answer,fr,gold,false,"Oui, via le menu Paiement ou l’application.",,ok
+fq_fang_017_q,wav/{speaker}/fq_fang_017_q.wav,faq,FQ-017,question,fang,gold,false,Ye me ne yaan SATCON?,,ok
+fq_fang_017_q2,wav/{speaker}/fq_fang_017_q2.wav,faq,FQ-017,question,fang,gold,false,Ye me ne yaan SATCON?,,ok
+fq_fang_017_a,wav/{speaker}/fq_fang_017_a.wav,faq,FQ-017,answer,fang,gold,false,"O-oué! Ake  application, eyong té, agnii e menu bà yaann.",,ok
+fq_fr_018_q,wav/{speaker}/fq_fr_018_q.wav,faq,FQ-018,question,fr,gold,false,Quel montant dois-je payer pour Campus France ?,,ok
+fq_fr_018_a,wav/{speaker}/fq_fr_018_a.wav,faq,FQ-018,answer,fr,gold,false,La page du service annonce 80 000 FCFA de frais de dossier.,,ok
+fq_fang_018_q,wav/{speaker}/fq_fang_018_q.wav,faq,FQ-018,question,fang,gold,false,Ba yaan tant yè akal Campus France?,,ok
+fq_fang_018_q2,wav/{speaker}/fq_fang_018_q2.wav,faq,FQ-018,question,fang,gold,false,Ma yaan tant yè akal Campus France?,,ok
+fq_fang_018_a,wav/{speaker}/fq_fang_018_a.wav,faq,FQ-018,answer,fang,gold,false,"A ne 80 000 Franc CFA, frais a-be calar-te bùé.",,ok
+fq_fr_019_q,wav/{speaker}/fq_fr_019_q.wav,faq,FQ-019,question,fr,gold,false,Qu’est-ce que Moov Money Online ?,,ok
+fq_fr_019_a,wav/{speaker}/fq_fr_019_a.wav,faq,FQ-019,answer,fr,gold,false,Un service pour payer sur un site marchand partenaire avec son compte Moov Money.,,ok
+fq_fang_019_q,wav/{speaker}/fq_fang_019_q.wav,faq,FQ-019,question,fang,gold,false,Moov Money Online a ne zée?,,ok
+fq_fang_019_a,wav/{speaker}/fq_fang_019_a.wav,faq,FQ-019,answer,fang,gold,false,"A voual wa, ne o yaann, e be môte akùaann, ya compte Moov Money.",,ok
+fq_fr_020_q,wav/{speaker}/fq_fr_020_q.wav,faq,FQ-020,question,fr,gold,false,Pourquoi un paiement est-il refusé ?,,ok
+fq_fr_020_a,wav/{speaker}/fq_fr_020_a.wav,faq,FQ-020,answer,fr,gold,false,Le site mentionne notamment un solde insuffisant et recommande de contacter le centre d’appel.,,ok
+fq_fang_020_q,wav/{speaker}/fq_fang_020_q.wav,faq,FQ-020,question,fang,gold,false,Amù zée me seki à yaann?,,ok
+fq_fang_020_a,wav/{speaker}/fq_fang_020_a.wav,faq,FQ-020,answer,fang,gold,false,"Eh solde obelé, a-se abbouingne, allouai, 222. Eh solde ôbelé, a-se abbouingne, a ve mwann, e compte wué.",,ok
+fq_fr_021_q,wav/{speaker}/fq_fr_021_q.wav,faq,FQ-021,question,fr,gold,false,Qu’est-ce que PayXpress ?,,ok
+fq_fr_021_a,wav/{speaker}/fq_fr_021_a.wav,faq,FQ-021,answer,fr,gold,false,"Le marchand initie la demande ; le client confirme sur son téléphone, sans composer *555#.",,ok
+fq_fang_021_q,wav/{speaker}/fq_fang_021_q.wav,faq,FQ-021,question,fang,gold,false,Dzie ne PayXpress?,,ok
+fq_fang_021_a,wav/{speaker}/fq_fang_021_a.wav,faq,FQ-021,answer,fang,gold,false,"Eh mote akùann, assili nô'ô yaan, o-ne si aye-beu, kah ki-louai, *555#.",,ok
+fq_fr_022_q,wav/{speaker}/fq_fr_022_q.wav,faq,FQ-022,question,fr,gold,false,Comment payer un marchand ?,,ok
+fq_fr_022_a,wav/{speaker}/fq_fr_022_a.wav,faq,FQ-022,answer,fr,gold,false,"Menu Paiement : saisir le code marchand et le montant, puis confirmer avec le code PIN sur le téléphone.",,ok
+fq_fang_022_q,wav/{speaker}/fq_fang_022_q.wav,faq,FQ-022,question,fang,gold,false,Ba yaan yè eh mote akùann?,,ok
+fq_fang_022_a,wav/{speaker}/fq_fang_022_a.wav,faq,FQ-022,answer,fang,gold,false,"agnii e menu bà yaann: wuà ve code e mote akùann,  o ve abime wakùmù alôme. yonté wa ya-beu ye code PIN wué.",,ok
+fq_fr_023_q,wav/{speaker}/fq_fr_023_q.wav,faq,FQ-023,question,fr,gold,false,Dans quels pays puis-je transférer via GIMACPAY ?,,ok
+fq_fr_023_a,wav/{speaker}/fq_fr_023_a.wav,faq,FQ-023,answer,fr,gold,false,"Gabon, Cameroun, Congo, Tchad, République centrafricaine et Guinée équatoriale.",,ok
+fq_fang_023_q,wav/{speaker}/fq_fang_023_q.wav,faq,FQ-023,question,fang,gold,false,"Si fe, GIMACPAY,  a-lote?",,ok
+fq_fang_023_q2,wav/{speaker}/fq_fang_023_q2.wav,faq,FQ-023,question,fang,gold,false,"Me ne lôme mwaan, si fe ya GIMACPAY?",,ok
+fq_fang_023_a,wav/{speaker}/fq_fang_023_a.wav,faq,FQ-023,answer,fang,gold,false,"Gabon, Cameroun, Congo, Tchad, République centrafricaine a ke tui Guinée équatoriale.",,ok
+fq_fr_024_q,wav/{speaker}/fq_fr_024_q.wav,faq,FQ-024,question,fr,gold,false,Puis-je recevoir de l’argent depuis l’étranger ?,,ok
+fq_fr_024_a,wav/{speaker}/fq_fr_024_a.wav,faq,FQ-024,answer,fr,gold,false,"Oui, via les partenaires de rémittence listés par GIMACPAY. La réception est annoncée gratuite pour le receveur.",,ok
+fq_fang_024_q,wav/{speaker}/fq_fang_024_q.wav,faq,FQ-024,question,fang,gold,false,"Ye beu,  ne me lôme mwaan, ène-tii ataann?",,ok
+fq_fr_025_q,wav/{speaker}/fq_fr_025_q.wav,faq,FQ-025,question,fr,gold,false,Puis-je relier mon compte UBA à Moov Money ?,,ok
+fq_fr_025_a,wav/{speaker}/fq_fr_025_a.wav,faq,FQ-025,answer,fr,gold,false,"Oui, si le compte UBA et le wallet appartiennent au même particulier, avec le numéro enregistré.",,ok
+fq_fang_025_q,wav/{speaker}/fq_fang_025_q.wav,faq,FQ-025,question,fang,gold,false,"Ye me ne ve compte UBA, e Moov Money etée?",,ok
+fq_fang_025_q2,wav/{speaker}/fq_fang_025_q2.wav,faq,FQ-025,question,fang,gold,false,"Ba ve compte UBA, e compte Moov Money yè?",,ok
+fq_fang_025_a,wav/{speaker}/fq_fang_025_a.wav,faq,FQ-025,answer,fang,gold,false,"O-oué! Eyong compte U-B-A, ya compte Moov Money, beu neu, ya mote embôh, ya bikang, bi neu-nembàhlaan",,ok
+fq_fr_026_q,wav/{speaker}/fq_fr_026_q.wav,faq,FQ-026,question,fr,gold,false,Comment fonctionne la carte Visa Moov Money ?,,ok
+fq_fr_026_a,wav/{speaker}/fq_fr_026_a.wav,faq,FQ-026,answer,fr,gold,false,"Elle s’appuie sur le wallet Moov Money. Pour recharger : parcours wallet vers carte, confirmation PIN sur le téléphone.",,ok
+fq_fang_026_q,wav/{speaker}/fq_fang_026_q.wav,faq,FQ-026,question,fang,gold,false,Carte Visa Moov Money a-ne zée?,,ok
+fq_fang_026_q2,wav/{speaker}/fq_fang_026_q2.wav,faq,FQ-026,question,fang,gold,false,"Ba boh yè, e carte Visa Moov Money?",,ok
+fq_fang_026_a,wav/{speaker}/fq_fang_026_a.wav,faq,FQ-026,answer,fang,gold,false,"Ya wallet Moov Money, o-ne ve mwaan, akal carte. Ah ve, e code PIN wué — A tann, ye tchat.",,ok
+fq_fr_027_q,wav/{speaker}/fq_fr_027_q.wav,faq,FQ-027,question,fr,gold,false,Puis-je retirer sans carte chez BGFI ?,,ok
+fq_fr_027_a,wav/{speaker}/fq_fr_027_a.wav,faq,FQ-027,answer,fr,gold,false,"Oui, parcours publié Moov Money Banking ; les frais suivent la grille publique.",,ok
+fq_fang_027_q,wav/{speaker}/fq_fang_027_q.wav,faq,FQ-027,question,fang,gold,false,"Ye me ne a-gnon mwann, sans carte, akal BGFI?",,ok
+fq_fang_027_q2,wav/{speaker}/fq_fang_027_q2.wav,faq,FQ-027,question,fang,gold,false,"Ba a-gnon mwann, kah carte, akal BGFI yè?",,ok
+fq_fang_027_a,wav/{speaker}/fq_fang_027_a.wav,faq,FQ-027,answer,fang,gold,false,"O-oué! O-ne keh, e parcours BGFI. Be frais: A yen calar-te à me tant, a dzo nah.",,ok
+fq_fr_028_q,wav/{speaker}/fq_fr_028_q.wav,faq,FQ-028,question,fr,gold,false,Comment devenir marchand Moov Money ?,,ok
+fq_fr_028_a,wav/{speaker}/fq_fr_028_a.wav,faq,FQ-028,answer,fr,gold,false,"Parcours standard, Moov Money Online ou PayXpress, selon le site officiel.",,ok
+fq_fang_028_q,wav/{speaker}/fq_fang_028_q.wav,faq,FQ-028,question,fang,gold,false,"Me ne tamann, e mote ah-kùànn, yè??",,ok
+fq_fang_028_q2,wav/{speaker}/fq_fang_028_q2.wav,faq,FQ-028,question,fang,gold,false,Ma kùmù tamaann e mote akùann,,ok
+fq_fang_028_a,wav/{speaker}/fq_fang_028_a.wav,faq,FQ-028,answer,fang,gold,false,"O-ne keh, e parcours standard, Moov Money Online, gue-ki PayXpress. O-ne yen moovmoney.ga.",,ok
+fq_fr_029_q,wav/{speaker}/fq_fr_029_q.wav,faq,FQ-029,question,fr,gold,false,Comment devenir revendeur et recharger des UV ?,,ok
+fq_fr_029_a,wav/{speaker}/fq_fr_029_a.wav,faq,FQ-029,answer,fr,gold,false,"Documents et parcours sur le site. Approvisionnement UV notamment via agence BGFI, selon la procédure publiée.",,ok
+fq_fang_029_q,wav/{speaker}/fq_fang_029_q.wav,faq,FQ-029,question,fang,gold,false,Ba ùaie revendeur yè?,,ok
+fq_fang_029_q2,wav/{speaker}/fq_fang_029_q2.wav,faq,FQ-029,question,fang,gold,false,"Ma kùmù ùaie revendeur, yaah sôme UV?",,ok
+fq_fang_029_a,wav/{speaker}/fq_fang_029_a.wav,faq,FQ-029,answer,fang,gold,false,"O-ne yen documents, e site. UV: o-ne keh à sôpe BGFI, eyong procédure.",,ok
+fq_fr_030_q,wav/{speaker}/fq_fr_030_q.wav,faq,FQ-030,question,fr,gold,false,Quel est le plafond de mon compte ?,,ok
+fq_fr_030_a,wav/{speaker}/fq_fr_030_a.wav,faq,FQ-030,answer,fr,gold,false,"Il dépend du type de compte et de la période ; répondre avec le plafond publié concerné, sans inventer.",,ok
+fq_fang_030_q,wav/{speaker}/fq_fang_030_q.wav,faq,FQ-030,question,fang,gold,false,Plafond ya compte wué a ne tant yè?,,ok
+fq_fang_030_q2,wav/{speaker}/fq_fang_030_q2.wav,faq,FQ-030,question,fang,gold,false,"Tant yè, maximal e compte wué?",,ok
+fq_fang_030_a,wav/{speaker}/fq_fang_030_a.wav,faq,FQ-030,answer,fang,gold,false,"E ke, ya type ya compte. O-ne yen, Calarte à me tant.",,ok
+fq_fr_031_q,wav/{speaker}/fq_fr_031_q.wav,faq,FQ-031,question,fr,gold,false,Comment joindre le service clients ?,,ok
+fq_fr_031_a,wav/{speaker}/fq_fr_031_a.wav,faq,FQ-031,answer,fr,gold,false,"Composez le 222 depuis un mobile Moov, ou +241 11 79 22 00, contact@moov-africa.ga, ou « Parler à un agent ».",,ok
+fq_fang_031_q,wav/{speaker}/fq_fang_031_q.wav,faq,FQ-031,question,fang,gold,false,Ba kobo service client yè?,,ok
+fq_fang_031_q2,wav/{speaker}/fq_fang_031_q2.wav,faq,FQ-031,question,fang,gold,false,Ma kùmù louai 222?,,ok
+fq_fang_031_a,wav/{speaker}/fq_fang_031_a.wav,faq,FQ-031,answer,fang,gold,false,"O-ne louai 222, e nkôh Moov. O-ne fe kobo +241 11 79 22 00, gue-ki o-ne lôme contact@moov-africa.ga, gue-ki « Parler à un agent ».",,ok
+fq_fr_032_q,wav/{speaker}/fq_fr_032_q.wav,faq,FQ-032,question,fr,gold,false,Où est le revendeur le plus proche ?,,ok
+fq_fr_032_a,wav/{speaker}/fq_fr_032_a.wav,faq,FQ-032,answer,fr,gold,false,Agence ou boutique Moov ; pour une aide locale composez le 222. La liste exhaustive des points n’est pas dans ce lot.,,ok
+fq_fang_032_q,wav/{speaker}/fq_fang_032_q.wav,faq,FQ-032,question,fang,gold,false,"Ma zeng, beu revendeur?",,ok
+fq_fang_032_q2,wav/{speaker}/fq_fang_032_q2.wav,faq,FQ-032,question,fang,gold,false,"Sôpe Moov, ène vé?",,ok
+fq_fang_032_a,wav/{speaker}/fq_fang_032_a.wav,faq,FQ-032,answer,fang,gold,false,"O-ne keh à sôpe, gue-ki agence. Gué wa kùmù vùala: o-ne louai 222.",,ok
+fq_fr_033_q,wav/{speaker}/fq_fr_033_q.wav,faq,FQ-033,question,fr,gold,false,Qui est Ayem ?,,ok
+fq_fr_033_a,wav/{speaker}/fq_fr_033_a.wav,faq,FQ-033,answer,fr,gold,false,Ayem (« connaître » en fang) est l’assistante vocale de Moov Money.,,ok
+fq_fang_033_q,wav/{speaker}/fq_fang_033_q.wav,faq,FQ-033,question,fang,gold,false,"Ayem, o-ne zà?",,ok
+fq_fang_033_q2,wav/{speaker}/fq_fang_033_q2.wav,faq,FQ-033,question,fang,gold,false,"Dzie da yili, Ayem?",,ok
+fq_fang_033_a,wav/{speaker}/fq_fang_033_a.wav,faq,FQ-033,answer,fang,gold,false,"Ayem a-ne enkôboh ye Moov Money,  da vùale wùa.",,ok
+fq_fr_034_q,wav/{speaker}/fq_fr_034_q.wav,faq,FQ-034,question,fr,gold,false,Comment te saluer en fang ou en yipunu ?,,ok
+fq_fr_034_a,wav/{speaker}/fq_fr_034_a.wav,faq,FQ-034,answer,fr,gold,false,"Fang : Mbolo (bonjour), Akiba (merci), O bele, dzam à affe ? (autre chose ?). Yipunu : Mbolo, Matondu, Malembe.",,ok
+fq_fang_034_q,wav/{speaker}/fq_fang_034_q.wav,faq,FQ-034,question,fang,gold,false,"Ba ve mbolo yè, e fùlassi?",,ok
+fq_fang_034_a,wav/{speaker}/fq_fang_034_a.wav,faq,FQ-034,answer,fang,gold,false,"Mbolo. Bonjour. O bele, dzam à affe ?",,ok
+fq_fr_035_q,wav/{speaker}/fq_fr_035_q.wav,faq,FQ-035,question,fr,gold,false,Est-ce que je dois donner mon code PIN à Ayem ?,,ok
+fq_fr_035_a,wav/{speaker}/fq_fr_035_a.wav,faq,FQ-035,answer,fr,gold,false,"Non. Jamais de PIN, PUK, OTP ou biométrie dans le chat ou à voix haute vers l’assistante. Confirmation uniquement sur le flux Moov Money.",,ok
+fq_fang_035_q,wav/{speaker}/fq_fang_035_q.wav,faq,FQ-035,question,fang,gold,false,"Ye me ne ve Ayem, code PIN?",,ok
+fq_fang_035_q2,wav/{speaker}/fq_fang_035_q2.wav,faq,FQ-035,question,fang,gold,false,"Ye Ayem, a yien-ayein, e code PIN wôme?",,ok
+fq_fang_035_a,wav/{speaker}/fq_fang_035_a.wav,faq,FQ-035,answer,fang,gold,false,"Otah me keu code PIN wué. Otah me keu PUK, OTP. Ah ve, e code PIN wué, e téléphone — A tann, ye tchat. O-ne louai 222.",,ok
+fq_fr_036_q,wav/{speaker}/fq_fr_036_q.wav,faq,FQ-036,question,fr,gold,false,Quel est mon solde Moov Money ?,,ok
+fq_fr_036_a,wav/{speaker}/fq_fr_036_a.wav,faq,FQ-036,answer,fr,gold,false,"Ayem annonce le solde du compte démo authentifié, sans inventer de chiffre hors système.",,ok
+fq_fang_036_q,wav/{speaker}/fq_fang_036_q.wav,faq,FQ-036,question,fang,gold,false,Eh solde wôme a ne tant yè?,,ok
+fq_fang_036_q2,wav/{speaker}/fq_fang_036_q2.wav,faq,FQ-036,question,fang,gold,false,"Ye wa yem, e solde wôme, abim anneu?",,ok
+fq_fang_036_a,wav/{speaker}/fq_fang_036_a.wav,faq,FQ-036,answer,fang,gold,false,"Ayem, o-ne yen, e solde Moov Money, wôme, kah boh minaleu.",,ok
+fq_fr_037_q,wav/{speaker}/fq_fr_037_q.wav,faq,FQ-037,question,fr,gold,false,Je veux parler à un conseiller.,,ok
+fq_fr_037_a,wav/{speaker}/fq_fr_037_a.wav,faq,FQ-037,answer,fr,gold,false,Dites « Parler à un agent » ou composez le 222.,,ok
+fq_fang_037_q,wav/{speaker}/fq_fang_037_q.wav,faq,FQ-037,question,fang,gold,false,Ma kùmù kobo ya un agent.,,ok
+fq_fang_037_q2,wav/{speaker}/fq_fang_037_q2.wav,faq,FQ-037,question,fang,gold,false,Ma kùmù louai 222.,,ok
+fq_fang_037_q3,wav/{speaker}/fq_fang_037_q3.wav,faq,FQ-037,question,fang,gold,false,"Ma kùmù kôbôh, ya mote",,ok
+fq_fang_037_a,wav/{speaker}/fq_fang_037_a.wav,faq,FQ-037,answer,fang,gold,false,"O-ne kobo, « Parler à un agent ». O-ne louai 222.",,ok
+fq_fr_038_q,wav/{speaker}/fq_fr_038_q.wav,faq,FQ-038,question,fr,gold,false,Que sont les forfaits Heures Liberté ?,,ok
+fq_fr_038_a,wav/{speaker}/fq_fr_038_a.wav,faq,FQ-038,answer,fr,gold,false,"Appels au Gabon, data et SMS. Activation : *222*3*1# ou Moov Money *555*4*2#. Exemples de prix : voir la page officielle, ne pas inventer d’autres tarifs.",,ok
+fq_fang_038_q,wav/{speaker}/fq_fang_038_q.wav,faq,FQ-038,question,fang,gold,false,Heures Liberté be ne zé?,,ok
+fq_fang_038_q2,wav/{speaker}/fq_fang_038_q2.wav,faq,FQ-038,question,fang,gold,false,Dzie neuh ? Heures Liberté,,ok
+fq_fang_038_a,wav/{speaker}/fq_fang_038_a.wav,faq,FQ-038,answer,fang,gold,false,"Be forfaits Heures Liberté: o-ne kobo e si Gabon, data, SMS. allouai: *222*3*1#, gue-ki Moov Money *555*4*2#.",,ok
+fq_fr_039_q,wav/{speaker}/fq_fr_039_q.wav,faq,FQ-039,question,fr,gold,false,Peux-tu parler fang?,,ok
+fq_fr_039_a,wav/{speaker}/fq_fr_039_a.wav,faq,FQ-039,answer,fr,gold,false,"Ma kobo fang, ya corpus validé.",,ok
+fq_fang_039_q,wav/{speaker}/fq_fang_039_q.wav,faq,FQ-039,question,fang,gold,false,Ye o-ne kobo fùlassi?,,ok
+fq_fang_039_q2,wav/{speaker}/fq_fang_039_q2.wav,faq,FQ-039,question,fang,gold,false,Wa kobo fùlassi?,,ok
+fq_fang_039_a,wav/{speaker}/fq_fang_039_a.wav,faq,FQ-039,answer,fang,gold,false,Je parle français correctement,,ok
+fq_fr_040_q,wav/{speaker}/fq_fr_040_q.wav,faq,FQ-040,question,fr,gold,false,Le compte doit-il être actif pour payer en ligne ?,,ok
+fq_fr_040_a,wav/{speaker}/fq_fr_040_a.wav,faq,FQ-040,answer,fr,gold,false,"Oui, le compte utilisé pour le paiement doit être actif.",,ok
+fq_fang_040_q,wav/{speaker}/fq_fang_040_q.wav,faq,FQ-040,question,fang,gold,false,"Ye compte, ayienn, wùlù? eyong ba yienn, yaann, en ligne??",,ok
+fq_fang_040_q2,wav/{speaker}/fq_fang_040_q2.wav,faq,FQ-040,question,fang,gold,false,"Eh Compte wôme a yienn, tôboh actif, eyong ma kùmù yaan en ligne?",,ok
+fq_fang_040_a,wav/{speaker}/fq_fang_040_a.wav,faq,FQ-040,answer,fang,gold,false,"O-oué! Gué compte wué,  a awùlù, o-ne yaann, en ligne.",,ok

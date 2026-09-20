@@ -12,6 +12,8 @@ _STARTED = time.time()
 _TURNS = 0
 _ESCALATE = 0
 _WITH_SOURCES = 0
+_FANG_TURNS = 0
+_FANG_VALIDATED = 0
 _ENGINES: Counter[str] = Counter()
 
 
@@ -32,6 +34,15 @@ def record_turn(
         _ENGINES[key] += 1
 
 
+def record_fang_turn(*, validated: bool) -> None:
+    """Tour en fang : la réponse s'appuie-t-elle sur un bloc [FANG validé] ou sur le repli français ?"""
+    global _FANG_TURNS, _FANG_VALIDATED
+    with _LOCK:
+        _FANG_TURNS += 1
+        if validated:
+            _FANG_VALIDATED += 1
+
+
 def record_escalate() -> None:
     global _ESCALATE
     with _LOCK:
@@ -43,6 +54,8 @@ def snapshot() -> dict[str, Any]:
         turns = _TURNS
         escalate = _ESCALATE
         sourced = _WITH_SOURCES
+        fang_turns = _FANG_TURNS
+        fang_validated = _FANG_VALIDATED
         top = _ENGINES.most_common(8)
     return {
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -52,5 +65,8 @@ def snapshot() -> dict[str, Any]:
         "escalateRate": round(escalate / turns, 3) if turns else 0.0,
         "sourcedCount": sourced,
         "sourcedRate": round(sourced / turns, 3) if turns else 0.0,
+        "fangTurns": fang_turns,
+        "fangValidatedCount": fang_validated,
+        "fangValidatedRate": round(fang_validated / fang_turns, 3) if fang_turns else 0.0,
         "topEngines": [{"engine": e, "count": c} for e, c in top],
     }

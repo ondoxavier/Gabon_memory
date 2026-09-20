@@ -14,12 +14,15 @@ from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from app.guardrails import sanitize_corpus_text, wrap_knowledge_for_prompt
 from app.knowledge import Doc, doc_text, search
+from app import poc_metrics
+from app.fang_pronunciation import core_guide, pronunciation_guide
 from app.language import (
     FANG_CLOSE,
     FANG_UNKNOWN,
     LANGUAGE_LABEL,
     VERNACULAR_LANGS,
     detect_language,
+    fang_tts_configured,
     phrasebook_prompt,
 )
 from app import money_tools
@@ -28,7 +31,13 @@ from app import intents as account_intents
 from app import mock_accounts as accounts
 from app.security import authorize_websocket
 from app.stt_repair import repair_spoken_text
-from app.voice import elevenlabs_configured, elevenlabs_model, elevenlabs_voice_settings, for_tts
+from app.voice import (
+    elevenlabs_configured,
+    elevenlabs_model,
+    elevenlabs_voice_id,
+    elevenlabs_voice_settings,
+    for_tts,
+)
 from app.nlu import classify_request, protocol_prompt, steer_prefix
 
 logger = logging.getLogger(__name__)
@@ -48,19 +57,27 @@ def _ws_proxy_kw() -> dict[str, Any]:
     return {"proxy": None}
 
 
-def live_use_elevenlabs() -> bool:
+def live_use_elevenlabs(language: str = "fr") -> bool:
     """Le mode Live doit-il passer par la voix clonée ElevenLabs ?
 
-    Non par défaut. Le pont texte → ElevenLabs impose une synthèse en aval de la
-    transcription de Gemini : la voix arrive après coup, phrase par phrase, et
-    l'interruption doit être orchestrée à la main entre deux services. Les
-    retours de démonstration sont restés insatisfaisants. La voix native de
-    Gemini vit dans le même flux que la reconnaissance, se coupe proprement
-    quand l'utilisateur reprend la parole et supprime un aller-retour réseau.
+    Non par défaut en FR/EN. Le pont texte → ElevenLabs impose une synthèse en
+    aval de la transcription de Gemini. Les retours de démonstration sont
+    restés insatisfaisants ; la voix native Gemini se coupe plus proprement.
 
-    Le pont reste disponible avec `LIVE_ELEVENLABS=1`, et le mode « tour »
-    (texte → audio) continue d'utiliser la voix clonée sans changement.
+    Exception fang : si `ELEVENLABS_FANG_VOICE_ID` est posé (clone ntumu après
+    cabine), on l’utilise — sinon Gemini lit le fang comme du français.
+    Désactiver avec `LIVE_FANG_TTS=0`. Le pont FR reste derrière `LIVE_ELEVENLABS=1`.
     """
+    lang = (language or "fr").strip().lower()
+    if lang == "fang" and fang_tts_configured():
+        disabled = (os.getenv("LIVE_FANG_TTS") or "1").strip().lower() in {
+            "0",
+            "false",
+            "off",
+            "no",
+        }
+        if not disabled:
+            return True
     flag = (os.getenv("LIVE_ELEVENLABS") or "").strip().lower()
     if flag not in {"1", "true", "yes", "on"}:
         return False
@@ -101,6 +118,12 @@ def _knowledge_block(hits: list[tuple[Doc, float]], language: str) -> str:
         if meta:
             head += f" [{'/'.join(meta)}]"
         chunk = f"{head}\n{body}"
+        if language == "fang" and doc.content_fang.strip():
+            # Respellisation syllabique des formes du bloc : la voix native lit sinon
+            # le fang avec une phonologie française.
+            guide = pronunciation_guide(body)
+            if guide:
+                chunk += f"\n[Prononciation] {guide}"
         if language == "fang" and doc.content_fang.strip() and doc.content.strip():
             fr = sanitize_corpus_text(doc.content, max_len=fr_cap)
             chunk += f"\n[FR source]\n{fr}"
@@ -118,7 +141,7 @@ def _normalize_live_lang(language: str) -> str:
 def _system_instruction(language: str, knowledge_snippet: str = "", wallet_snippet: str = "") -> str:
     if language == "fang":
         base = (
-            "Tu es Ayem, assistante vocale de Gabon Telecom — Moov Africa (Moov Assist). "
+            "Tu es Ayem, assistante vocale de Moov Money (Moov Assist). "
             "Ayem = « connaître » en fang. "
             "LANGUE : réponds EN FANG à voix haute, sans épeler. "
             "N'utilise QUE les blocs [FANG validé] et les formules validées. "
@@ -138,9 +161,21 @@ def _system_instruction(language: str, knowledge_snippet: str = "", wallet_snipp
             "INFORMATION (frais, comment faire) et CONVERSATION (salut). "
             "Une question « comment / frais » n’est pas une opération."
         )
+        guide = core_guide()
+        if guide:
+            base += (
+                " PRONONCIATION : respecte les syllabes indiquées (forme = prononciation), "
+                "voyelles ouvertes, sans accent français : " + guide + ". "
+                "Les blocs [Prononciation] du contexte complètent ce guide."
+            )
+        if fang_tts_configured():
+            base += (
+                " Voix native ntumu : articule le fang tel quel, "
+                "sans le reformuler en français."
+            )
     elif language == "en":
         base = (
-            "You are Ayem, the voice assistant of Gabon Telecom — Moov Africa (Moov Assist). "
+            "You are Ayem, the voice assistant of Moov Money (Moov Assist). "
             "Pronounce your name as Eye-em (two syllables). Say Moov as Move. "
             "Speak clear, natural English at a steady pace — short words, open vowels, no slang. "
             "Spell USSD aloud (star five five five hash). "
@@ -156,7 +191,7 @@ def _system_instruction(language: str, knowledge_snippet: str = "", wallet_snipp
         )
     else:
         base = (
-            "Tu es Ayem, assistante vocale de Gabon Telecom — Moov Africa (Moov Assist). "
+            "Tu es Ayem, assistante vocale de Moov Money (Moov Assist). "
             "Prononce ton nom « A-yème » (deux syllabes). Prononce Moov « Mouve ». "
             "Ayem = « connaître » en fang. Vouvoie. "
             "Réponds en français : aucune clôture fang en fin de phrase. "
@@ -276,7 +311,12 @@ class ElevenLabsBridge:
         self._voice_id = voice_id
         self._api_key = api_key
         self._model_id = model_id
-        self._language = "en" if language == "en" else "fr"
+        if language == "en":
+            self._language = "en"
+        elif language == "fang":
+            self._language = "fang"
+        else:
+            self._language = "fr"
         self._ws: Any = None
         self._reader_task: asyncio.Task[None] | None = None
         self._buf = ""
@@ -299,8 +339,9 @@ class ElevenLabsBridge:
         uri = (
             f"wss://api.elevenlabs.io/v1/text-to-speech/{self._voice_id}/stream-input"
             f"?model_id={self._model_id}&output_format=pcm_24000"
-            f"&language_code={self._language}"
         )
+        if self._language in {"en", "fr"}:
+            uri += f"&language_code={self._language}"
         ws = await websockets.connect(
             uri,
             additional_headers={"xi-api-key": self._api_key},
@@ -540,6 +581,8 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     continue
                 seen.add(doc.title)
                 hits.append((doc, score))
+        if out == "fang":
+            poc_metrics.record_fang_turn(validated=any(d.content_fang.strip() for d, _ in hits))
         if not hits:
             return ""
         return _knowledge_block(hits[:8], out)
@@ -569,7 +612,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     turn_lang = ""
     last_interrupt = 0.0
 
-    use_elevenlabs = live_use_elevenlabs()
+    use_elevenlabs = live_use_elevenlabs(lang)
     eleven_bridge: ElevenLabsBridge | None = None
     skip_native_until_next_turn = False
 
@@ -594,7 +637,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     if use_elevenlabs:
         eleven_bridge = ElevenLabsBridge(
             websocket,
-            (os.getenv("ELEVENLABS_VOICE_ID") or "").strip(),
+            elevenlabs_voice_id(lang),
             (os.getenv("ELEVENLABS_API_KEY") or "").strip(),
             elevenlabs_model(),
             language=lang,
@@ -718,8 +761,11 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                     "les blocs [FANG validé] et les formules validées. "
                                     "N'invente pas de fang. Hors corpus : ouvre par "
                                     f"« {FANG_UNKNOWN} », fond en français, ferme par "
-                                    f"« {FANG_CLOSE} ».]"
+                                    f"« {FANG_CLOSE} »."
                                 )
+                                if fang_tts_configured():
+                                    guide += " Voix native : ne reformule pas en français."
+                                guide += "]"
                             else:
                                 guide = (
                                     f"[Langue détectée : {label}. Ouvre et ferme par une "
@@ -734,7 +780,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             parts.append(
                                 {
                                     "text": (
-                                        "[Contexte Moov Africa — utiliser si pertinent]\n"
+                                        "[Contexte Moov Money — utiliser si pertinent]\n"
                                         f"{ctx}"
                                     )
                                 }
@@ -848,7 +894,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                                                 "parts": [
                                                                     {
                                                                         "text": (
-                                                                            "[Contexte Moov Africa "
+                                                                            "[Contexte Moov Money "
                                                                             "— données factuelles]\n"
                                                                             f"{ctx}"
                                                                         )

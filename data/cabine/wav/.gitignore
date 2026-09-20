@@ -1,0 +1,6 @@
+*
+!.gitignore
+!speaker_a/
+!speaker_b/
+!speaker_a/.gitkeep
+!speaker_b/.gitkeep

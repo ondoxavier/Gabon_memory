@@ -42,4 +42,20 @@ description: >-
 
 ## Hors POC
 
-STT/TTS Fang/Myene complets, Whisper/Azure serveur dédié — documenter comme suite CDC.
+STT/TTS Fang/Myene complets — suite CDC **si le POC est retenu**.
+
+Lot 1 (manifeste texte, pas d’audio dans le dépôt) :
+
+1. `python3 scripts/export_cabine_manifest.py` → `data/cabine/manifest.csv`
+2. Cabine ≥2 locuteurs ntumu, WAV 16 kHz (`data/cabine/PROTOCOL.md`)
+3. Clone TTS puis Whisper LoRA **hors GPU POC** (`scripts/voice_fang/`)
+4. Brancher `ELEVENLABS_FANG_VOICE_ID` / `FANG_STT_MODEL` — le RAG canned reste la source texte
+
+Prononciation fang branchée (`api/app/fang_pronunciation.py`, lexiques `data/lexicons*`) :
+
+- consigne Live : guide syllabique (formules `validated` + marques) et ligne `[Prononciation]` sous chaque bloc `[FANG validé]` ;
+- `for_tts(…, "fang")` : forme parlée pour ElevenLabs (respellisation des formes validées, `keep_fr` intact) ;
+- `_STT_PROMPT_FANG` : amorce Whisper construite depuis le lexique Moov Money ;
+- `poc_metrics` : `fangTurns` / `fangValidatedRate` (tours fang servis par un bloc validé plutôt qu'en repli).
+
+Interdit : texte fang → TTS français → entraîner le STT.

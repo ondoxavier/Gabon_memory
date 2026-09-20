@@ -36,12 +36,12 @@ from app.voice import maybe_tts_b64
 from app import poc_metrics
 
 INTRO_FR = (
-    "Bonjour. Je suis Ayem, l’assistante de Gabon Telecom — Moov Africa. "
+    "Bonjour. Je suis Ayem, l’assistante Moov Money. "
     "Identité et Moov Money : solde, envois, retraits (démo *555#). "
     "Comment puis-je vous aider ?"
 )
 INTRO_EN = (
-    "Hi. I'm Ayem, Gabon Telecom — Moov Africa. "
+    "Hi. I'm Ayem, the Moov Money assistant. "
     "I help with your identity and Moov Money: balance, transfers, cash-out (demo *555#). "
     "How can I help?"
 )
@@ -196,6 +196,23 @@ def compose_chat(
     if intent == "offers" and detected == "fang":
         intent = None
         analysis.handler = None
+    # FAQ linguiste (status=ok) : le canned prime sur solde / PIN / retrait
+    # info, sauf opération avec montant ou numéro.
+    if detected == "fang" and intent:
+        from app.knowledge import search as _fang_search
+        from app import money_tools as _mt
+
+        hits = _fang_search(text, language="fang", limit=1)
+        has_slots = bool(_mt._extract_amount(text) or _mt._extract_phone(text))
+        if (
+            not has_slots
+            and hits
+            and hits[0][0].content_fang.strip()
+            and hits[0][0].source_type == "faq_lexicon"
+            and float(hits[0][1]) >= 1.0
+        ):
+            intent = None
+            analysis.handler = None
     if intent:
         handled = account_intents.handle_intent(
             intent, user_id, language=llm_lang, utterance=text

@@ -12,8 +12,28 @@ from io import BytesIO
 import httpx
 
 from app.deps import httpx_client_kwargs
+from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
+from app.language import fang_stt_configured, fang_tts_configured
 
 logger = logging.getLogger(__name__)
+
+# Amorce Whisper : salutations + lemmes linguiste (sans valeur PIN).
+_STT_PROMPT_FR = (
+    "Moov Africa, Gabon Telecom, Moov Money, Ayem, forfait, Heures Liberté, FCFA, Libreville, "
+    "mbolo, akiba, ma yem, nge, yipunu, ikota, myènè, mpongwè."
+)
+_STT_PROMPT_EN = (
+    "Moov Africa, Gabon Telecom, Moov Money, Ayem, FCFA, Libreville, mbolo, akiba."
+)
+# Amorce fang construite depuis le lexique Moov Money (marques, USSD, formes
+# validées puis draft) ; repli statique si les lexiques sont absents.
+_STT_PROMPT_FANG_FALLBACK = (
+    "Moov Money, Moov Africa, Ayem, *555#, 222, FCFA, Libreville, "
+    "Mbolo, Akiba, Ma yem, Ma kobo foulassi, Ma kùmù, kumu, lôme mwaan, yaan, "
+    "ùaie, Otahkeille, Otah me keu, code PIN, Calarte, O-oué, O-ne louai, "
+    "allouaie, a-gnon mwann, zeuzeux, abbouigne."
+)
+_STT_PROMPT_FANG = _lexicon_stt_prompt() or _STT_PROMPT_FANG_FALLBACK
 
 
 def _env(name: str, default: str = "") -> str:
@@ -68,12 +88,18 @@ def for_tts(text: str, language: str = "fr") -> str:
     """Réécrit le texte pour une diction TTS claire (marque, USSD, Ayem).
 
     Le message affiché reste inchangé ; seul le flux audio reçoit cette forme.
+    En fang, les marques / USSD / chiffres restent en français (keep_fr) ;
+    le reste du texte n’est pas traduit.
     """
     raw = (text or "").strip()
     if not raw:
         return raw
     lang = "en" if language == "en" else "fr"
     out = raw
+    if language == "fang":
+        # Forme parlée : respellisation des formes fang validées (le texte affiché
+        # garde la graphie du linguiste) ; marques et codes restent en français.
+        out = spoken_form(out)
 
     # Codes USSD avant le reste (éviter de casser les chiffres isolés).
     out = re.sub(
@@ -93,6 +119,7 @@ def for_tts(text: str, language: str = "fr") -> str:
         replacements = (
             (r"contact@moov-africa\.ga", "contact at move-africa dot G A"),
             (r"moov-africa\.ga", "move-africa dot G A"),
+            (r"moovmoney\.ga", "move money dot G A"),
             (r"moovafrica\.ga", "move africa dot G A"),
             (r"\bAyem\b", "Eye-em"),
             (r"\bMoov Money\b", "Move Money"),
@@ -114,6 +141,7 @@ def for_tts(text: str, language: str = "fr") -> str:
         replacements = (
             (r"contact@moov-africa\.ga", "contact arobase mouve-africa point G A"),
             (r"moov-africa\.ga", "mouve-africa point G A"),
+            (r"moovmoney\.ga", "mouve money point G A"),
             (r"moovafrica\.ga", "mouve africa point G A"),
             (r"\bAyem\b", "A-yème"),
             (r"\bMoov Money\b", "Mouve Money"),
@@ -175,53 +203,82 @@ def _guess_mime(filename: str) -> str:
     return "audio/webm"
 
 
+def stt_request_config(language: str) -> dict[str, str | None]:
+    """Paramètres Whisper : ne jamais forcer `language=fr` sur un tour fang."""
+    groq_model = _env("GROQ_STT_MODEL", "whisper-large-v3-turbo")
+    if language == "en":
+        return {
+            "model": groq_model,
+            "prompt": _STT_PROMPT_EN,
+            "whisper_language": "en",
+            "url": None,
+        }
+    if language == "fang":
+        model = _env("FANG_STT_MODEL") or groq_model
+        return {
+            "model": model,
+            "prompt": _STT_PROMPT_FANG,
+            "whisper_language": None,
+            "url": _env("FANG_STT_URL") or None,
+        }
+    return {
+        "model": groq_model,
+        "prompt": _STT_PROMPT_FR,
+        "whisper_language": "fr",
+        "url": None,
+    }
+
+
 def transcribe_audio(
     audio_bytes: bytes,
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
-    """Whisper large-v3-turbo via Groq (ou OpenAI en secours)."""
+    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang)."""
     assert_audio_size(audio_bytes)
-    lang = "en" if language == "en" else "fr"
+    cfg = stt_request_config(language)
     groq_key = _env("GROQ_API_KEY")
     openai_key = _env("OPENAI_API_KEY")
-    model = _env("GROQ_STT_MODEL", "whisper-large-v3-turbo")
+    fang_key = _env("FANG_STT_API_KEY")
     fname = filename or "audio.webm"
     mime = _guess_mime(fname)
+    model = cfg["model"] or "whisper-large-v3-turbo"
 
-    if groq_key:
+    if cfg["url"]:
+        url = cfg["url"]
+        key = fang_key or groq_key or openai_key
+        engine = "fang_stt"
+        if not key:
+            raise RuntimeError("FANG_STT_URL exige FANG_STT_API_KEY, GROQ_API_KEY ou OPENAI_API_KEY")
+    elif groq_key:
         url = "https://api.groq.com/openai/v1/audio/transcriptions"
         key = groq_key
-        engine = "groq_whisper"
+        engine = "fang_whisper" if language == "fang" and fang_stt_configured() else "groq_whisper"
     elif openai_key:
         url = "https://api.openai.com/v1/audio/transcriptions"
         key = openai_key
-        model = _env("OPENAI_STT_MODEL", "whisper-1")
+        model = _env("FANG_STT_MODEL") if language == "fang" and _env("FANG_STT_MODEL") else _env(
+            "OPENAI_STT_MODEL", "whisper-1"
+        )
         engine = "openai_whisper"
     else:
         raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
 
-    # Amorce lexicale : aide Whisper à restituer les mots Moov et les
-    # salutations gabonaises (sinon « mbolo » ressort en « M. Bolo »).
-    prompt = (
-        "Moov Africa, Gabon Telecom, Moov Money, Ayem, forfait, Heures Liberté, FCFA, Libreville, "
-        "mbolo, akiba, ma yem, nge, yipunu, ikota, myènè, mpongwè."
-        if lang != "en"
-        else "Moov Africa, Gabon Telecom, Moov Money, Ayem, FCFA, Libreville, mbolo, akiba."
-    )
+    data: dict[str, str] = {
+        "model": model or "whisper-large-v3-turbo",
+        "response_format": "json",
+        "temperature": "0",
+        "prompt": cfg["prompt"] or _STT_PROMPT_FR,
+    }
+    if cfg["whisper_language"]:
+        data["language"] = cfg["whisper_language"]
     timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
     with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
         res = client.post(
             url,
             headers={"Authorization": f"Bearer {key}"},
             files={"file": (fname, audio_bytes, mime)},
-            data={
-                "model": model,
-                "language": lang,
-                "response_format": "json",
-                "temperature": "0",
-                "prompt": prompt,
-            },
+            data=data,
         )
         res.raise_for_status()
         text = (res.json().get("text") or "").strip()
@@ -230,6 +287,13 @@ def transcribe_audio(
 
 def elevenlabs_configured() -> bool:
     return bool(_env("ELEVENLABS_API_KEY") and _env("ELEVENLABS_VOICE_ID"))
+
+
+def elevenlabs_voice_id(language: str = "fr") -> str:
+    """Voix clonée : ntumu si `ELEVENLABS_FANG_VOICE_ID`, sinon voix FR Ayem."""
+    if language == "fang":
+        return _env("ELEVENLABS_FANG_VOICE_ID") or _env("ELEVENLABS_VOICE_ID")
+    return _env("ELEVENLABS_VOICE_ID")
 
 
 def elevenlabs_voice_settings() -> dict:
@@ -280,21 +344,23 @@ def _elevenlabs_seed() -> int | None:
 def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, str]:
     """TTS voix clonée ElevenLabs. Retourne (mp3_bytes, mime, engine)."""
     key = _env("ELEVENLABS_API_KEY")
-    voice_id = _env("ELEVENLABS_VOICE_ID")
+    voice_id = elevenlabs_voice_id(language)
     if not key or not voice_id:
         raise RuntimeError("ELEVENLABS_API_KEY/ELEVENLABS_VOICE_ID manquant pour le TTS")
 
     model = elevenlabs_model()
-    lang = "en" if language == "en" else "fr"
-    spoken = for_tts(text, lang)
+    spoken = for_tts(text, language)
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
     timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
     body: dict = {
         "text": spoken,
         "model_id": model,
-        "language_code": lang,
         "voice_settings": elevenlabs_voice_settings(),
     }
+    if language == "en":
+        body["language_code"] = "en"
+    elif language != "fang":
+        body["language_code"] = "fr"
     seed = _elevenlabs_seed()
     if seed is not None:
         body["seed"] = seed
@@ -321,6 +387,30 @@ def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, 
     raise RuntimeError(f"ElevenLabs TTS indisponible: {last_exc}")
 
 
+def gemini_speak_prompt(spoken: str, language: str) -> str:
+    """Consigne Gemini TTS. Jamais « lis en français » quand language=fang."""
+    if language == "en":
+        return (
+            "Read aloud in clear natural English, warm professional tone, steady pace. "
+            "Respect the respellings already in the text (Eye-em, Move, star… hash). "
+            "Do not rephrase.\n"
+            f"{spoken}"
+        )
+    if language == "fang":
+        return (
+            "Prononce ce texte tel quel, sans le traduire ni le reformuler en français. "
+            "Les marques, l’USSD et les chiffres restent en français. "
+            "Respecte exactement les syllabes déjà orthographiées (A-yème, Mouve, étoile… dièse).\n"
+            f"{spoken}"
+        )
+    return (
+        "Lis à voix haute en français, diction claire, ton professionnel et chaleureux. "
+        "Respecte exactement les syllabes déjà orthographiées pour l’oral "
+        "(A-yème, Mouve, étoile… dièse). Ne reformule pas.\n"
+        f"{spoken}"
+    )
+
+
 def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine)."""
     key = _env("GEMINI_API_KEY")
@@ -328,7 +418,7 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
         raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
-    # Voix femme : Aoede (FR / fang lu en FR) · Kore (EN, diction claire).
+    # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire).
     voice = (
         _env("GEMINI_TTS_VOICE_EN", "Kore")
         if language == "en"
@@ -339,19 +429,7 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
         f"{model}:generateContent"
     )
     spoken = for_tts(text, language)
-    prompt = (
-        "Lis à voix haute en français, diction claire, ton professionnel et chaleureux. "
-        "Respecte exactement les syllabes déjà orthographiées pour l’oral "
-        "(A-yème, Mouve, étoile… dièse). Ne reformule pas.\n"
-        f"{spoken}"
-        if language != "en"
-        else (
-            "Read aloud in clear natural English, warm professional tone, steady pace. "
-            "Respect the respellings already in the text (Eye-em, Move, star… hash). "
-            "Do not rephrase.\n"
-            f"{spoken}"
-        )
-    )
+    prompt = gemini_speak_prompt(spoken, language)
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -398,7 +476,7 @@ def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
     if not enabled or not text.strip():
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "none"}
 
-    if elevenlabs_configured():
+    if elevenlabs_configured() or (language == "fang" and fang_tts_configured()):
         try:
             audio, mime, engine = synthesize_elevenlabs(text, language)
             return {

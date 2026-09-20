@@ -1,0 +1,231 @@
+{
+  "register": "Fang / yipunu de service : salutations et clôtures natales ; chiffres, codes USSD, e-mails et marques restent identiques au français (source of truth). Aligné sur api/knowledge/fang_poc.json.",
+  "dialects": {
+    "fang": "ntumu",
+    "punu": "yipunu_ngounie"
+  },
+  "oral_rules": [
+    "Prononcer les items keep_fr en français, y compris dans une phrase fang ou yipunu.",
+    "USSD : épelé en français (étoile, chiffres, dièse).",
+    "Jamais enregistrer une valeur PIN, PUK, OTP ou donnée biométrique — seulement les mots « code PIN », « PUK », « OTP ».",
+    "Ayem se prononce A-yème."
+  ],
+  "brands": [
+    {
+      "form": "Moov Money",
+      "pron_practical": "mouv mo-ni",
+      "note": "Mobile Money Gabon Telecom"
+    },
+    {
+      "form": "Moov Africa",
+      "pron_practical": "mouv a-fri-ka"
+    },
+    {
+      "form": "Gabon Telecom",
+      "pron_practical": "ga-bon té-lé-com"
+    },
+    {
+      "form": "Ayem",
+      "pron_practical": "A-yème",
+      "note": "Assistante ; « connaître » en fang — le nom reste Ayem à l’oral"
+    },
+    {
+      "form": "Moov Assist",
+      "pron_practical": "mouv a-sist"
+    },
+    {
+      "form": "MyMoov",
+      "pron_practical": "maï-mouv"
+    },
+    {
+      "form": "Mobile Money",
+      "pron_practical": "mo-bile mo-ni"
+    },
+    {
+      "form": "Heures Liberté",
+      "pron_practical": "heur li-ber-té",
+      "note": "Nom d’offre — garder le français"
+    },
+    {
+      "form": "SpeedBox",
+      "pron_practical": "spid-box"
+    },
+    {
+      "form": "Moov Money Online",
+      "pron_practical": "mouv mo-ni on-laine"
+    },
+    {
+      "form": "PayXpress",
+      "pron_practical": "pé-ics-press"
+    },
+    {
+      "form": "GIMACPAY",
+      "pron_practical": "gi-mac-pé"
+    },
+    {
+      "form": "MobileDan",
+      "pron_practical": "mo-bile-dan"
+    },
+    {
+      "form": "SEEG",
+      "pron_practical": "sèg"
+    },
+    {
+      "form": "EDAN",
+      "pron_practical": "é-dan"
+    },
+    {
+      "form": "Canal+",
+      "pron_practical": "ka-nal plus"
+    },
+    {
+      "form": "SATCON",
+      "pron_practical": "sat-con"
+    },
+    {
+      "form": "Campus France",
+      "pron_practical": "cam-pus france"
+    },
+    {
+      "form": "UBA",
+      "pron_practical": "U B A"
+    },
+    {
+      "form": "BGFI",
+      "pron_practical": "B G F I"
+    },
+    {
+      "form": "Visa",
+      "pron_practical": "vi-za"
+    },
+    {
+      "form": "Revendeur Plus",
+      "pron_practical": "re-ven-deur plus"
+    }
+  ],
+  "ussd_and_contacts": [
+    {
+      "form": "*555#",
+      "pron_practical": "étoile cinq cinq cinq dièse",
+      "note": "Menu Moov Money"
+    },
+    {
+      "form": "*222#",
+      "pron_practical": "étoile deux deux deux dièse",
+      "note": "Services / forfaits mobile"
+    },
+    {
+      "form": "*555*4#",
+      "pron_practical": "étoile cinq cinq cinq étoile quatre dièse",
+      "note": "Achat de forfait"
+    },
+    {
+      "form": "*555*4*2#",
+      "pron_practical": "étoile cinq cinq cinq étoile quatre étoile deux dièse"
+    },
+    {
+      "form": "*555*5#",
+      "pron_practical": "étoile cinq cinq cinq étoile cinq dièse",
+      "note": "Canal+ / SATCON"
+    },
+    {
+      "form": "*555*6#",
+      "pron_practical": "étoile cinq cinq cinq étoile six dièse",
+      "note": "SEEG / EDAN"
+    },
+    {
+      "form": "*222*3*1#",
+      "pron_practical": "étoile deux deux deux étoile trois étoile un dièse",
+      "note": "Activation Heures Liberté"
+    },
+    {
+      "form": "222",
+      "pron_practical": "deux deux deux",
+      "note": "Service clients depuis un mobile Moov"
+    },
+    {
+      "form": "+241 11 79 22 00",
+      "pron_practical": "plus deux quatre un, onze soixante-dix-neuf vingt-deux zéro zéro"
+    },
+    {
+      "form": "contact@moov-africa.ga",
+      "pron_practical": "contact arobase moov-africa point g a"
+    },
+    {
+      "form": "moov-africa.ga",
+      "pron_practical": "moov-africa point g a"
+    },
+    {
+      "form": "moovmoney.ga",
+      "pron_practical": "moov-money point g a"
+    }
+  ],
+  "units_and_codes": [
+    {
+      "form": "FCFA",
+      "pron_practical": "francs C F A",
+      "variants": ["F", "francs", "francs CFA"]
+    },
+    {
+      "form": "Go",
+      "pron_practical": "gi-ga-o"
+    },
+    {
+      "form": "Mo",
+      "pron_practical": "mé-ga-o"
+    },
+    {
+      "form": "SMS",
+      "pron_practical": "S M S"
+    },
+    {
+      "form": "PIN",
+      "pron_practical": "pin",
+      "note": "Le mot seulement — jamais une valeur"
+    },
+    {
+      "form": "PUK",
+      "pron_practical": "puk",
+      "note": "Le mot seulement — jamais une valeur"
+    },
+    {
+      "form": "OTP",
+      "pron_practical": "O T P",
+      "note": "Le mot seulement — jamais une valeur"
+    },
+    {
+      "form": "USSD",
+      "pron_practical": "U S S D"
+    },
+    {
+      "form": "ADSL",
+      "pron_practical": "A D S L"
+    },
+    {
+      "form": "DUO",
+      "pron_practical": "du-o"
+    },
+    {
+      "form": "FTTH",
+      "pron_practical": "F T T H"
+    },
+    {
+      "form": "4G+",
+      "pron_practical": "quatre G plus"
+    },
+    {
+      "form": "UV",
+      "pron_practical": "U V",
+      "note": "Unités de valeur revendeur"
+    },
+    {
+      "form": "API",
+      "pron_practical": "A P I"
+    },
+    {
+      "form": "KYC",
+      "pron_practical": "K Y C"
+    }
+  ],
+  "digits_spoken_in_french": true
+}

@@ -46,3 +46,10 @@ Thumbs.db
 
 # Assets intermédiaires du générateur PowerPoint
 docs/.pptx-assets/
+
+# Cabine TTS/STT : WAV locuteurs et recettes locales (le manifeste texte est versionné)
+data/cabine/wav/**/*.wav
+data/cabine/synth/
+data/cabine/whisper_train.jsonl
+data/cabine/tts_clone_recipe.json
+data/cabine/whisper_adapt_recipe.json

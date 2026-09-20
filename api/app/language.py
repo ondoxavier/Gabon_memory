@@ -9,6 +9,7 @@ FR = principal · EN = intermédiaire · Fang = réponses canned validées
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Literal
@@ -43,8 +44,15 @@ _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
             "ma yen", "me ne", "nzame", "eyong", "nkukuma", "minkukuma",
             "kobo", "nlang", "esisim", "mininga", "mongo", "moan",
             # Corpus annoté POC (fang_poc / seed content_fang)
-            "koumou", "allouai", "louai", "nzegne", "ewoualah", "foulassi",
-            "zi ne", "solde wom", "yalan", "misili",
+            "koumou", "kùmù", "kumu",
+            "allouai", "allouaie", "louai",
+            "nzegne", "ewoualah", "foulassi",
+            "zi ne", "solde wom", "solde wôme", "yalan", "misili",
+            # FAQ linguiste (lexicons copy) — distinct de foulassi (français)
+            "ùaie", "uaie", "yaan", "akùann", "akuann",
+            "sôpe", "sope", "wôme", "wome", "fùlassi", "fulassi",
+            "otah", "otahkeille", "calarte", "zeuzeux", "abbouigne",
+            "a-gnon", "agnon",
         ),
         # Mots grammaticaux fang qui ne collisionnent pas avec le français.
         1: (
@@ -172,7 +180,7 @@ _FANG_FALLBACKS: dict[str, str] = dict(FANG_POC.get("fallbacks") or {})
 
 INTRO_FANG = _FANG_FALLBACKS.get(
     "intro",
-    "Mbolo. Me ne ewoualah Ayem, ma yalan misili o bele e faah Gabon Telecom — Moov Africa. Wah yii forfait zoh mah gue ki dzama affe ?",
+    "Mbolo. Me ne ewoualah Ayem, ma yalan misili o bele e faah Moov Money. Wah yii solde Moov Money zoh mah gue ki dzama affe ?",
 )
 FANG_CLARIFY = _FANG_FALLBACKS.get(
     "clarify",
@@ -239,7 +247,7 @@ VERNACULAR_REPLY = {
         INTRO_FANG
         if lang == "fang"
         else (
-            f"{greeting} Je suis Ayem, l’assistante virtuelle de Gabon Telecom — Moov Africa. "
+            f"{greeting} Je suis Ayem, l’assistante virtuelle Moov Money. "
             f"Je vous réponds en français pour rester précise. {_SOON} "
             "Comment puis-je vous aider ?"
         )
@@ -415,9 +423,28 @@ def coerce_llm_language(lang: Lang) -> str:
     return "fr"
 
 
+def fang_tts_configured() -> bool:
+    """Voix clonée ntumu (après cabine). Sans ça, le TTS lit le fang en français."""
+    key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    voice = (os.getenv("ELEVENLABS_FANG_VOICE_ID") or "").strip()
+    return bool(key and voice)
+
+
+def fang_stt_configured() -> bool:
+    """Checkpoint Whisper fang (LoRA / endpoint). Absent = Whisper FR générique."""
+    return bool(
+        (os.getenv("FANG_STT_MODEL") or "").strip()
+        or (os.getenv("FANG_STT_URL") or "").strip()
+    )
+
+
 def tts_language(lang: str) -> str:
-    """Gemini/ElevenLabs n'ont pas de locale fang : voix FR lisant le texte fang."""
-    return "en" if lang == "en" else "fr"
+    """Locale TTS : fang seulement si un clone ntumu est branché, sinon FR."""
+    if lang == "en":
+        return "en"
+    if lang == "fang" and fang_tts_configured():
+        return "fang"
+    return "fr"
 
 
 def is_greeting_only(text: str) -> bool:
@@ -518,7 +545,7 @@ def vernacular_stub(lang: Lang) -> str | None:
         return INTRO_FANG
     if lang in VERNACULAR_OPEN:
         return frame_reply(
-            "Je suis Ayem, l’assistante virtuelle de Gabon Telecom — Moov Africa. "
+            "Je suis Ayem, l’assistante virtuelle Moov Money. "
             f"Je vous réponds en français pour rester précise. {_SOON} "
             "Comment puis-je vous aider ?",
             lang,
