@@ -1,4 +1,8 @@
-"""Collecte légère site Moov Africa Gabon + métadonnées réseaux sociaux."""
+"""Collecte légère du site officiel Moov Money (moovmoney.ga) + réseaux sociaux.
+
+Le RAG et l'assistant vocal s'appuient sur moovmoney.ga, site de Moov Money SA ;
+le portail opérateur moov-africa.ga n'est plus la source par défaut.
+"""
 
 from __future__ import annotations
 
@@ -17,21 +21,38 @@ logger = logging.getLogger(__name__)
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[1] / "knowledge"
 SCRAPED = KNOWLEDGE_DIR / "scraped.json"
 
-DEFAULT_BASE = os.getenv("MOOV_SITE_URL", "https://www.moov-africa.ga").rstrip("/")
+DEFAULT_BASE = os.getenv("MOOV_SITE_URL", "https://moovmoney.ga").rstrip("/")
 
+# Pages usagers de moovmoney.ga (menu Client, Services, Grille tarifaire, Contact).
 DEFAULT_PATHS = [
     "/",
-    "/particulier",
-    "/Pages/bons-plans-et-promotions.aspx",
-    "/particulier/mobile/services/Forfaits_voix/Pages/Heures-liberte.aspx",
+    "/client/",
+    "/devenir-client/",
+    "/services-de-base/",
+    "/nos-services/",
+    "/grille-tarifaire-client/",
+    "/payxpress-client/",
+    "/moov-money-online-client/",
+    "/moov-money-banking/",
+    "/services/interoperabilite-gimacpay/",
+    "/verification-de-numero/",
+    "/contact/",
+    "/marchand/",
+    "/revendeur/",
 ]
 
 SOCIAL_HINTS = [
+    # Compte référencé sur moovmoney.ga
+    ("Instagram Moov Africa Gabon", "https://instagram.com/moovafrica_gabon"),
     ("Facebook Moov Africa Gabon", "https://www.facebook.com/MoovAfricaGabonTelecom"),
     ("X / Twitter Moov Africa Gabon", "https://twitter.com/MoovAfricaGabon"),
     ("LinkedIn Moov Africa", "https://www.linkedin.com/company/moov-africa"),
     ("YouTube Moov Africa Gabon", "https://www.youtube.com/@MoovAfricaGabon"),
 ]
+
+# Balises ignorées : le menu du site est répété trois fois par page et
+# saturerait le texte utile.
+_SKIP_TAGS = {"script", "style", "noscript", "svg", "nav", "header", "footer"}
 
 
 class _TextExtractor(HTMLParser):
@@ -39,16 +60,25 @@ class _TextExtractor(HTMLParser):
         super().__init__()
         self._chunks: list[str] = []
         self._skip = 0
+        self.title = ""
+        self._in_title = False
 
     def handle_starttag(self, tag: str, attrs) -> None:  # noqa: ANN001
-        if tag in {"script", "style", "noscript", "svg"}:
+        if tag in _SKIP_TAGS:
             self._skip += 1
+        if tag == "title":
+            self._in_title = True
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style", "noscript", "svg"} and self._skip:
+        if tag in _SKIP_TAGS and self._skip:
             self._skip -= 1
+        if tag == "title":
+            self._in_title = False
 
     def handle_data(self, data: str) -> None:
+        if self._in_title and not self.title:
+            self.title = " ".join(data.split())
+            return
         if self._skip:
             return
         text = data.strip()
@@ -76,13 +106,22 @@ def fetch_page(url: str, timeout: int = 12) -> str | None:
         return None
 
 
+def extract_title(html: str) -> str:
+    match = re.search(r"(?is)<title[^>]*>(.*?)</title>", html)
+    if not match:
+        return ""
+    title = " ".join(re.sub(r"(?is)<[^>]+>", " ", match.group(1)).split())
+    # « Grille Tarifaire client - Moov Money » → « Grille Tarifaire client »
+    return re.split(r"\s+[-–|]\s+", title)[0].strip()
+
+
 def extract_text(html: str) -> str:
     parser = _TextExtractor()
     try:
         parser.feed(html)
     except Exception:  # noqa: BLE001
         # Fallback regex si HTML mal formé
-        cleaned = re.sub(r"(?is)<(script|style|noscript).*?>.*?</\1>", " ", html)
+        cleaned = re.sub(r"(?is)<(script|style|noscript|nav|header|footer).*?>.*?</\1>", " ", html)
         cleaned = re.sub(r"(?is)<[^>]+>", " ", cleaned)
         return " ".join(cleaned.split())[:4000]
     return " ".join(parser.text().split())[:4000]
@@ -105,13 +144,13 @@ def sync_website(paths: list[str] | None = None, base: str | None = None) -> dic
         if len(text) < 80:
             failed += 1
             continue
-        title = f"Page Moov — {path if path != '/' else 'accueil'}"
+        page_title = extract_title(html) or (path.strip("/").replace("-", " ") or "accueil")
         docs.append(
             {
-                "title": title,
+                "title": f"Moov Money — {page_title}",
                 "content": text,
                 "content_en": "",
-                "tags": "moov site web gabon telecom",
+                "tags": "moov money site officiel moovmoney.ga gabon",
                 "source_url": url,
                 "source_type": "website",
             }
@@ -123,16 +162,18 @@ def sync_website(paths: list[str] | None = None, base: str | None = None) -> dic
             {
                 "title": name,
                 "content": (
-                    f"Moov Africa Gabon Telecom est présent sur {name.split()[0]}. "
+                    f"Moov Money (Moov Africa Gabon) est présent sur {name.split()[0]}. "
                     f"Suivez les actualités, promotions et annonces sur {url}. "
+                    "Le site officiel reste moovmoney.ga. "
                     "Pour une assistance immédiate, composez le 222 depuis un mobile Moov."
                 ),
                 "content_en": (
-                    f"Moov Africa Gabon Telecom is on {name.split()[0]}. "
+                    f"Moov Money (Moov Africa Gabon) is on {name.split()[0]}. "
                     f"Follow news and promotions at {url}. "
+                    "The official website is moovmoney.ga. "
                     "For immediate support, dial 222 from a Moov mobile."
                 ),
-                "tags": "social facebook twitter linkedin youtube actualites",
+                "tags": "social instagram facebook twitter linkedin youtube actualites",
                 "source_url": url,
                 "source_type": "social",
             }

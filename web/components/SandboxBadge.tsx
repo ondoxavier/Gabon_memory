@@ -4,7 +4,7 @@ import { FlaskConical } from "lucide-react";
 
 /**
  * Signale explicitement qu'un écran affiche des données simulées, tant que les
- * API internes de Moov Gabon Telecom ne sont pas branchées.
+ * API internes de Moov Money ne sont pas branchées.
  */
 export default function SandboxBadge({ detail }: { detail?: string }) {
   return (

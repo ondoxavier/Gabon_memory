@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ayem · Moov Assist — Gabon Telecom",
-  description: "Ayem, l'assistant IA vocal gabonais de Moov Africa Gabon Telecom",
+  title: "Ayem · Moov Assist — Moov Money",
+  description: "Ayem, l'assistante vocale de Moov Money Gabon",
   applicationName: "Moov Assist",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

@@ -1,8 +1,8 @@
 {
   "id": "/?source=pwa",
-  "name": "Moov Assist — Gabon Telecom",
+  "name": "Moov Assist — Moov Money",
   "short_name": "Moov Assist",
-  "description": "Assistant conversationnel vocal Moov Africa Gabon Telecom",
+  "description": "Ayem, assistante conversationnelle vocale de Moov Money Gabon",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

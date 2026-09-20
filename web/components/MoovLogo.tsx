@@ -3,8 +3,8 @@ import Image from "next/image";
 type Props = {
   /** Hauteur visuelle du logo (largeur auto). */
   height?: number;
-  /** Variante : wordmark Moov Africa (défaut) ou pastille Gabon Telecom. */
-  variant?: "moov" | "gabon";
+  /** Variante : losange Moov Money (défaut, logo officiel moovmoney.ga) ou wordmark Moov Africa. */
+  variant?: "money" | "moov";
   /** Fond clair pour lisibilité sur thème sombre. */
   plate?: boolean;
   className?: string;
@@ -12,14 +12,14 @@ type Props = {
 };
 
 const ASSETS = {
+  money: { src: "/brand/moov_money_logo.png", alt: "Moov Money", ratio: 306 / 276 },
   moov: { src: "/brand/moov_africa_logo.png", alt: "Moov Africa", ratio: 1 },
-  gabon: { src: "/brand/gabon_telecom_mark.png", alt: "Gabon Telecom · Africa", ratio: 580 / 212 },
 } as const;
 
-/** Logo officiel Moov Africa / Gabon Telecom. */
+/** Logo officiel Moov Money (source : moovmoney.ga). */
 export default function MoovLogo({
   height = 40,
-  variant = "moov",
+  variant = "money",
   plate = false,
   className = "",
   priority = false,

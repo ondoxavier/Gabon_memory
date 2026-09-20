@@ -22,7 +22,7 @@ export default function ComingSoonBarrier({
       ) : null}
       <div className="soon-barrier" role="dialog" aria-modal="true" aria-labelledby="soon-title">
         <div className="soon-card glass">
-          <p className="eyebrow">GABON TELECOM · MOOV AFRICA</p>
+          <p className="eyebrow">MOOV MONEY · GABON</p>
           <h2 id="soon-title">{title}</h2>
           <p>
             Aperçu du périmètre CDC (Kimba Connect) — visible pour la démo, non

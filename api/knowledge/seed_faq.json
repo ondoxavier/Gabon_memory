@@ -1,12 +1,21 @@
 [
   {
-    "title": "Contact service clients Moov Africa Gabon",
+    "title": "Contact service clients Moov Money",
     "tags": "contact assistance service client 222 telephone hotline kobo mbolo koumou allouai louai",
     "source_type": "faq",
-    "source_url": "https://www.moov-africa.ga",
-    "content": "Pour joindre le service clients Moov Africa Gabon Telecom, composez le 222 depuis votre mobile Moov. Vous pouvez aussi appeler le +241 11 79 22 00, écrire à contact@moov-africa.ga, ou utiliser le chat sur moov-africa.ga.",
-    "content_en": "To reach Moov Africa Gabon Telecom customer service, dial 222 from your Moov mobile. You can also call +241 11 79 22 00, email contact@moov-africa.ga, or use the chat on moov-africa.ga.",
-    "content_fang": "Nge o nzegne service client Moov Africa Gabon Telecom, louai ye 222 e nkôh ntangane. O ne fe kobo +241 11 79 22 00, to o lôme contact@moov-africa.ga, to o kobo chat ai moov-africa.ga."
+    "source_url": "https://moovmoney.ga/contact/",
+    "content": "Pour joindre le service clients Moov Money, composez le 222 depuis votre mobile Moov. Vous pouvez aussi appeler le +241 11 79 22 00 ou écrire à contact@moov-africa.ga (adresse : BP 40 000 Libreville). Le site officiel est moovmoney.ga.",
+    "content_en": "To reach Moov Money customer service, dial 222 from your Moov mobile. You can also call +241 11 79 22 00 or email contact@moov-africa.ga (address: BP 40 000 Libreville). The official website is moovmoney.ga.",
+    "content_fang": "Nge o nzegne service client Moov Money, louai ye 222 e nkôh ntangane. O ne fe kobo +241 11 79 22 00, to o lôme contact@moov-africa.ga. Site officiel : moovmoney.ga."
+  },
+  {
+    "title": "Moov Money SA, établissement de paiement agréé",
+    "tags": "moov money sa societe etablissement de paiement agrement arrete site officiel moovmoney.ga",
+    "source_type": "faq",
+    "source_url": "https://moovmoney.ga/contact/",
+    "content": "Moov Money est le service de paiement mobile de Moov Africa Gabon, opéré par la société Moov Money SA, agréée en qualité d’établissement de paiement (Arrêté n° 000130/MEFDPLVC). Son site officiel est moovmoney.ga : services de base (dépôt, retrait, transfert, achat de crédit), Moov Money Banking, Moov Money Online, PayXpress, grille tarifaire et points de vente.",
+    "content_en": "Moov Money is the mobile payment service of Moov Africa Gabon, operated by Moov Money SA, licensed as a payment institution (Order No. 000130/MEFDPLVC). Its official website is moovmoney.ga: basic services (deposit, withdrawal, transfer, airtime), Moov Money Banking, Moov Money Online, PayXpress, pricing and points of sale.",
+    "content_fang": "Moov Money e ne service paiement mobile Moov Africa Gabon, Moov Money SA a bele agrément établissement de paiement. Site officiel : moovmoney.ga."
   },
   {
     "title": "Forfaits Heures Liberté",
@@ -21,7 +30,7 @@
     "title": "Moov Money — Mobile Money",
     "tags": "moov money mobile money envoi argent recharge paiement 555 pin",
     "source_type": "faq",
-    "source_url": "https://www.moov-africa.ga",
+    "source_url": "https://moovmoney.ga/services-de-base/",
     "content": "Moov Money est le Mobile Money de Moov Africa Gabon Telecom : envoyer de l’argent, acheter du crédit, payer des factures, activer des forfaits. Accès : *555# ou l’application Moov Money. Ne partagez jamais votre code PIN.",
     "content_en": "Moov Money is Moov Africa Gabon Telecom’s mobile money: send money, buy airtime, pay bills, activate plans. Access via *555# or the Moov Money app. Never share your PIN.",
     "content_fang": "Moov Money e ne Mobile Money ya Moov Africa Gabon Telecom. O ne lôme mwan, o sôme crédit, o yiane factures, o some forfait. Accès : *555# to application Moov Money. O se kobo PIN ai bote."
@@ -58,8 +67,8 @@
     "tags": "moov africa gabon telecom presentation marque operateur",
     "source_type": "faq",
     "source_url": "https://moovafrica.ga/",
-    "content": "Moov Africa Gabon Telecom est l’opérateur issu de Gabon Telecom : mobile, fixe, internet et services digitaux au Gabon. Portails : moovafrica.ga / moov-africa.ga. Moov Assist (Ayem) est l’assistante vocale pour les questions des usagers.",
-    "content_en": "Moov Africa Gabon Telecom is the operator from Gabon Telecom: mobile, fixed, internet and digital services in Gabon. Portals: moovafrica.ga / moov-africa.ga. Moov Assist (Ayem) is the voice assistant for customer questions.",
+    "content": "Moov Africa Gabon Telecom est l’opérateur issu de Gabon Telecom : mobile, fixe, internet et services digitaux au Gabon. Portails : moovafrica.ga / moov-africa.ga ; le site officiel de Moov Money est moovmoney.ga. Moov Assist (Ayem) est l’assistante vocale de Moov Money pour les questions des usagers.",
+    "content_en": "Moov Africa Gabon Telecom is the operator from Gabon Telecom: mobile, fixed, internet and digital services in Gabon. Portals: moovafrica.ga / moov-africa.ga; the official Moov Money website is moovmoney.ga. Moov Assist (Ayem) is Moov Money's voice assistant for customer questions.",
     "content_fang": "Moov Africa Gabon Telecom e ne opérateur ya Gabon Telecom : mobile, fixe, internet ya services digitaux. Site : moovafrica.ga. Moov Assist, Ayem, e ne assistance vocale."
   },
   {
@@ -93,7 +102,7 @@
     "title": "Recharger et consulter le solde",
     "tags": "recharge credit solde ussd 222 555 airtime koumou",
     "source_type": "faq",
-    "source_url": "https://www.moov-africa.ga",
+    "source_url": "https://moovmoney.ga/services-de-base/",
     "content": "Pour recharger ou gérer vos forfaits : *222# (services / forfaits), *555# (Moov Money) ou l’application. En cas de souci de solde ou de PIN, composez le 222.",
     "content_en": "To top up or manage plans: *222# (services/plans), *555# (Moov Money) or the app. For balance or PIN issues, dial 222.",
     "content_fang": "Nge o nsua recharge to solde, o kobo *222# (services, forfaits) to *555# (Moov Money), to application. Nge solde to PIN e ne souci, o kobo 222."
@@ -102,7 +111,7 @@
     "title": "Accéder à Moov Money (*555#)",
     "tags": "555 ussd moov money acces application pin koumou zi",
     "source_type": "faq",
-    "source_url": "https://www.moov-africa.ga",
+    "source_url": "https://moovmoney.ga/client/",
     "content": "Pour ouvrir Moov Money, composez *555# ou ouvrez l’application. Ne communiquez jamais votre PIN. Oubli de PIN ou compte bloqué : 222.",
     "content_en": "To open Moov Money, dial *555# or open the app. Never share your PIN. Forgot PIN or locked account: dial 222.",
     "content_fang": "Nge o nsua Moov Money, o kobo *555# ai téléphone Moov, to o koba application Moov Money. O se kobo PIN ai bote. Nge PIN e ne oublié to compte bloqué, o kobo 222."
@@ -111,7 +120,7 @@
     "title": "Parler à un conseiller",
     "tags": "agent conseiller escalade 222 ticket humain",
     "source_type": "faq",
-    "source_url": "https://www.moov-africa.ga",
+    "source_url": "https://moovmoney.ga/contact/",
     "content": "Un conseiller Moov Africa peut prendre le relais. Touchez « Parler à un agent » pour ouvrir un ticket, ou composez le 222.",
     "content_en": "A Moov Africa advisor can take over. Tap “Talk to an agent” to open a ticket, or dial 222.",
     "content_fang": "Nge o nsua conseiller, o kobo « Parler à un agent » ai écran, to o kobo 222 ai téléphone Moov."
@@ -138,7 +147,7 @@
     "title": "Activer un Pass Data (*555*4#)",
     "tags": "pass data internet forfait *555*4# activation ussd application moov money go mo",
     "source_type": "faq",
-    "source_url": "https://www.moov-africa.ga",
+    "source_url": "https://moovmoney.ga/services-de-base/",
     "content": "Pour acheter ou activer un Pass Data Moov Africa : composez *555*4# depuis votre mobile Moov, ou ouvrez l’application Moov Money (rubrique forfaits / data). Vérifiez votre solde Moov Money avant. Ne partagez jamais votre PIN. Besoin d’aide : 222 ou Ayem (« Pass Data », « internet »).",
     "content_en": "To buy or activate a Moov Africa Data Pass: dial *555*4# from your Moov mobile, or open the Moov Money app (plans / data). Check your Moov Money balance first. Never share your PIN. Need help: 222 or ask Ayem (“Data pass”, “internet”).",
     "content_fang": "O ne sôme Pass Data : ya *555*4# e kôh ntangane Moov, e application Moov Money étée. O ne yen solde Moov Money. O tah kobo lere mote PIN wié. louai ye : 222 ya mote."

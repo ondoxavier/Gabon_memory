@@ -231,7 +231,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           <Link href="/assistant" className="brand-link" onClick={() => setMenu(false)}>
             <MoovLogo height={48} plate={theme === "dark"} />
           </Link>
-          <p className="brand-caption">Gabon Telecom · Africa</p>
+          <p className="brand-caption">Moov Money · Gabon</p>
           <p className="sidebar-user">
             {user.displayName}
             <small>+241 {user.phone}</small>
@@ -282,7 +282,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <Menu />
             </button>
             <div>
-              <span className="eyebrow">MOOV ASSIST · GABON TELECOM</span>
+              <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
               <h1>{navigation.find(([path]) => path === initialScreen)?.[1]}</h1>
             </div>
             <div className="header-actions">
@@ -309,7 +309,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             <div className="assist-topbar-id">
               <AhyemeAvatar size={40} ring />
               <div>
-                <span className="eyebrow">MOOV ASSIST · GABON TELECOM — MOOV AFRICA</span>
+                <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
                 <h1 className="ahyeme-title">Ayem</h1>
               </div>
             </div>

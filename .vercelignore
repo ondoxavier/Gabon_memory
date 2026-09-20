@@ -1,0 +1,9 @@
+api/.venv
+api/data/lexicons
+data/lexicons
+data/lexicons copy
+docs/*.pptx
+poc-flutter-django
+**/.venv
+**/node_modules
+**/.next

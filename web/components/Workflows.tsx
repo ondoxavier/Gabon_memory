@@ -159,7 +159,7 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
               <Lock />
             </span>
             <h2>{mode === "login" ? "Ravi de vous revoir" : "Rejoignez Moov Assist"}</h2>
-            <p>Connexion sécurisée Gabon Telecom — Moov Africa.</p>
+            <p>Connexion sécurisée Moov Money.</p>
             <Field label="Mot de passe d’accès">
               <input
                 type="password"

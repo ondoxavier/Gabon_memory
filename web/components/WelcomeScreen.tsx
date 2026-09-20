@@ -27,7 +27,7 @@ const STATS = [
   { value: "24/7", label: "Assistance active", accent: false },
 ] as const;
 
-/** Landing Moov Pulse — alignée maquettes Gabon Telecom / Moov Africa. */
+/** Landing Moov Pulse — identité Moov Money (logo officiel moovmoney.ga). */
 export default function WelcomeScreen() {
   return (
     <div className="pulse-page">
@@ -54,7 +54,7 @@ export default function WelcomeScreen() {
             <Lock size={13} strokeWidth={2.4} />
             Mode démonstration sécurisé
           </span>
-          <p className="pulse-eyebrow">Gabon Telecom présente Ayem</p>
+          <p className="pulse-eyebrow">Moov Money présente Ayem</p>
           <h1 className="pulse-title">
             <span>Tout Moov.</span>
             <span className="pulse-title-accent">En un battement.</span>

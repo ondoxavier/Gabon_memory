@@ -44,15 +44,15 @@ def handle_intent(
         escalate_reason = "Demande explicite d’un conseiller"
         if fang:
             msg = (
-                "Ma yem. Ma kobo ticket, conseiller Moov Africa e yen. Ayem e dzam."
+                "Ma yem. Ma kobo ticket, conseiller Moov Money e yen. Ayem e dzam."
             )
         elif en:
             msg = (
-                "I’ve got this. I’m opening a case and a Moov Africa advisor will call you back."
+                "I’ve got this. I’m opening a case and a Moov Money advisor will call you back."
             )
         else:
             msg = (
-                "C’est noté, je m’en occupe. J’ouvre le dossier et un conseiller Moov Africa vous recontacte."
+                "C’est noté, je m’en occupe. J’ouvre le dossier et un conseiller Moov Money vous recontacte."
             )
         return {
             "message": msg,

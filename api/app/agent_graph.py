@@ -204,7 +204,7 @@ def node_draft(state: AgentState) -> dict[str, Any]:
     protocol = protocol_prompt(lang)
     if lang == "en":
         system = (
-            "You are Ayem (pronounce Eye-em), voice assistant of Gabon Telecom — Moov Africa. "
+            "You are Ayem (pronounce Eye-em), voice assistant of Moov Money. "
             f"{protocol} "
             "Use ONLY knowledge + account. If insufficient, say so and suggest 222. "
             "Never invent prices. Never reveal PIN/PUK. "
@@ -223,7 +223,7 @@ def node_draft(state: AgentState) -> dict[str, Any]:
         )
     else:
         system = (
-            "Tu es Ayem (prononce A-yème), assistante vocale de Gabon Telecom — Moov Africa. "
+            "Tu es Ayem (prononce A-yème), assistante vocale de Moov Money. "
             f"{protocol} "
             "Prononce Moov « Mouve ». Uniquement contexte + compte. Si insuffisant → 222. "
             "Pas de tarifs inventés. Pas de PIN/PUK. "

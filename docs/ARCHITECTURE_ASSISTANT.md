@@ -1,7 +1,7 @@
 # Moov Assist — Architecture de référence
 
 Document destiné à **répliquer ou adapter** l’assistant vocal/texte dans d’autres solutions (autre marque, autre canal, autre backend).  
-Référence produit : **Gabon Telecom — Moov Africa · Moov Assist** (POC Kimba Connect / CDC-MM-BOT-2026-03).
+Référence produit : **Moov Money (Moov Africa Gabon) · Moov Assist** (POC Kimba Connect / CDC-MM-BOT-2026-03). Site officiel de référence : moovmoney.ga.
 
 ---
 
@@ -27,7 +27,7 @@ Référence produit : **Gabon Telecom — Moov Africa · Moov Assist** (POC Kimb
 ### Ce qui est spécifique Moov
 
 - Branding orange/bleu, copy FR, OTP démo
-- Corpus `data/moov_money_*` + `moov-africa.ga`
+- Corpus `data/moov_money_*` + site officiel `moovmoney.ga`
 - Auth démo `06123456` / `06123457` / `06123458` + OTP `123456`
 
 ---
@@ -254,8 +254,8 @@ Niveau 3 — Ranking multi-couches + diversité
 | `procedure` | CSV procédures agrégées | Parcours USSD / app |
 | `support` | CSV cas support | PIN, fraude, escalade |
 | `anomaly` | CSV anomalies | Garde-fou tarifs contradictoires |
-| `seed` | `seed_faq.json` | FAQ Gabon Telecom / Moov Africa |
-| `scraped` | `scraped.json` | Site `moov-africa.ga` + réseaux sociaux |
+| `seed` | `seed_faq.json` | FAQ Moov Money (contact, *555#, services) |
+| `scraped` | `scraped.json` | Site officiel `moovmoney.ga` (`MOOV_SITE_URL`) + réseaux sociaux |
 
 Boosts heuristiques : mots « frais/tarif » → pricing ; « comment/*555 » → procedure ; « PIN/fraude » → support.
 
@@ -372,7 +372,7 @@ Conserver la **séparation** front ↔ API.
 ### Étape D — Ce qu’il ne faut pas recopier tel quel
 
 - OTP / users démo Moov  
-- Branding Gabon Telecom  
+- Branding Moov Money (logo officiel moovmoney.ga)  
 - Pages `ComingSoonBarrier` du template GabonT  
 - POC Flutter/Django (sauf inspiration protocole Live déjà aligné)
 

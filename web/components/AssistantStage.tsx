@@ -1214,7 +1214,7 @@ export default function AssistantStage({ notify }: Props) {
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
               <span className="ahyeme-name">Ayem</span>
-              <span className="ahyeme-tag">Assistante virtuelle · Gabon Telecom — Moov Africa</span>
+              <span className="ahyeme-tag">Assistante virtuelle · Moov Money</span>
             </p>
             <p className="assist-status" key={status}>
               {status}
@@ -1400,7 +1400,7 @@ export default function AssistantStage({ notify }: Props) {
           <div className="assist-row assistant">
             <AhyemeAvatar size={30} className="assist-row-avatar" />
             <div className="ai-bubble">
-              Bonjour. Je suis Ayem — Gabon Telecom, Moov Africa.
+              Bonjour. Je suis Ayem, l’assistante Moov Money.
               Je vous aide sur votre identité et Moov Money : solde, envois, retraits
               et factures (démo). Confirmation uniquement via *555# — jamais de PIN ici.
               Français, anglais, fang (corpus validé).

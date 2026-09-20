@@ -9,7 +9,7 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "L’histoire d’Obone · Moov Assist — Gabon Telecom",
+  title: "L’histoire d’Obone · Moov Assist — Moov Money",
   description:
     "De Bitam à Cocotier : comment Ayem, l’assistante de Moov Assist, aide Obone à acheter de la data, prendre un taxi sécurisé et joindre sa famille.",
 };

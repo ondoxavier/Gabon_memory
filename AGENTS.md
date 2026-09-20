@@ -15,7 +15,7 @@
 ## Règles
 
 - Ne **pas** servir le frontend React depuis FastAPI — deux services séparés.
-- Branding Gabon Telecom / Moov Africa (orange + bleu).
+- Branding Moov Money : logo officiel `web/public/brand/moov_money_logo.png` (source moovmoney.ga), orange + bleu ; ne pas utiliser le logo Gabon Telecom.
 - Pages non branchées → `ComingSoonBarrier`.
 - Auth démo : mot de passe d’accès (`DEMO_ACCESS_PASSWORD`) + OTP (jamais affiché dans l’UI) + numéros sandbox.
 - Skills : `.cursor/skills/moov-assist-dev`, `moov-cdc-scope`, etc. (à relire après déplacement des chemins).
