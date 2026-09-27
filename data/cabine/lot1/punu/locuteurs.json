@@ -1,0 +1,33 @@
+{
+  "lot": 1,
+  "table": "locuteurs",
+  "langue": "punu",
+  "variete": "punu_ngounie",
+  "source_csv": "data/cabine/lot1/punu/locuteurs.csv",
+  "genere_le": "2026-09-27",
+  "colonnes": [
+    "speaker_id",
+    "role",
+    "langue",
+    "variete",
+    "sexe",
+    "tranche_age",
+    "condition",
+    "consentement_date",
+    "consentement_ref",
+    "notes"
+  ],
+  "statuts": {},
+  "valeurs": {
+    "condition": [
+      "cabine",
+      "telephone"
+    ],
+    "role": [
+      "ayem",
+      "client"
+    ]
+  },
+  "count": 0,
+  "items": []
+}

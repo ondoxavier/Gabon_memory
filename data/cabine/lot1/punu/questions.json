@@ -1,0 +1,57 @@
+{
+  "lot": 1,
+  "table": "questions",
+  "langue": "punu",
+  "variete": "punu_ngounie",
+  "source_csv": "data/cabine/lot1/punu/questions.csv",
+  "genere_le": "2026-09-27",
+  "colonnes": [
+    "question_id",
+    "faq_id",
+    "langue",
+    "speaker_id",
+    "variante",
+    "mode",
+    "condition",
+    "transcript",
+    "statut_transcript",
+    "audio_id",
+    "wav_relpath",
+    "jeu",
+    "intent_attendu",
+    "date_enregistrement",
+    "statut_audio",
+    "lien_audio",
+    "notes"
+  ],
+  "statuts": {
+    "statut_audio": [
+      "a_enregistrer",
+      "enregistre",
+      "controle",
+      "valide",
+      "branche"
+    ],
+    "statut_transcript": [
+      "brut",
+      "relu",
+      "valide"
+    ]
+  },
+  "valeurs": {
+    "mode": [
+      "lu",
+      "spontane"
+    ],
+    "condition": [
+      "cabine",
+      "telephone"
+    ],
+    "jeu": [
+      "exemple",
+      "test"
+    ]
+  },
+  "count": 0,
+  "items": []
+}

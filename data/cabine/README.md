@@ -33,3 +33,7 @@ Yipunu : hors de ce lot.
 Remplacer `{speaker}` par `speaker_a` ou `speaker_b` :
 
 `wav/speaker_a/mm_fang_077.wav` ← transcript `example_fang_ntumu` de MM-077.
+
+## Lot 1 — suivi d’équipe
+
+Fichiers de suivi (réponses, questions, locuteurs) et conventions : [`lot1/README.md`](lot1/README.md).
