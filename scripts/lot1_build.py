@@ -59,9 +59,18 @@ REP_FIELDS = [
 ]
 Q_FIELDS = [
     "question_id", "faq_id", "langue", "speaker_id", "variante", "mode", "condition",
-    "transcript", "statut_transcript", "audio_id", "wav_relpath", "jeu", "intent_attendu",
+    "consigne_fr", "consigne_natif", "transcript", "statut_transcript",
+    "audio_id", "wav_relpath", "jeu", "intent_attendu",
     "date_enregistrement", "statut_audio", "lien_audio", "notes",
 ]
+
+# Plan de prise par locuteur et par question : v1 lue en cabine, v2 spontanée en cabine,
+# v3 spontanée au téléphone. Les locuteurs 1 à 3 amorcent la reconnaissance, le 4e sert au test.
+PRISES = [(1, "lu", "cabine"), (2, "spontane", "cabine"), (3, "spontane", "telephone")]
+LOCUTEURS_CLIENTS = {"fang": ["f01", "f02", "f03", "f04"], "punu": ["p01", "p02", "p03", "p04"]}
+JEU_TEST = {"f04", "p04"}
+VOIX_AYEM = {"fang": "ayem_fang_01", "punu": "ayem_punu_01"}
+INTENTS_CSV = ROOT / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_intents_2026-07-21.csv"
 LOC_FIELDS = [
     "speaker_id", "role", "langue", "variete", "sexe", "tranche_age", "condition",
     "consentement_date", "consentement_ref", "notes",
@@ -124,10 +133,64 @@ def build_reponses(lang: str, selection: list, faq: dict[str, dict], idx: dict[s
             "texte_natif": natif, "prononciation_practical": "", "statut_texte": statut,
             "reperes_lexique": rep_lex, "validateur": "", "date_validation": "",
             "audio_id": f"fq_{lang}_{num}", "wav_relpath": f"wav/ayem_{lang}/fq_{lang}_{num}.wav",
-            "speaker_id": "", "date_enregistrement": "", "statut_audio": "a_enregistrer",
+            "speaker_id": VOIX_AYEM[lang], "date_enregistrement": "", "statut_audio": "a_enregistrer",
             "lien_audio": "", "notes": "",
         })
     return rows
+
+
+def load_intent_names() -> dict[str, str]:
+    names: dict[str, str] = {}
+    with INTENTS_CSV.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            names[row["intent_id"].strip()] = row["intent_name"].strip()
+    return names
+
+
+def build_questions(lang: str, selection: list, faq: dict[str, dict], intents: dict[str, str]) -> list[dict]:
+    spec = LANGS[lang]
+    rows = []
+    for fid, _prio, qfr in selection:
+        src = faq.get(fid)
+        num = fid.split("-")[1]
+        question = src["question_fr"] if src else qfr
+        natif = txt(src.get(spec["faq_question"])) if (src and spec["faq_question"]) else ""
+        intent = ""
+        if src:
+            ids = [x.strip() for x in txt(src.get("intent_ids")).split("|") if x.strip()]
+            intent = "|".join(intents.get(i, i) for i in ids)
+        for spk in LOCUTEURS_CLIENTS[lang]:
+            for variante, mode, condition in PRISES:
+                qid = f"fq_{lang}_{num}_q_{spk}_v{variante}"
+                rows.append({
+                    "question_id": qid, "faq_id": fid, "langue": lang, "speaker_id": spk,
+                    "variante": variante, "mode": mode, "condition": condition,
+                    "consigne_fr": question, "consigne_natif": natif if mode == "lu" else "",
+                    "transcript": "", "statut_transcript": "brut",
+                    "audio_id": qid, "wav_relpath": f"wav/clients_{lang}/{spk}/{qid}.wav",
+                    "jeu": "test" if spk in JEU_TEST else "exemple", "intent_attendu": intent,
+                    "date_enregistrement": "", "statut_audio": "a_enregistrer",
+                    "lien_audio": "", "notes": "",
+                })
+    return rows
+
+
+def build_locuteurs(lang: str) -> list[dict]:
+    variete = LANGS[lang]["variete"]
+    base = {"langue": lang, "variete": variete, "sexe": "", "tranche_age": "",
+            "consentement_date": "", "consentement_ref": "", "notes": ""}
+    rows = [{"speaker_id": VOIX_AYEM[lang], "role": "ayem", "condition": "cabine", **base}]
+    for spk in LOCUTEURS_CLIENTS[lang]:
+        rows.append({"speaker_id": spk, "role": "client", "condition": "cabine|telephone",
+                     "notes": "jeu test" if spk in JEU_TEST else "", **{k: v for k, v in base.items() if k != "notes"}})
+    return rows
+
+
+def has_data(path: Path) -> bool:
+    if not path.exists():
+        return False
+    with path.open(encoding="utf-8", newline="") as f:
+        return any(True for _ in csv.DictReader(f))
 
 
 def write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
@@ -141,12 +204,15 @@ def write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
 def main() -> None:
     faq = {i["faq_id"]: i for i in load_json_items(LEX / "faq_correspondant.json")}
     idx = build_lexicon_index()
+    intents = load_intent_names()
     for lang, selection in (("fang", SELECTION_FANG), ("punu", SELECTION_PUNU)):
         d = OUT / lang
         write_csv(d / "reponses.csv", REP_FIELDS, build_reponses(lang, selection, faq, idx))
-        for name, fields in (("questions.csv", Q_FIELDS), ("locuteurs.csv", LOC_FIELDS)):
-            if not (d / name).exists():  # ne jamais écraser une saisie d'équipe
-                write_csv(d / name, fields, [])
+        # questions / locuteurs : générés seulement s'ils sont vides, pour ne jamais écraser une saisie
+        if not has_data(d / "questions.csv"):
+            write_csv(d / "questions.csv", Q_FIELDS, build_questions(lang, selection, faq, intents))
+        if not has_data(d / "locuteurs.csv"):
+            write_csv(d / "locuteurs.csv", LOC_FIELDS, build_locuteurs(lang))
         print(f"{lang}: {len(selection)} réponses → {d}")
 
 

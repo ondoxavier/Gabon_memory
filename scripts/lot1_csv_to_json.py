@@ -62,8 +62,10 @@ def check(doc: dict) -> list[str]:
     for i, it in enumerate(doc["items"], 1):
         for col, allowed in {**doc["statuts"], **doc["valeurs"]}.items():
             v = it.get(col)
-            if v and v not in allowed:
-                errs.append(f"{doc['source_csv']} ligne {i}: {col}={v!r} hors {allowed}")
+            # locuteurs.condition peut cumuler plusieurs valeurs : « cabine|telephone »
+            for part in [x for x in str(v or "").split("|") if x]:
+                if part not in allowed:
+                    errs.append(f"{doc['source_csv']} ligne {i}: {col}={part!r} hors {allowed}")
         if doc["table"] == "reponses" and it.get("statut_audio") not in ("", "a_enregistrer") \
                 and it.get("statut_texte") not in ("ok", "validated"):
             errs.append(f"{doc['source_csv']} ligne {i}: audio {it['statut_audio']} mais texte {it['statut_texte']}")

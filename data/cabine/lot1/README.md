@@ -4,9 +4,11 @@ Un dossier par langue, trois tables par dossier, une clé commune `faq_id` (FQ-0
 
 ```text
 lot1/
-├── fang/   reponses.csv+json (28)   questions.csv+json   locuteurs.csv+json
-└── punu/   reponses.csv+json (10)   questions.csv+json   locuteurs.csv+json
+├── fang/   reponses (28)   questions (336 prises prévues)   locuteurs (1 voix Ayem + 4 clients)
+└── punu/   reponses (10)   questions (120 prises prévues)   locuteurs (1 voix Ayem + 4 clients)
 ```
+
+Chaque table existe en `.csv` et en `.json`. Tout est pré-rempli : il ne reste qu'à renseigner le texte natif, les transcriptions, les dates, les liens audio et les consentements.
 
 | Table | Filière | Une ligne = |
 |---|---|---|
@@ -25,6 +27,8 @@ python3 scripts/lot1_csv_to_json.py --check   # CSV → JSON + contrôle des sta
 
 - `audio_id` réponse : `fq_{langue}_{nnn}` → `wav/ayem_{langue}/fq_{langue}_{nnn}.wav`
 - `question_id` : `fq_{langue}_{nnn}_q_{speaker_id}_v{variante}` → `wav/clients_{langue}/{speaker_id}/{question_id}.wav`
+- Plan de prise (questions) : pour chaque question et chaque locuteur, **v1** lue en cabine (`consigne_natif` = question native des FAQ, en fang), **v2** spontanée en cabine, **v3** spontanée au téléphone ; `consigne_fr` rappelle la question d'origine, `transcript` reçoit ce qui a réellement été dit
+- Locuteurs clients : `f01`–`f04` (fang), `p01`–`p04` (punu) ; le 4e est réservé au jeu `test`, les trois autres au jeu `exemple` ; voix d'Ayem : `ayem_fang_01`, `ayem_punu_01`
 - `lien_audio` : URL du fichier dans l’espace partagé, tant que le WAV n’est pas déposé dans `wav/`
 - `reperes_lexique` (réponses) : lemmes du lexique liés à la FAQ avec leur forme native et son statut ; ce sont des **brouillons** d’aide au traducteur, pas un texte à lire
 - `question_natif_ref` (fang) : formulation native de la question dans les FAQ alignées, pour la consigne de la filière B

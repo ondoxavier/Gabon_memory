@@ -28,6 +28,67 @@
       "client"
     ]
   },
-  "count": 0,
-  "items": []
+  "count": 5,
+  "items": [
+    {
+      "speaker_id": "ayem_fang_01",
+      "role": "ayem",
+      "langue": "fang",
+      "variete": "fang_ntumu",
+      "sexe": "",
+      "tranche_age": "",
+      "condition": "cabine",
+      "consentement_date": "",
+      "consentement_ref": "",
+      "notes": ""
+    },
+    {
+      "speaker_id": "f01",
+      "role": "client",
+      "langue": "fang",
+      "variete": "fang_ntumu",
+      "sexe": "",
+      "tranche_age": "",
+      "condition": "cabine|telephone",
+      "consentement_date": "",
+      "consentement_ref": "",
+      "notes": ""
+    },
+    {
+      "speaker_id": "f02",
+      "role": "client",
+      "langue": "fang",
+      "variete": "fang_ntumu",
+      "sexe": "",
+      "tranche_age": "",
+      "condition": "cabine|telephone",
+      "consentement_date": "",
+      "consentement_ref": "",
+      "notes": ""
+    },
+    {
+      "speaker_id": "f03",
+      "role": "client",
+      "langue": "fang",
+      "variete": "fang_ntumu",
+      "sexe": "",
+      "tranche_age": "",
+      "condition": "cabine|telephone",
+      "consentement_date": "",
+      "consentement_ref": "",
+      "notes": ""
+    },
+    {
+      "speaker_id": "f04",
+      "role": "client",
+      "langue": "fang",
+      "variete": "fang_ntumu",
+      "sexe": "",
+      "tranche_age": "",
+      "condition": "cabine|telephone",
+      "consentement_date": "",
+      "consentement_ref": "",
+      "notes": "jeu test"
+    }
+  ]
 }
