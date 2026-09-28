@@ -26,6 +26,7 @@ STATUTS = {
 ENUMS = {
     "mode": ["lu", "spontane"], "condition": ["cabine", "telephone"],
     "jeu": ["exemple", "test"], "role": ["ayem", "client"],
+    "perimetre": ["moov_money", "telecom", "assistant"],
 }
 
 

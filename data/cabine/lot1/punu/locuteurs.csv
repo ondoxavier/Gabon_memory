@@ -1,6 +1,3 @@
 speaker_id,role,langue,variete,sexe,tranche_age,condition,consentement_date,consentement_ref,notes
 ayem_punu_01,ayem,punu,punu_ngounie,,,cabine,,,
 p01,client,punu,punu_ngounie,,,cabine|telephone,,,
-p02,client,punu,punu_ngounie,,,cabine|telephone,,,
-p03,client,punu,punu_ngounie,,,cabine|telephone,,,
-p04,client,punu,punu_ngounie,,,cabine|telephone,,,jeu test

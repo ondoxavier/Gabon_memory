@@ -4,11 +4,23 @@ Un dossier par langue, trois tables par dossier, une clé commune `faq_id` (FQ-0
 
 ```text
 lot1/
-├── fang/   reponses (28)   questions (336 prises prévues)   locuteurs (1 voix Ayem + 4 clients)
-└── punu/   reponses (10)   questions (120 prises prévues)   locuteurs (1 voix Ayem + 4 clients)
+├── fang/   reponses (28)   questions (2 prises par question et par locuteur)   locuteurs
+└── punu/   reponses (10)   questions (2 prises par question et par locuteur)   locuteurs
 ```
 
 Chaque table existe en `.csv` et en `.json`. Tout est pré-rempli : il ne reste qu'à renseigner le texte natif, les transcriptions, les dates, les liens audio et les consentements.
+
+## Périmètre : Moov Money, Télécom, assistant
+
+L'assistant exploite les données **Moov Money**. Chaque ligne porte une colonne `perimetre` :
+
+| `perimetre` | Contenu | Dans le lot ? |
+|---|---|---|
+| `moov_money` | compte, transfert, dépôt, retrait, plafonds, factures payées via Moov Money (SEEG, Canal+), sécurité PIN, réclamation, support, agence | oui |
+| `telecom` | produit Moov Télécom : crédit, pass data, pass voix, Heures Liberté, même achetés via Moov Money (FQ-010, FQ-011, FQ-012, FQ-015, FQ-038) | non, priorité 3 ; les prises déjà enregistrées sont conservées mais aucune grille n'est générée |
+| `assistant` | dialogue avec Ayem : salutations, langue, identité, reformulation | oui |
+
+Le partage est fixé dans `scripts/lot1_build.py` (`PERIMETRE`) ; le contrôle refuse toute autre valeur.
 
 | Table | Filière | Une ligne = |
 |---|---|---|
@@ -19,16 +31,22 @@ Chaque table existe en `.csv` et en `.json`. Tout est pré-rempli : il ne reste 
 **CSV = source, éditée par l’équipe (Excel).** JSON = même contenu pour les scripts et Ayem, régénéré, jamais édité à la main.
 
 ```bash
-python3 scripts/lot1_build.py            # (re)crée reponses.csv depuis les FAQ ; ne touche pas questions/locuteurs existants
-python3 scripts/lot1_csv_to_json.py --check   # CSV → JSON + contrôle des statuts
+python3 scripts/lot1_build.py                    # complète les CSV (fusion : rien d'existant n'est écrasé) ; --locuteurs f01,f02 pour prévoir d'autres voix
+python3 scripts/lot1_import_json.py --langue fang   # seulement si une équipe a saisi dans le JSON : reprise + normalisation vers le CSV
+python3 scripts/lot1_convert_audio.py --langue fang # sources m4a/mp3 → WAV 16 kHz mono sous data/cabine/wav/clients_fang/
+python3 scripts/lot1_csv_to_json.py --check      # CSV → JSON + contrôle des statuts et du périmètre
 ```
+
+Ordre : import (si besoin) → build → convert → check. Les audios ne sont pas versionnés (`data/cabine/wav/.gitignore`) ; `lien_audio` pointe vers le fichier source, `wav_relpath` vers la version cabine dérivée.
 
 ## Conventions
 
 - `audio_id` réponse : `fq_{langue}_{nnn}` → `wav/ayem_{langue}/fq_{langue}_{nnn}.wav`
-- `question_id` : `fq_{langue}_{nnn}_q_{speaker_id}_v{variante}` → `wav/clients_{langue}/{speaker_id}/{question_id}.wav`
-- Plan de prise (questions) : pour chaque question et chaque locuteur, **v1** lue en cabine (`consigne_natif` = question native des FAQ, en fang), **v2** spontanée en cabine, **v3** spontanée au téléphone ; `consigne_fr` rappelle la question d'origine, `transcript` reçoit ce qui a réellement été dit
-- Locuteurs clients : `f01`–`f04` (fang), `p01`–`p04` (punu) ; le 4e est réservé au jeu `test`, les trois autres au jeu `exemple` ; voix d'Ayem : `ayem_fang_01`, `ayem_punu_01`
+- `question_id` : `fq_{langue}_{nnn}_{speaker_id}_q{variante}` (ex. `fq_fang_036_f01_q1`) → `wav/clients_{langue}/{speaker_id}/{question_id}.wav`
+- Plan de prise (questions) : pour chaque question et chaque locuteur, **q1** lue (`consigne_natif` = question native des FAQ, en fang), **q2** spontanée (sa propre formulation) ; `consigne_fr` rappelle la question d'origine, `consigne_natif` est **la question**, jamais la réponse ; `transcript` reçoit ce qui a réellement été dit
+- Une question apparaît donc autant de fois qu'il y a de prises prévues : ce n'est pas un doublon. Un doublon, c'est deux lignes qui pointent vers le même audio
+- Locuteurs clients : `f01`… (fang), `p01`… (punu), à étendre avec `--locuteurs` ; un locuteur entier va dans un seul `jeu`, et un jeu `test` reste indispensable pour mesurer ; voix d'Ayem : `ayem_fang_01`, `ayem_punu_01`
+- Variables : un texte de réponse contenant `{solde}` ou `{adresse}` ne peut pas être enregistré tel quel ; enregistrer la phrase fixe et laisser la valeur à la synthèse, ou reformuler sans variable
 - `lien_audio` : URL du fichier dans l’espace partagé, tant que le WAV n’est pas déposé dans `wav/`
 - `reperes_lexique` (réponses) : lemmes du lexique liés à la FAQ avec leur forme native et son statut ; ce sont des **brouillons** d’aide au traducteur, pas un texte à lire
 - `question_natif_ref` (fang) : formulation native de la question dans les FAQ alignées, pour la consigne de la filière B
@@ -48,4 +66,4 @@ Le texte natif d’une réponse doit être `ok` ou `validated` **avant** l’enr
 
 ## Yipunu : les dix questions du lot
 
-Usage quotidien, réponse française déjà écrite, un cas sécurité : FQ-036 solde, FQ-004 envoyer de l’argent, FQ-008 coût d’un retrait, FQ-007 dépôt, FQ-006 mauvais numéro, FQ-010 recharger un tiers, FQ-012 Pass Data, FQ-002 ouvrir un compte, FQ-037 parler à un conseiller, FQ-035 ne jamais donner son PIN. Salutations et remerciements yipunu (« Mbolo », « Matondu ») sont déjà dans le phrasebook d’Ayem et n’ont pas besoin de FAQ.
+Toutes Moov Money, réponse française déjà écrite, un cas sécurité : FQ-036 solde, FQ-004 envoyer de l’argent, FQ-008 coût d’un retrait, FQ-007 dépôt, FQ-006 mauvais numéro, FQ-005 montant maximal d’un transfert, FQ-003 activer le compte et changer le mot de passe temporaire, FQ-002 ouvrir un compte, FQ-037 parler à un conseiller, FQ-035 ne jamais donner son PIN. Salutations et remerciements yipunu (« Mbolo », « Matondu ») sont déjà dans le phrasebook d’Ayem et n’ont pas besoin de FAQ.

@@ -4,10 +4,11 @@
   "langue": "punu",
   "variete": "punu_ngounie",
   "source_csv": "data/cabine/lot1/punu/reponses.csv",
-  "genere_le": "2026-09-27",
+  "genere_le": "2026-09-28",
   "colonnes": [
     "faq_id",
     "priorite",
+    "perimetre",
     "langue",
     "categorie",
     "question_fr",
@@ -43,12 +44,19 @@
       "branche"
     ]
   },
-  "valeurs": {},
+  "valeurs": {
+    "perimetre": [
+      "moov_money",
+      "telecom",
+      "assistant"
+    ]
+  },
   "count": 10,
   "items": [
     {
       "faq_id": "FQ-036",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Compte",
       "question_fr": "Quel est mon solde Moov Money ?",
@@ -71,6 +79,7 @@
     {
       "faq_id": "FQ-004",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Transfert",
       "question_fr": "Comment envoyer de l’argent au Gabon ?",
@@ -93,6 +102,7 @@
     {
       "faq_id": "FQ-008",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Retrait",
       "question_fr": "Combien coûte un retrait ?",
@@ -115,6 +125,7 @@
     {
       "faq_id": "FQ-007",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Dépôt",
       "question_fr": "Le dépôt d’argent est-il payant ?",
@@ -137,6 +148,7 @@
     {
       "faq_id": "FQ-006",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Réclamation",
       "question_fr": "Je me suis trompé de numéro, puis-je annuler le transfert ?",
@@ -157,21 +169,22 @@
       "notes": ""
     },
     {
-      "faq_id": "FQ-010",
+      "faq_id": "FQ-005",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
-      "categorie": "Télécom",
-      "question_fr": "Puis-je recharger un autre numéro ?",
-      "reponse_fr": "Oui, le parcours permet de choisir son numéro ou celui d’un tiers.",
+      "categorie": "Plafonds",
+      "question_fr": "Quel est le montant maximal d’un transfert ?",
+      "reponse_fr": "La grille publique indique 1 000 000 FCFA par opération.",
       "question_natif_ref": "",
       "texte_natif": "",
       "prononciation_practical": "",
       "statut_texte": "a_traduire",
-      "reperes_lexique": "MM-105 recharge → recharge (draft) ; MM-108 recharger un tiers → u fute crédit na mutu susu (draft)",
+      "reperes_lexique": "MM-154 montant maximal → montant maximal (draft)",
       "validateur": "",
       "date_validation": "",
-      "audio_id": "fq_punu_010",
-      "wav_relpath": "wav/ayem_punu/fq_punu_010.wav",
+      "audio_id": "fq_punu_005",
+      "wav_relpath": "wav/ayem_punu/fq_punu_005.wav",
       "speaker_id": "ayem_punu_01",
       "date_enregistrement": "",
       "statut_audio": "a_enregistrer",
@@ -179,21 +192,22 @@
       "notes": ""
     },
     {
-      "faq_id": "FQ-012",
+      "faq_id": "FQ-003",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
-      "categorie": "Télécom",
-      "question_fr": "Comment activer un Pass Data ?",
-      "reponse_fr": "Composez *555*4# ou ouvrez l’application Moov Money. Vérifiez le solde. Ne partagez jamais le PIN. Aide : 222.",
+      "categorie": "Sécurité",
+      "question_fr": "Comment activer mon compte et changer le mot de passe temporaire ?",
+      "reponse_fr": "Composez *555# et utilisez la fonction de changement de mot de passe. Ne communiquez jamais le code PIN à l’assistant.",
       "question_natif_ref": "",
       "texte_natif": "",
       "prononciation_practical": "",
       "statut_texte": "a_traduire",
-      "reperes_lexique": "MM-110 pass data → Pass Data (draft)",
+      "reperes_lexique": "MM-053 activer un compte → U singe compte (draft) ; MM-061 changer le code PIN → Wu vège code PIN susu (draft)",
       "validateur": "",
       "date_validation": "",
-      "audio_id": "fq_punu_012",
-      "wav_relpath": "wav/ayem_punu/fq_punu_012.wav",
+      "audio_id": "fq_punu_003",
+      "wav_relpath": "wav/ayem_punu/fq_punu_003.wav",
       "speaker_id": "ayem_punu_01",
       "date_enregistrement": "",
       "statut_audio": "a_enregistrer",
@@ -203,6 +217,7 @@
     {
       "faq_id": "FQ-002",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Compte",
       "question_fr": "Comment ouvrir un compte Moov Money ?",
@@ -225,6 +240,7 @@
     {
       "faq_id": "FQ-037",
       "priorite": 1,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "Support",
       "question_fr": "Je veux parler à un conseiller.",
@@ -247,6 +263,7 @@
     {
       "faq_id": "FQ-035",
       "priorite": 2,
+      "perimetre": "moov_money",
       "langue": "punu",
       "categorie": "safety",
       "question_fr": "Est-ce que je dois donner mon code PIN à Ayem ?",

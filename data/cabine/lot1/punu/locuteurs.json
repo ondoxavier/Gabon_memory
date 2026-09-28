@@ -4,7 +4,7 @@
   "langue": "punu",
   "variete": "punu_ngounie",
   "source_csv": "data/cabine/lot1/punu/locuteurs.csv",
-  "genere_le": "2026-09-27",
+  "genere_le": "2026-09-28",
   "colonnes": [
     "speaker_id",
     "role",
@@ -28,7 +28,7 @@
       "client"
     ]
   },
-  "count": 5,
+  "count": 2,
   "items": [
     {
       "speaker_id": "ayem_punu_01",
@@ -53,42 +53,6 @@
       "consentement_date": "",
       "consentement_ref": "",
       "notes": ""
-    },
-    {
-      "speaker_id": "p02",
-      "role": "client",
-      "langue": "punu",
-      "variete": "punu_ngounie",
-      "sexe": "",
-      "tranche_age": "",
-      "condition": "cabine|telephone",
-      "consentement_date": "",
-      "consentement_ref": "",
-      "notes": ""
-    },
-    {
-      "speaker_id": "p03",
-      "role": "client",
-      "langue": "punu",
-      "variete": "punu_ngounie",
-      "sexe": "",
-      "tranche_age": "",
-      "condition": "cabine|telephone",
-      "consentement_date": "",
-      "consentement_ref": "",
-      "notes": ""
-    },
-    {
-      "speaker_id": "p04",
-      "role": "client",
-      "langue": "punu",
-      "variete": "punu_ngounie",
-      "sexe": "",
-      "tranche_age": "",
-      "condition": "cabine|telephone",
-      "consentement_date": "",
-      "consentement_ref": "",
-      "notes": "jeu test"
     }
   ]
 }
