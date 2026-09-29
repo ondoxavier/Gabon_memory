@@ -286,6 +286,7 @@ def compose_chat(
         nlu_plan=analysis.plan_text(),
         nlu_reason=analysis.reason_text(),
         corpus_intent=analysis.corpus_intent,
+        want_spoken=want_audio(include_audio),
     )
     fully_native = result.get("engine") in {
         "fang-canned",

@@ -890,9 +890,34 @@ def answer(query: str, language: str = "fr") -> tuple[str, list[dict]]:
             sources,
         )
     best = hits[0][0]
-    text = doc_text(best, language)
+    text = clean_fallback_text(doc_text(best, language))
     if language == "fang" and not best.content_fang.strip():
         from app.language import frame_reply
 
-        text = frame_reply(best.content.strip(), "fang")
+        text = frame_reply(clean_fallback_text(best.content), "fang")
+    elif language != "fang" and len(hits) > 1 and len(text) < 260:
+        # Fiche courte : compléter avec la suivante si elle porte sur le même sujet.
+        second_doc, second_score = hits[1]
+        if second_score >= 0.7 * hits[0][1] and second_doc.intent == best.intent:
+            extra = clean_fallback_text(doc_text(second_doc, language))
+            if extra and extra not in text:
+                text = f"{text} {extra}"
+    # Sans LLM, dire de quoi parle la fiche : une grille tarifaire seule
+    # (« Frais : 1 000 FCFA ») ne dit pas à quelle opération elle s'applique.
+    title = (best.title or "").strip().rstrip("?").strip()
+    if language != "fang" and title and best.layer in {"pricing", "knowledge", "procedure", "faq"}:
+        if title.lower() not in text.lower():
+            text = f"Concernant « {title} » : {text}"
     return text.strip(), sources
+
+
+_SECURITY_BOILERPLATE = re.compile(
+    r"(?is)\s*S[ée]curit[ée]\s*:\s*Never request.*?(secure Moov Money flow\.|$)"
+)
+
+
+def clean_fallback_text(text: str) -> str:
+    """Corps d'une fiche servi tel quel au client : sans le rappel de sécurité
+    anglais destiné au modèle, ni doubles espaces."""
+    out = _SECURITY_BOILERPLATE.sub("", text or "")
+    return re.sub(r"\s{2,}", " ", out).strip()

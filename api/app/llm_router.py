@@ -33,6 +33,15 @@ class LlmResult:
     model: str
 
 
+def max_output_tokens() -> int:
+    """Budget de réponse. 500 tronquait les réponses complètes (texte) ;
+    sur Gemini 2.5 la « réflexion » consommait en plus ce même budget."""
+    try:
+        return max(256, int(_env("LLM_MAX_OUTPUT_TOKENS", "1200") or "1200"))
+    except ValueError:
+        return 1200
+
+
 def _env(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
@@ -113,7 +122,7 @@ def _call_openai_compat(spec: ProviderSpec, system: str, user: str, timeout: flo
             {"role": "user", "content": user},
         ],
         "temperature": 0.25,
-        "max_tokens": 500,
+        "max_tokens": max_output_tokens(),
     }
     with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
         res = client.post(url, headers=headers, json=payload)
@@ -130,7 +139,7 @@ def _call_anthropic(spec: ProviderSpec, system: str, user: str, timeout: float) 
     }
     payload = {
         "model": spec.model,
-        "max_tokens": 500,
+        "max_tokens": max_output_tokens(),
         "system": system,
         "messages": [{"role": "user", "content": user}],
     }
@@ -149,7 +158,13 @@ def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> 
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
-        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 500},
+        "generationConfig": {
+            "temperature": 0.25,
+            "maxOutputTokens": max_output_tokens(),
+            # Gemini 2.5 : la réflexion interne est décomptée du budget de sortie
+            # et laissait des réponses coupées en pleine phrase.
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
     }
     with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
         res = client.post(url, params={"key": spec.api_key}, json=payload)

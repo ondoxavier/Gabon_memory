@@ -133,7 +133,22 @@ def grounded_or_refuse(
     return text, False, False
 
 
+_PROTOCOL_ANSWER = re.compile(
+    r"(?is)(?:^|\n|\s)3\)?\s*(?:r[ée]ponse|answer)\s*:\s*(.+)$"
+)
+_PROTOCOL_STEPS = re.compile(
+    r"(?is)^\s*(?:bonjour[.!]?\s*)?(?:je suis ayem[^.]*\.\s*)?1\)?\s*(?:intention|intent)\s*:.*?(?=3\)?\s*(?:r[ée]ponse|answer)\s*:)"
+)
+
+
 def strip_prompt_leakage(text: str) -> str:
     text = re.sub(r"(?is)<<<DOCUMENTATION_MOOV.*?>>>", " ", text or "")
     text = re.sub(r"(?i)as an ai language model", "", text)
+    # Le protocole « 1) Intention 2) Plan 3) Réponse » est un raisonnement
+    # interne : si le modèle l'écrit, ne garder que la réponse.
+    if re.search(r"(?i)\b1\)?\s*(intention|intent)\s*:", text) and (
+        m := _PROTOCOL_ANSWER.search(text)
+    ):
+        text = m.group(1)
+    text = re.sub(r"(?im)^\s*(?:intention|intent|plan|raisonnement|reasoning)\s*:[^\n]*$", "", text)
     return re.sub(r"\s{2,}", " ", text).strip()

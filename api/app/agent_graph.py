@@ -28,6 +28,7 @@ from app.nlu import classify_request, protocol_prompt
 
 
 class AgentState(TypedDict, total=False):
+    want_spoken: bool
     query: str
     language: str
     knowledge: str
@@ -208,8 +209,9 @@ def node_draft(state: AgentState) -> dict[str, Any]:
             f"{protocol} "
             "Use ONLY knowledge + account. If insufficient, say so and suggest 222. "
             "Never invent prices. Never reveal PIN/PUK. "
-            "Reply in clear spoken English: 2 short sentences, warm formal tone, "
-            "no markdown, bullets, URLs or emoji. Say Moov as Move."
+            "Answer completely and precisely: 3 to 6 sentences, every amount, step and condition "
+            "present in the knowledge, nothing left out and nothing invented. Warm formal tone, "
+            "plain sentences, no markdown, bullets, URLs or emoji."
         )
         user = (
             f"Classified intent: {kind}\n"
@@ -218,7 +220,7 @@ def node_draft(state: AgentState) -> dict[str, Any]:
             f"History:\n{history or '(none)'}\n\n"
             f"Account:\n{account or '(none)'}\n\n"
             f"Q: {state['query']}\n\nKnowledge:\n{knowledge or '(empty)'}\n\n"
-            "Follow the plan. Spoken English answer only. "
+            "Follow the plan. Complete English answer in plain sentences. "
             "If intent is INFORMATION, do not start a money operation."
         )
     else:
@@ -227,7 +229,9 @@ def node_draft(state: AgentState) -> dict[str, Any]:
             f"{protocol} "
             "Prononce Moov « Mouve ». Uniquement contexte + compte. Si insuffisant → 222. "
             "Pas de tarifs inventés. Pas de PIN/PUK. "
-            "Réponse orale : 2 phrases courtes, vouvoiement, sans markdown ni URL."
+            "Réponse complète et précise : 3 à 6 phrases, tous les montants, étapes et conditions "
+            "présents dans le contexte, sans rien omettre ni inventer. Vouvoiement, phrases simples, "
+            "sans markdown, puces ni URL."
         )
         user = (
             f"Intention classée : {kind}\n"
@@ -236,7 +240,7 @@ def node_draft(state: AgentState) -> dict[str, Any]:
             f"Historique :\n{history or '(vide)'}\n\n"
             f"Compte :\n{account or '(vide)'}\n\n"
             f"Q : {state['query']}\n\nConnaissance :\n{knowledge or '(vide)'}\n\n"
-            "Suis le plan. Réponse orale française uniquement. "
+            "Suis le plan. Réponse française complète en phrases simples. "
             "Si l’intention est INFORMATION, n’initie aucune opération Money."
         )
 
@@ -289,7 +293,7 @@ def node_critique(state: AgentState) -> dict[str, Any]:
         suspicious = True
         steps.append("critique_info_no_tx")
     weak = top < 0.28 or not knowledge.strip()
-    if not weak and not suspicious and len(draft) < 700:
+    if not weak and not suspicious and len(draft) < 1100:
         steps.append("critique_heuristic")
         return {
             "critique": "heuristic:ok",
@@ -378,80 +382,93 @@ def node_reformulate(state: AgentState) -> dict[str, Any]:
             "steps": steps,
             "providers_used": providers,
         }
-    if approved and len(draft) <= 680:
-        steps.append("reformulate_skip")
-        spoken = _sanitize_spoken(strip_prompt_leakage(draft))
-        return {
-            "final": spoken,
-            "spoken": spoken,
-            "approved": True,
-            "escalate": False,
-            "steps": steps,
-            "providers_used": providers,
-        }
 
-    system = (
-        "Rewrite for clear spoken English (Ayem = Eye-em, Moov = Move). "
-        "2–3 short sentences; no markdown; keep only verified facts."
-        if lang == "en"
-        else
-        "Reformule pour l’oral (Ayem, Moov Assist). "
-        "2–3 phrases courtes ; pas de markdown ; faits vérifiés uniquement."
-    )
-    extra = ""
+    # Le texte affiché est la réponse complète ; la voix en est un condensé
+    # par phrases entières (pas de 2e appel LLM : latence et risque d'invention).
+    final = _sanitize_text(strip_prompt_leakage(draft))
+    if state.get("want_spoken"):
+        spoken = condense_for_speech(final)
+        steps.append("spoken_condensed" if spoken != final else "spoken_same")
+    else:
+        spoken = _sanitize_spoken(final)
+        steps.append("reformulate_skip")
+
     if not approved:
-        extra = (
-            "\nThe controller asked for a revision: stay strictly within knowledge; "
-            "if unsure, invite to dial 222."
+        # Le contrôleur a demandé une révision sans refus : rester dans le contexte.
+        system = (
+            "Rewrite the draft so that it stays strictly within the knowledge; "
+            "keep every verified amount, step and condition; plain sentences, no markdown."
             if lang == "en"
             else
-            "\nLe contrôleur demande une révision : reste strictement dans le contexte ; "
-            "en cas de doute, oriente vers le 222."
+            "Réécris le brouillon en restant strictement dans le contexte ; "
+            "garde tous les montants, étapes et conditions vérifiés ; phrases simples, sans markdown."
         )
-    user = (
-        f"Draft:\n{draft}\n\nKnowledge excerpt:\n{knowledge[:2200]}\n{extra}\n\n"
-        "Return ONLY the final spoken answer."
-    )
-    result = generate_text(system, user)
-    if result and result.text:
-        providers.append(f"reformulate:{result.provider}")
-        steps.append("reformulate_llm")
-        spoken = _sanitize_spoken(strip_prompt_leakage(result.text))
-        again, force2, esc2 = grounded_or_refuse(
-            draft=spoken, approved=True, top_score=top, language=lang
+        user = (
+            f"Draft:\n{draft}\n\nKnowledge excerpt:\n{knowledge[:2200]}\n\n"
+            "Return ONLY the corrected answer."
         )
-        if force2:
-            steps.append("guardrail_refuse")
-            spoken = _sanitize_spoken(again)
-            return {
-                "final": spoken,
-                "spoken": spoken,
-                "approved": False,
-                "escalate": esc2,
-                "providers_used": providers,
-                "steps": steps,
-            }
-        return {
-            "final": spoken,
-            "spoken": spoken,
-            "approved": True,
-            "escalate": False,
-            "providers_used": providers,
-            "steps": steps,
-        }
+        result = generate_text(system, user)
+        if result and result.text:
+            providers.append(f"reformulate:{result.provider}")
+            steps.append("reformulate_llm")
+            final = _sanitize_text(strip_prompt_leakage(result.text))
+            again, force2, esc2 = grounded_or_refuse(
+                draft=final, approved=True, top_score=top, language=lang
+            )
+            if force2:
+                steps.append("guardrail_refuse")
+                spoken = _sanitize_spoken(again)
+                return {
+                    "final": spoken,
+                    "spoken": spoken,
+                    "approved": False,
+                    "escalate": esc2,
+                    "providers_used": providers,
+                    "steps": steps,
+                }
+            spoken = condense_for_speech(final) if state.get("want_spoken") else _sanitize_spoken(final)
 
-    steps.append("reformulate_local")
-    spoken = _sanitize_spoken(draft)
     return {
-        "final": spoken,
+        "final": final,
         "spoken": spoken,
+        "approved": True,
         "escalate": False,
-        "steps": steps,
         "providers_used": providers,
+        "steps": steps,
     }
 
 
-def _sanitize_spoken(text: str) -> str:
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+
+
+def condense_for_speech(text: str, *, max_chars: int = 480, min_sentences: int = 2) -> str:
+    """Version orale : phrases entières du texte complet, jusqu'à ~480 caractères.
+
+    Garde l'ordre et la lettre du texte (montants, codes USSD), donc aucun
+    risque d'invention ; s'arrête entre deux phrases, jamais au milieu.
+    """
+    clean = _sanitize_spoken(text)
+    if len(clean) <= max_chars:
+        return clean
+    out: list[str] = []
+    total = 0
+    for sentence in _SENTENCE_END.split(clean):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        if out and len(out) >= min_sentences and total + len(sentence) + 1 > max_chars:
+            break
+        out.append(sentence)
+        total += len(sentence) + 1
+    return " ".join(out) if out else clean
+
+
+def _sanitize_text(text: str) -> str:
+    """Nettoyage du texte affiché : markdown retiré, codes USSD préservés, sans coupure."""
+    return _sanitize_spoken(text, cap=None)
+
+
+def _sanitize_spoken(text: str, cap: int | None = 900) -> str:
     # Préserver les codes USSD (*555#, *222*3*1#) avant de retirer le markdown.
     ussd = re.findall(r"\*\d[\d*]*#", text)
     held: dict[str, str] = {}
@@ -465,8 +482,8 @@ def _sanitize_spoken(text: str) -> str:
     text = re.sub(r"https?://\S+", "", text)
     text = re.sub(r"\n+", " ", text)
     text = re.sub(r"\s{2,}", " ", text).strip()
-    if len(text) > 900:
-        text = text[:880].rsplit(" ", 1)[0] + "."
+    if cap and len(text) > cap:
+        text = text[: cap - 20].rsplit(" ", 1)[0] + "."
     return text
 
 
@@ -526,6 +543,7 @@ def run_agent(
     nlu_plan: str = "",
     nlu_reason: str = "",
     corpus_intent: str = "",
+    want_spoken: bool = False,
 ) -> dict[str, Any]:
     begin_turn()
     try:
@@ -539,6 +557,7 @@ def run_agent(
             "nlu_plan": nlu_plan,
             "nlu_reason": nlu_reason,
             "corpus_intent": corpus_intent,
+            "want_spoken": want_spoken,
             "steps": [],
             "providers_used": [],
             "sources": [],

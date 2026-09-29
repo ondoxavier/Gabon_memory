@@ -193,7 +193,9 @@ def classify_request(text: str) -> RequestAnalysis:
             handler = "pin"
         elif _BAL.search(t) and not re.search(r"(?i)\bfrais|tarif|co[uû]t", t):
             handler = "balance"
-        elif _TX.search(t) and not re.search(r"(?i)\bfrais|tarif|comment", t):
+        elif _TX.search(t) and not re.search(
+            r"(?i)\bfrais|tarif|comment|plafond|limite|maximum|minimum|montant\s+max", t
+        ):
             handler = "transactions"
         return RequestAnalysis(
             kind=kind,
@@ -328,7 +330,8 @@ def protocol_prompt(language: str = "fr") -> str:
             "2) Plan: collect slots, or cite official facts, or reply socially. "
             "3) Answer from that plan. A how-to or fees question is NEVER an operation — "
             "explain only, do not propose *555# unless they clearly ask to send, withdraw or pay an amount. "
-            "Never ask for the PIN aloud."
+            "Never ask for the PIN aloud. This protocol is internal: never write the steps, "
+            "the classification or the plan; output the final answer only."
         )
     return (
         "PROTOCOLE (avant de parler) : "
@@ -337,7 +340,9 @@ def protocol_prompt(language: str = "fr") -> str:
         "2) Planifie : slots à collecter, ou faits officiels à citer, ou réponse sociale. "
         "3) Réponds selon le plan. Une question « comment / quels frais / tarif » n’est JAMAIS "
         "une opération — explique seulement, ne propose pas *555# sauf demande claire d’envoyer, "
-        "retirer ou payer un montant. Ne demande jamais le PIN à voix haute."
+        "retirer ou payer un montant. Ne demande jamais le PIN à voix haute. "
+        "Ce protocole est interne : n’écris jamais les étapes, la classification ni le plan ; "
+        "donne uniquement la réponse finale."
     )
 
 
