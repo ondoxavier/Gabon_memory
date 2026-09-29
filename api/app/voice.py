@@ -411,11 +411,76 @@ def gemini_speak_prompt(spoken: str, language: str) -> str:
     )
 
 
+def _custom_voice_style(language: str) -> str:
+    if language == "en":
+        return "warm professional customer-service tone, steady pace, clear diction"
+    return "ton professionnel et chaleureux de conseillère client, débit posé, diction claire"
+
+
+def _synthesize_custom_voice(
+    spoken: str, language: str, voice_id: str, key: str
+) -> tuple[bytes, str, str]:
+    """TTS Gemini via l'API Interactions avec une voix conçue ou répliquée.
+
+    Le texte envoyé est lu tel quel : toute consigne passe par l'annotation
+    `speech_metadata`, sinon elle est prononcée à voix haute.
+    """
+    model = _env("GEMINI_TTS_CUSTOM_MODEL", "gemini-3.8-flash-tts")
+    payload = {
+        "model": model,
+        "input": [
+            {
+                "type": "user_input",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": spoken,
+                        "annotations": [
+                            {"type": "speech_metadata", "style": _custom_voice_style(language)}
+                        ],
+                    }
+                ],
+            }
+        ],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice_id}]},
+    }
+    with httpx.Client(**httpx_client_kwargs(timeout=40.0)) as client:
+        res = client.post(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            params={"key": key},
+            json=payload,
+        )
+        res.raise_for_status()
+        data = res.json()
+    blocks: list[dict] = []
+    for step in data.get("steps") or []:
+        blocks.extend(step.get("content") or [])
+    blocks.extend(data.get("outputs") or [])
+    for block in blocks:
+        if block.get("type") == "audio" and block.get("data"):
+            raw = base64.b64decode(block["data"])
+            mime = block.get("mime_type") or block.get("mimeType") or "audio/wav"
+            if "wav" in mime or raw[:4] == b"RIFF":
+                return raw, "audio/wav", "gemini_custom_voice"
+            return _pcm_to_wav(raw), "audio/wav", "gemini_custom_voice"
+    raise RuntimeError("Gemini Interactions TTS: pas d'audio dans la réponse")
+
+
 def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine)."""
     key = _env("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
+
+    spoken = for_tts(text, language)
+    prompt = gemini_speak_prompt(spoken, language)
+
+    # Voix conçue (Voice Design) ou répliquée : identifiant `voice_…` servi par
+    # l'API Interactions (gemini-3.8-flash-tts). Sans identifiant : voix préconstruite.
+    custom_voice = _env("GEMINI_TTS_VOICE_ID_EN" if language == "en" else "GEMINI_TTS_VOICE_ID")
+    if custom_voice.startswith("voice"):
+        return _synthesize_custom_voice(spoken, language, custom_voice, key)
 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire).
@@ -428,8 +493,6 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent"
     )
-    spoken = for_tts(text, language)
-    prompt = gemini_speak_prompt(spoken, language)
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
