@@ -202,13 +202,13 @@ def _build_llm(names: list[str]) -> lk_llm.LLM | None:
             if name == "groq":
                 from livekit.plugins import groq
 
-                parts.append(groq.LLM(model=(os.getenv("GROQ_MODEL") or "llama-3.3-70b-versatile").strip()))
+                parts.append(groq.LLM(model=(os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b").strip()))
             elif name == "cerebras":
                 from livekit.plugins import openai
 
                 parts.append(
                     openai.LLM.with_cerebras(
-                        model=(os.getenv("CEREBRAS_MODEL") or "llama-3.3-70b").strip(),
+                        model=(os.getenv("CEREBRAS_MODEL") or "gpt-oss-120b").strip(),
                         api_key=os.getenv("CEREBRAS_API_KEY"),
                     )
                 )

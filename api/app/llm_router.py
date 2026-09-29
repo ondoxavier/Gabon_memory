@@ -48,8 +48,8 @@ def _env(name: str, default: str = "") -> str:
 
 def providers() -> list[ProviderSpec]:
     mapping = [
-        ("groq", _env("GROQ_API_KEY"), _env("GROQ_MODEL", "llama-3.3-70b-versatile"), "openai_compat"),
-        ("cerebras", _env("CEREBRAS_API_KEY"), _env("CEREBRAS_MODEL", "llama-3.3-70b"), "openai_compat"),
+        ("groq", _env("GROQ_API_KEY"), _env("GROQ_MODEL", "openai/gpt-oss-120b"), "openai_compat"),
+        ("cerebras", _env("CEREBRAS_API_KEY"), _env("CEREBRAS_MODEL", "gpt-oss-120b"), "openai_compat"),
         ("mistral", _env("MISTRAL_API_KEY"), _env("MISTRAL_MODEL", "mistral-small-latest"), "openai_compat"),
         ("gemini", _env("GEMINI_API_KEY"), _env("GEMINI_MODEL", "gemini-2.5-flash"), "gemini"),
         ("openrouter", _env("OPENROUTER_API_KEY"), _env("OPENROUTER_MODEL", "google/gemini-2.5-flash"), "openai_compat"),
