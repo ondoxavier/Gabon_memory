@@ -46,6 +46,32 @@ CORS_ORIGINS="https://….vercel.app,…" python3 scripts/sync_railway_env.py
 railway up -y
 ```
 
+### Railway (`telephony`) — worker appels vocaux
+
+Service dédié du même projet Railway, construit depuis `api/` avec `Dockerfile.telephony` (variable de service `dockerfilePath`). Processus long sans port public ni healthcheck : il s'enregistre auprès de LiveKit Cloud sous le nom d'agent `ayem` et reçoit les appels du numéro configuré dans la règle de dispatch.
+
+| Variable | Notes |
+|----------|-------|
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Projet LiveKit |
+| `LIVEKIT_AGENT_NAME` | Doit être égal au nom d'agent de la règle de dispatch (`ayem`) |
+| `TELEPHONY_LANGUAGE`, `TELEPHONY_DEMO_USER_ID` | Langue de décroché, compte démo pour un appelant hors sandbox |
+| `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL` | Session vocale |
+| `SOCLE_API_URL`, `SOCLE_SERVICE_KEY` | Références `${{api.…}}` vers le service `api` pour ouvrir les réclamations |
+| `GROQ_*`, `CEREBRAS_*`, `MISTRAL_*`, `ELEVENLABS_*` | Références `${{api.…}}` : fournisseurs du pipeline de repli |
+| `OPENAI_API_KEY` | Optionnel : active le palier temps réel OpenAI |
+| `TELEPHONY_THINKING_SOUND`, `TELEPHONY_STALL_SECONDS` | Son de réflexion et délai de bascule (voir `api/.env.example`) |
+
+Sync local → Railway et déploiement :
+
+```bash
+cd api
+python3 scripts/sync_railway_env.py --service telephony
+railway up --service telephony --detach
+railway logs --service telephony --lines 50   # attendu : "registered worker" avec agent_name "ayem"
+```
+
+Un worker local (`scripts/run_telephony_agent.sh dev`) enregistré sous le même nom partage les appels avec le service Railway : l'arrêter avant une démonstration.
+
 ### Vercel (`web`)
 
 | Variable | Scope | Valeur |

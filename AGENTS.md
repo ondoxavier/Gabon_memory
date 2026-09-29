@@ -6,6 +6,7 @@
 |--------|-------|------|
 | `web/` | Next.js (template GabonT) | UI produit — Live bidirectionnel + texte |
 | `api/` | FastAPI + LangGraph | `/ws/live` Gemini Live · tour Whisper→ReAct→TTS |
+| `api/app/telephony*.py` | LiveKit Agents (worker séparé) | Appels vocaux SIP → Ayem, voir `scripts/run_telephony_agent.sh` |
 | `poc-flutter-django/` | Flutter + Django | POC vocal de référence (ne pas mélanger) |
 
 ## Documentation

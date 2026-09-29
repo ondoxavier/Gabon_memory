@@ -122,6 +122,8 @@ Variables clés :
 | `app/voice.py` | Whisper STT + Gemini TTS (mode tour) |
 | `app/scraper.py` | Sync pages site → `scraped.json` |
 | `app/users.py` | Utilisateurs / OTP démo |
+| `app/telephony.py` | Canal téléphone : consignes d’appel, rattachement appelant → compte, corps des outils (RAG, Money, réclamation) |
+| `app/telephony_livekit.py` | Worker LiveKit (processus séparé) : salle SIP ↔ Gemini Live + outils |
 
 ### 4.2 Contrats HTTP
 
@@ -232,7 +234,7 @@ understand (transaction | information | conversational) → plan → retrieve_hi
 3. **Retrieve** — RAG hiérarchique (voir §4.5) ; sauté pour la conversation  
 4. **Draft** — réponse factuelle grounded, conditionnée par le plan  
 5. **Critique** — contrôle hallucinations / tarifs inventés / opération indue  
-6. **Reformulate** — version courte pour la voix  
+6. **Reformulate** — le texte affiché est la réponse complète (3 à 6 phrases, tous les montants et étapes du contexte) ; la voix (`spoken`) en est un condensé par phrases entières d’environ 480 caractères, calculé localement, uniquement quand l’audio est demandé  
 
 Une question « comment / frais / tarif » ne déclenche **pas** d’opération sandbox. Fallback FAQ déterministe si aucun LLM disponible.
 
@@ -273,8 +275,46 @@ Pour **porter** ce RAG ailleurs :
 | Transport | WebSocket PCM | HTTP multipart |
 | Latence | Conversation continue | STT→LLM→TTS par clip |
 | VAD | Côté Gemini | Silence client (~3 s) ou envoi manuel |
-| RAG | Setup + inject sur transcription | Retrieve par requête |
+| RAG | Setup : 4 fiches jusqu’à 900 caractères + inject sur transcription | Retrieve par requête |
 | Fallback | Si Live échoue → tour | Whisper / TTS OS côté client possible |
+
+### 4.7 Canal téléphone (LiveKit SIP)
+
+L’assistant répond aussi aux **appels vocaux**. Le flux :
+
+```text
+Appelant ──RTC/SIP──► Trunk (fournisseur ou opérateur) ──► LiveKit SIP ──► Salle LiveKit
+                                                                          ▲
+   Worker `app.telephony_livekit` (processus séparé) ◄── règle de dispatch ┘
+        └── AgentSession(Gemini Live) + outils `app/telephony.py` (RAG, Money, réclamation)
+```
+
+| Élément | Détail |
+|---------|--------|
+| Processus | `scripts/run_telephony_agent.sh dev` (local) ou `start` (prod) ; **pas** dans Uvicorn |
+| Dépendances | `api/requirements-telephony.txt` (`livekit-agents[google]` + greffons OpenAI, Groq, ElevenLabs, Silero) |
+| Variables | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_AGENT_NAME`, `TELEPHONY_LANGUAGE`, `TELEPHONY_DEMO_USER_ID`, `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL` |
+| Dispatch | `LIVEKIT_AGENT_NAME` vide = le worker rejoint toute salle ; renseigné = la règle de dispatch doit citer ce nom |
+| Consignes | Prompt Live (`_system_instruction`) + addendum canal : pas d’écran, pas d’application, jamais de PIN, `*555#` après l’appel |
+| Appelant | `sip.phoneNumber` → compte sandbox si numéro gabonais connu, sinon `TELEPHONY_DEMO_USER_ID` ; numéro masqué dans les logs |
+| Outils | `rechercher_information` (RAG), `preparer_operation` (propose, n’exécute jamais), `suivre_reclamation` (statut ou ouverture dans le socle) |
+| Escalade | Même contrat que `POST /api/escalate` : référence socle si `SOCLE_API_URL` est configuré, sinon référence locale annoncée comme telle |
+
+**Paliers de voix et bascule.** La même ligne enchaîne, sans raccrocher et avec l’historique conservé :
+
+| Palier | Composants | Déclencheur de sortie |
+|--------|------------|-----------------------|
+| 1. Gemini Live | modèle natif audio, une seule reconnexion (8 s), fenêtre de contexte glissante | erreur non récupérable (ex. code 1007 observé en appel réel) ou silence > `TELEPHONY_STALL_SECONDS` en réflexion |
+| 2. Temps réel OpenAI | si `OPENAI_API_KEY` | idem |
+| 3. Pipeline | Whisper (Groq → OpenAI → LiveKit) → LLM avec repli (Groq → Cerebras → Mistral → OpenAI → LiveKit) → ElevenLabs → OpenAI → LiveKit, VAD Silero | raccroché |
+
+À la reprise, Ayem s’excuse en une phrase et poursuit d’après l’historique. `app/telephony.py::fallback_plan` liste les fournisseurs disponibles d’après les clés présentes ; `scripts/sim_telephony_call.py` avec `GEMINI_LIVE_MODEL` invalide rejoue la bascule sans téléphone.
+
+**Son de réflexion.** Un clip discret (`TELEPHONY_THINKING_SOUND`, clip LiveKit ou fichier, `none` pour couper) démarre après 0,6 s d’état « réflexion » et s’arrête dès qu’Ayem parle. Il ne couvre pas la panne du modèle : c’est la veille de silence qui déclenche alors la bascule.
+
+Différences avec le Live navigateur : pas d’événements `pending_action` ni de cartes UI (tout passe par la voix), audio 8 kHz côté ligne (rééchantillonné par LiveKit).
+
+Pour la cible production au Gabon, le trunk doit être fourni par l’opérateur ; LiveKit peut être auto-hébergé (serveur + SIP, licence Apache 2.0) pour garder la voix des clients dans le pays.
 
 ---
 

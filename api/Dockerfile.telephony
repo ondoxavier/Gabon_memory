@@ -1,0 +1,23 @@
+# Worker téléphonie (LiveKit Agents) — service Railway dédié, sans port public.
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt requirements-telephony.txt ./
+RUN pip install --no-cache-dir -r requirements-telephony.txt
+
+COPY app ./app
+COPY knowledge ./knowledge
+COPY data ./data
+
+ENV PYTHONUNBUFFERED=1 \
+    MOOV_DATA_DIR=/app/data/moov_money_chatbot_dataset_complete_2026-07-21
+
+# Télécharge les modèles locaux éventuels (VAD, détection de tour) au build, pas au démarrage.
+RUN python -m app.telephony_livekit download-files || true
+
+CMD ["python", "-m", "app.telephony_livekit", "start"]

@@ -39,6 +39,22 @@ KEYS = [
     "FANG_STT_URL",
 ]
 
+# Worker téléphonie (service Railway « telephony ») : sous-ensemble + LiveKit.
+TELEPHONY_KEYS = [
+    "LIVEKIT_URL",
+    "LIVEKIT_API_KEY",
+    "LIVEKIT_API_SECRET",
+    "LIVEKIT_AGENT_NAME",
+    "TELEPHONY_LANGUAGE",
+    "TELEPHONY_DEMO_USER_ID",
+    "GEMINI_API_KEY",
+    "GEMINI_LIVE_MODEL",
+    "GEMINI_LIVE_VOICE",
+    "GEMINI_LIVE_VOICE_EN",
+    "SOCLE_API_URL",
+    "SOCLE_SERVICE_KEY",
+]
+
 
 def load_dotenv(path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
@@ -57,15 +73,20 @@ def load_dotenv(path: Path) -> dict[str, str]:
 
 
 def main() -> int:
+    # `--service telephony` : pousse TELEPHONY_KEYS vers le worker LiveKit.
+    service = ""
+    if "--service" in sys.argv:
+        service = sys.argv[sys.argv.index("--service") + 1]
+    keys = TELEPHONY_KEYS if service == "telephony" else KEYS
     api_dir = Path(__file__).resolve().parents[1]
     root = api_dir.parent
     env: dict[str, str] = {}
     env.update(load_dotenv(root / ".env"))
     env.update(load_dotenv(api_dir / ".env"))
 
-    cors = os.environ.get("CORS_ORIGINS") or env.get("CORS_ORIGINS") or ""
+    cors = "" if service == "telephony" else (os.environ.get("CORS_ORIGINS") or env.get("CORS_ORIGINS") or "")
     pairs: list[str] = []
-    for key in KEYS:
+    for key in keys:
         val = env.get(key, "").strip()
         if val:
             pairs.append(f"{key}={val}")
@@ -77,6 +98,8 @@ def main() -> int:
         return 1
 
     cmd = ["railway", "variables", "set", *pairs, "--skip-deploys"]
+    if service:
+        cmd += ["--service", service]
     result = subprocess.run(cmd, cwd=api_dir)
     print(f"Synchronisé {len(pairs)} variable(s) Railway (valeurs non affichées).")
     return result.returncode
