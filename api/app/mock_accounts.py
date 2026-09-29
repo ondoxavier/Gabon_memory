@@ -209,7 +209,9 @@ def knowledge_block(user_id: str | None) -> str:
     if not s:
         return (
             "Aucun compte Moov Money simulé lié. "
-            "Invitez l’utilisateur à se connecter avec un compte démo POC."
+            "Uniquement si le client demande son solde, ses opérations ou une action sur son "
+            "compte : invitez-le à se connecter avec un compte démo POC. "
+            "Pour une question d’information (frais, procédure, documents), n’en parlez pas."
         )
     txs = list_transactions(user_id, 5)
     lines = [

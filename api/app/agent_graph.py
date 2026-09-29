@@ -207,7 +207,8 @@ def node_draft(state: AgentState) -> dict[str, Any]:
         system = (
             "You are Ayem (pronounce Eye-em), voice assistant of Moov Money. "
             f"{protocol} "
-            "Use ONLY knowledge + account. If insufficient, say so and suggest 222. "
+            "Use ONLY knowledge + account. If the knowledge is insufficient, say so in a full sentence "
+            "and invite the customer to dial 222 or ask for an advisor; never answer with a bare number. "
             "Never invent prices. Never reveal PIN/PUK. "
             "Answer completely and precisely: 3 to 6 sentences, every amount, step and condition "
             "present in the knowledge, nothing left out and nothing invented. Warm formal tone, "
@@ -227,7 +228,9 @@ def node_draft(state: AgentState) -> dict[str, Any]:
         system = (
             "Tu es Ayem (prononce A-yème), assistante vocale de Moov Money. "
             f"{protocol} "
-            "Prononce Moov « Mouve ». Uniquement contexte + compte. Si insuffisant → 222. "
+            "Prononce Moov « Mouve ». Uniquement contexte + compte. Si le contexte ne suffit pas, "
+            "dis-le en une phrase complète et invite à composer le 222 ou à demander un conseiller ; "
+            "ne réponds jamais par un simple numéro. "
             "Pas de tarifs inventés. Pas de PIN/PUK. "
             "Réponse complète et précise : 3 à 6 phrases, tous les montants, étapes et conditions "
             "présents dans le contexte, sans rien omettre ni inventer. Vouvoiement, phrases simples, "
@@ -386,6 +389,21 @@ def node_reformulate(state: AgentState) -> dict[str, Any]:
     # Le texte affiché est la réponse complète ; la voix en est un condensé
     # par phrases entières (pas de 2e appel LLM : latence et risque d'invention).
     final = _sanitize_text(strip_prompt_leakage(draft))
+    if len(final) < 40 and (state.get("request_kind") or "information") == "information":
+        # « 222 » seul, ou une réponse vide : servir la réponse sûre complète.
+        steps.append("guardrail_too_short")
+        safe, _force, escalate = grounded_or_refuse(
+            draft="", approved=False, top_score=0.0, language=lang
+        )
+        spoken = _sanitize_spoken(safe)
+        return {
+            "final": spoken,
+            "spoken": spoken,
+            "approved": False,
+            "escalate": escalate,
+            "steps": steps,
+            "providers_used": providers,
+        }
     if state.get("want_spoken"):
         spoken = condense_for_speech(final)
         steps.append("spoken_condensed" if spoken != final else "spoken_same")

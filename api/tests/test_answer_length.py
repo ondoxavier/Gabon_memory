@@ -71,3 +71,15 @@ def test_protocol_reasoning_is_stripped():
     assert "Intention" not in out and "Plan" not in out
     clean = "Les frais sont de 3 %. Composez *555#."
     assert strip_prompt_leakage(clean) == clean
+
+
+def test_bare_number_answer_is_replaced(monkeypatch):
+    from app import agent_graph
+
+    state = {
+        "language": "fr", "draft": "222", "approved": True, "knowledge": "x",
+        "top_score": 1.0, "request_kind": "information", "steps": [], "providers_used": [],
+    }
+    out = agent_graph.node_reformulate(state)
+    assert "guardrail_too_short" in out["steps"]
+    assert len(out["final"]) > 40 and "222" in out["final"]
