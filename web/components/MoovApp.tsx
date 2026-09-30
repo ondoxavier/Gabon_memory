@@ -355,7 +355,20 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   );
 }
 
-const COMING_SOON_COPY: Record<string, { title: string; detail: ReactNode; status: string }> = {};
+const COMING_SOON_COPY: Record<string, { title: string; detail: ReactNode; status: string }> = {
+  offers: {
+    title: "Offres personnalisées",
+    detail: (
+      <>
+        Cet écran est fonctionnel côté produit, mais volontairement laissé hors
+        du périmètre retenu pour cette démonstration (hors héros MVP). Aucune
+        donnée fictive n’y est présentée comme réelle — utilisez{" "}
+        <a href="/assistant"><strong>Moov Assist</strong></a> pour la démo.
+      </>
+    ),
+    status: "Disponible lors de la connexion aux API officielles",
+  },
+};
 
 function wrapScreen(screen: string, node: ReactNode) {
   if (screenAccess(screen) !== "coming_soon") return node;

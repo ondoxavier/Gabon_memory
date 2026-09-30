@@ -45,8 +45,6 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
   const [code, setCode] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
   const [submitting, setSubmitting] = useState(false);
-  const [confirmError, setConfirmError] = useState<{ message: string; retryAfterMs?: number }>();
-  const [idempotencyKey, setIdempotencyKey] = useState<string>();
 
   const [balance, setBalance] = useState<Balance>();
   const [movements, setMovements] = useState<Movement[]>([]);
@@ -91,8 +89,6 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
     setAmount("");
     setCode("");
     setReceipt(undefined);
-    setConfirmError(undefined);
-    setIdempotencyKey(undefined);
   };
 
   /**
@@ -117,26 +113,18 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
 
   const confirm = async () => {
     setSubmitting(true);
-    setConfirmError(undefined);
     try {
       const confirmationToken = await obtainConfirmationToken();
-      // Clé stable sur toute la durée de cette confirmation : une relance après
-      // timeout/503 réutilise la même clé pour ne jamais débiter deux fois.
-      const key = idempotencyKey ?? newIdempotencyKey();
-      if (!idempotencyKey) setIdempotencyKey(key);
+      const idempotencyKey = newIdempotencyKey();
       const endpoint =
         flow === "bill" ? "/api/moov-money/bills" : flow === "airtime" ? "/api/moov-money/airtime" : "/api/moov-money/transactions";
       const body =
         flow === "bill"
-          ? { provider, reference, amount: numericAmount, confirmationToken, idempotencyKey: key }
-          : { recipient, amount: numericAmount, confirmationToken, idempotencyKey: key };
+          ? { provider, reference, amount: numericAmount, confirmationToken, idempotencyKey }
+          : { recipient, amount: numericAmount, confirmationToken, idempotencyKey };
 
       const result = await api.post<Receipt>(endpoint, body);
-      if (!result.ok) {
-        if (result.retryable) setConfirmError({ message: result.error, retryAfterMs: result.retryAfterMs });
-        else notify(result.error);
-        return;
-      }
+      if (!result.ok) throw new Error(result.error);
       setReceipt(result.data);
       notify("Opération confirmée.");
       await load();
@@ -332,11 +320,7 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
                     <b>FCFA</b>
                   </div>
                 </Field>
-                {insufficient && (
-                  <p className="form-error" role="alert">
-                    Le montant dépasse votre solde disponible.
-                  </p>
-                )}
+                {insufficient && <p className="form-error">Le montant dépasse votre solde disponible.</p>}
               </>
             )}
 
@@ -371,8 +355,6 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
                     <b>{formatXaf(numericAmount)}</b>
                   </div>
                 </div>
-
-                {confirmError && <ErrorState message={confirmError.message} onRetry={confirm} retryAfterMs={confirmError.retryAfterMs} />}
 
                 {confirmation?.passkeyEnrolled ? (
                   <button className="biometric" disabled={submitting || insufficient} onClick={confirm} type="button">

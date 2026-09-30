@@ -35,15 +35,3 @@ export const reviewKycSchema = z.object({
 
 export type SubmitKycInput = z.infer<typeof submitKycSchema>;
 export type ReviewKycInput = z.infer<typeof reviewKycSchema>;
-
-/**
- * Libellé du bouton d'action KYC, visible quel que soit le statut du dossier
- * (régression recette : le dépôt d'un nouveau document était auparavant
- * masqué en dehors de REJECTED/ACTION_REQUIRED, rendant le KYC introuvable
- * une fois un dossier déjà APPROVED).
- */
-export function kycActionLabel(status: string): string {
-  if (status === "REJECTED" || status === "ACTION_REQUIRED") return "Déposer un nouveau dossier";
-  if (status === "APPROVED") return "Mettre à jour mon document d’identité";
-  return "Ajouter / Vérifier un document";
-}

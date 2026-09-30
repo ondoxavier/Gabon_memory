@@ -2,36 +2,19 @@ export type ApiIssue = { field: string; message: string };
 
 export type ApiResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; error: string; issues?: ApiIssue[]; retryable: boolean; retryAfterMs?: number };
-
-/** Statuts pour lesquels relancer la même requête a une chance raisonnable d'aboutir. */
-const RETRYABLE_STATUSES = new Set([408, 429, 502, 503, 504]);
-
-/** Parse l'en-tête Retry-After (secondes ou date HTTP) en millisecondes. */
-function parseRetryAfter(value: string | null): number | undefined {
-  if (!value) return undefined;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
-  const date = Date.parse(value);
-  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
-}
+  | { ok: false; status: number; error: string; issues?: ApiIssue[] };
 
 /**
  * Enveloppe unique des appels aux route handlers : le résultat est une union
  * discriminée pour que chaque écran traite explicitement le cas d'échec plutôt
- * que de retomber silencieusement sur des données factices. `timeoutMs` borne
- * la requête (comme `apiFetch` côté serveur) pour qu'une opération réseau
- * bloquée se résolve en erreur « réessayable » plutôt qu'en attente infinie.
+ * que de retomber silencieusement sur des données factices.
  */
-export async function apiRequest<T>(path: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<ApiResult<T>> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   try {
     const response = await fetch(path, {
       credentials: "include",
       cache: "no-store",
       ...init,
-      signal: controller.signal,
       headers: {
         ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...init.headers,
@@ -44,21 +27,11 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, timeou
         status: response.status,
         error: payload?.error || "Le service est momentanément indisponible.",
         issues: payload?.issues,
-        retryable: RETRYABLE_STATUSES.has(response.status),
-        retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
       };
     }
     return { ok: true, data: payload as T };
-  } catch (error) {
-    const timedOut = error instanceof Error && error.name === "AbortError";
-    return {
-      ok: false,
-      status: timedOut ? 504 : 0,
-      error: timedOut ? "Le service met trop de temps à répondre." : "Connexion impossible. Vérifiez votre réseau.",
-      retryable: true,
-    };
-  } finally {
-    clearTimeout(timer);
+  } catch {
+    return { ok: false, status: 0, error: "Connexion impossible. Vérifiez votre réseau." };
   }
 }
 

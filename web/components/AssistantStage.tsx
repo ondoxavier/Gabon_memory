@@ -25,7 +25,6 @@ import {
   repairSpokenText,
 } from "../lib/speech-repair";
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
-import { contextualSuggestions } from "../lib/chat-suggestions";
 import AhyemeAvatar from "./AhyemeAvatar";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
@@ -222,8 +221,6 @@ export default function AssistantStage({ notify }: Props) {
   /** true seulement si le health FastAPI impose le mode tour. */
   const forceTurnRef = useRef(false);
   const ticketSigRef = useRef<string | null>(null);
-  /** Dernier message utilisateur envoyé, pour détecter l'intention et calculer des suggestions contextuelles. */
-  const lastUserTextRef = useRef("");
   const escalateInFlight = useRef(false);
   const skipAssistantRefusalRef = useRef(false);
   const requestAgentRef = useRef<(reason?: string, opts?: { replaceLastAssistant?: boolean; summary?: string }) => Promise<void>>(
@@ -625,11 +622,7 @@ export default function AssistantStage({ notify }: Props) {
     if (vern) setDetectedLang(vern);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
-    // Priorité à l'intention détectée côté client (garantit des suggestions qui
-    // varient réellement avec la conversation) ; à défaut, on garde celles du backend.
-    const detected = contextualSuggestions(lastUserTextRef.current, reply);
-    if (detected.length) setQuickReplies(detected);
-    else if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
+    if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
     if (payload.escalateAuto) {
       setPendingEscalate(null);
     } else if (payload.escalate) {
@@ -808,7 +801,6 @@ export default function AssistantStage({ notify }: Props) {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Service indisponible.");
-      lastUserTextRef.current = prompt;
       applyReply(payload);
     } catch (error) {
       const err = error instanceof Error ? error.message : "Une erreur est survenue.";
@@ -917,7 +909,6 @@ export default function AssistantStage({ notify }: Props) {
           return copy;
         });
       }
-      lastUserTextRef.current = payload.transcript || lastUserTextRef.current;
       applyReply(payload);
     } catch (error) {
       const err = error instanceof Error ? error.message : "Erreur vocale.";
@@ -1155,7 +1146,7 @@ export default function AssistantStage({ notify }: Props) {
     const el = composerRef.current;
     if (!el || !textMode) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(180, Math.max(44, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
   }, [message, textMode]);
 
   useEffect(() => {

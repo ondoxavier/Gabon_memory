@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, ChevronRight, Clock3, FileText, ScanLine, Upload, UserCheck, XCircle } from "lucide-react";
 import { api, formatDateTime } from "../../lib/api-client";
-import { DOCUMENT_TYPES, DOCUMENT_TYPE_LABELS, kycActionLabel } from "../../lib/schemas/identity";
+import { DOCUMENT_TYPES, DOCUMENT_TYPE_LABELS } from "../../lib/schemas/identity";
 import SandboxBadge from "../SandboxBadge";
-import { ErrorState, LoadingState } from "../StateViews";
+import { LoadingState } from "../StateViews";
 
 type Notify = (message: string) => void;
 
@@ -63,7 +63,6 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
   const [addressFile, setAddressFile] = useState<File>();
   const [ocr, setOcr] = useState<OcrResult>();
   const [busy, setBusy] = useState(false);
-  const [stepError, setStepError] = useState<{ message: string; retryAfterMs?: number }>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,16 +78,11 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
   const analyze = async () => {
     if (!identityFile) return notify("Ajoutez une pièce d’identité.");
     setBusy(true);
-    setStepError(undefined);
     const form = new FormData();
     form.append("document", identityFile);
     const result = await api.upload<OcrResult>("/api/ocr", form);
     setBusy(false);
-    if (!result.ok) {
-      if (result.retryable) setStepError({ message: result.error, retryAfterMs: result.retryAfterMs });
-      else notify(result.error);
-      return;
-    }
+    if (!result.ok) return notify(result.error);
     setOcr(result.data);
     setStep(2);
   };
@@ -96,15 +90,12 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
   const submit = async () => {
     if (!addressFile || !ocr) return notify("Ajoutez un justificatif de domicile.");
     setBusy(true);
-    setStepError(undefined);
     const form = new FormData();
     form.append("document", addressFile);
     const stored = await api.upload<{ uploadId: string; mimeType: string; sha256: string }>("/api/uploads", form);
     if (!stored.ok) {
       setBusy(false);
-      if (stored.retryable) setStepError({ message: stored.error, retryAfterMs: stored.retryAfterMs });
-      else notify(stored.error);
-      return;
+      return notify(stored.error);
     }
     const result = await api.post<KycApplication>("/api/kyc", {
       documentType,
@@ -121,11 +112,7 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
       extractedData: ocr.fields,
     });
     setBusy(false);
-    if (!result.ok) {
-      if (result.retryable) setStepError({ message: result.error, retryAfterMs: result.retryAfterMs });
-      else notify(result.error);
-      return;
-    }
+    if (!result.ok) return notify(result.error);
     notify(`Dossier ${result.data.reference} transmis.`);
     setApplication(result.data);
     setRestart(false);
@@ -186,9 +173,11 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
               ))}
             </ul>
           )}
-          <button className="primary full" type="button" onClick={() => setRestart(true)}>
-            {kycActionLabel(application.status)}
-          </button>
+          {(rejected || application.status === "ACTION_REQUIRED") && (
+            <button className="primary full" type="button" onClick={() => setRestart(true)}>
+              Déposer un nouveau dossier
+            </button>
+          )}
         </section>
       </div>
     );
@@ -236,7 +225,6 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
             </span>
             <h2>Contrôle OCR sécurisé</h2>
             <p>Nous vérifions la lisibilité de la pièce et extrayons les informations nécessaires à la conformité.</p>
-            {stepError && <ErrorState message={stepError.message} onRetry={analyze} retryAfterMs={stepError.retryAfterMs} />}
             <button className="primary full" type="button" onClick={analyze} disabled={busy}>
               {busy ? "Analyse en cours…" : "Lancer l’analyse"}
             </button>
@@ -269,7 +257,6 @@ export default function IdentityModule({ notify }: { notify: Notify }) {
                 <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(event) => setAddressFile(event.target.files?.[0])} />
               </label>
             </Field>
-            {stepError && <ErrorState message={stepError.message} onRetry={submit} retryAfterMs={stepError.retryAfterMs} />}
             <button className="primary full" type="button" disabled={!addressFile || busy} onClick={submit}>
               {busy ? "Envoi sécurisé…" : "Soumettre le dossier"}
             </button>
