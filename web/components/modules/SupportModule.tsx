@@ -74,6 +74,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [diagnostic, setDiagnostic] = useState<Diagnostic>();
+  const [faqSearch, setFaqSearch] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,6 +125,10 @@ export default function SupportModule({ notify }: { notify: Notify }) {
 
   const simulated = tickets.some((ticket) => ticket.simulated);
   const openCount = tickets.filter((ticket) => !["RESOLVED", "CLOSED"].includes(ticket.status)).length;
+  const faqQuery = faqSearch.trim().toLowerCase();
+  const filteredFaq = faqQuery
+    ? FAQ.filter(([question, answer]) => question.toLowerCase().includes(faqQuery) || answer.toLowerCase().includes(faqQuery))
+    : FAQ;
 
   if (view === "diagnostic") {
     return (
@@ -161,6 +166,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
                   <Check />
                 </span>
                 <h3>Diagnostic terminé</h3>
+                {diagnostic.simulated && <SandboxBadge detail="contrôles simulés, aucun service partenaire réel n’a été interrogé." />}
                 <div className="check-list">
                   {diagnostic.checks.map((check) => (
                     <span key={check.label}>
@@ -258,6 +264,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
             </div>
             <span className={STATUS_TONE[selected.status] ?? "pill"}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
           </div>
+          {selected.simulated && <SandboxBadge detail="cette réclamation est enregistrée dans l’environnement de démonstration." />}
           <p className="ticket-description">{selected.description}</p>
           <div className="timeline">
             {selected.events.map((event, index) => (
@@ -330,7 +337,12 @@ export default function SupportModule({ notify }: { notify: Notify }) {
           <h2>Comment pouvons-nous vous aider ?</h2>
           <div className="searchbox">
             <CircleHelp />
-            <input placeholder="Rechercher une réponse…" />
+            <input
+              placeholder="Rechercher une réponse…"
+              value={faqSearch}
+              onChange={(event) => setFaqSearch(event.target.value)}
+              aria-label="Rechercher dans les questions fréquentes"
+            />
           </div>
         </div>
         <Bot size={76} />
@@ -380,15 +392,19 @@ export default function SupportModule({ notify }: { notify: Notify }) {
         <div className="section-title">
           <h3>Questions fréquentes</h3>
         </div>
-        {FAQ.map(([question, answer]) => (
-          <details key={question}>
-            <summary>
-              {question}
-              <ChevronRight />
-            </summary>
-            <p>{answer}</p>
-          </details>
-        ))}
+        {filteredFaq.length === 0 ? (
+          <p className="muted">Aucune réponse ne correspond à « {faqSearch.trim()} ». Essayez « Conseiller humain » ci-dessus.</p>
+        ) : (
+          filteredFaq.map(([question, answer]) => (
+            <details key={question}>
+              <summary>
+                {question}
+                <ChevronRight />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))
+        )}
       </section>
     </div>
   );

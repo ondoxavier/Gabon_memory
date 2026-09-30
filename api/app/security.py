@@ -26,7 +26,10 @@ def _env(name: str, default: str = "") -> str:
 def session_secret() -> bytes:
     raw = _env("SESSION_SECRET") or _env("API_SESSION_SECRET")
     if not raw or len(raw) < 32:
-        raw = "development-only-secret-moov-assist-32chars!"
+        raise RuntimeError(
+            "SESSION_SECRET (ou API_SESSION_SECRET) doit être défini avec au moins "
+            "32 caractères : aucun secret de repli n'est utilisé."
+        )
     return raw.encode("utf-8")
 
 
@@ -106,26 +109,41 @@ def mint_access_token(user: dict[str, Any], ttl_seconds: int = 86400) -> str:
     return f"{header}.{payload}.{sig}"
 
 
+def _verify_hs256_jwt(token: str, *, issuer: str, audience: str) -> dict[str, Any]:
+    """Vérifie un JWT compact HS256 (header_b64.payload_b64.sig_b64) signé avec
+    `session_secret()`. Compatible avec les jetons émis par `jose` (Next.js) et
+    par `mint_access_token` (FastAPI), qui partagent le même format JWS."""
+    header_b64, payload_b64, sig_b64 = token.split(".")
+    expected = _b64url(
+        hmac.new(session_secret(), f"{header_b64}.{payload_b64}".encode(), hashlib.sha256).digest()
+    )
+    if not hmac.compare_digest(expected, sig_b64):
+        raise ValueError("bad sig")
+    payload = json.loads(_b64url_decode(payload_b64))
+    if int(payload.get("exp") or 0) < int(time.time()):
+        raise ValueError("expired")
+    if payload.get("iss") != issuer or payload.get("aud") != audience:
+        raise ValueError("bad claims")
+    return payload
+
+
 def verify_access_token(token: str) -> dict[str, Any]:
     try:
-        header_b64, payload_b64, sig_b64 = token.split(".")
-        expected = _b64url(
-            hmac.new(
-                session_secret(),
-                f"{header_b64}.{payload_b64}".encode(),
-                hashlib.sha256,
-            ).digest()
-        )
-        if not hmac.compare_digest(expected, sig_b64):
-            raise ValueError("bad sig")
-        payload = json.loads(_b64url_decode(payload_b64))
-        if int(payload.get("exp") or 0) < int(time.time()):
-            raise ValueError("expired")
-        if payload.get("iss") != "moov-assist-api" or payload.get("aud") != "moov-assist":
-            raise ValueError("bad claims")
-        return payload
+        return _verify_hs256_jwt(token, issuer="moov-assist-api", audience="moov-assist")
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=401, detail="Session invalide ou expirée") from exc
+
+
+def verify_live_token(token: str) -> dict[str, Any]:
+    """Vérifie le jeton Live (scope `assistant:live`, TTL 5 min) émis par Next.js
+    (`createLiveToken`) pour autoriser une session `/ws/live`."""
+    try:
+        payload = _verify_hs256_jwt(token, issuer="moov-assist", audience="moov-money")
+        if payload.get("scope") != "assistant:live" or not payload.get("sub"):
+            raise ValueError("bad scope")
+        return payload
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail="Jeton Live invalide ou expiré") from exc
 
 
 def authorize_request(
@@ -154,15 +172,30 @@ def authorize_request(
     return user_claims
 
 
-def authorize_websocket(websocket: WebSocket, api_key: str | None = None) -> None:
-    """Rate-limit WS. Clé service seulement si WS_REQUIRE_API_KEY=1 (Live navigateur sinon OK)."""
+def authorize_websocket(
+    websocket: WebSocket,
+    api_key: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """Rate-limit puis authentification obligatoire — jamais de bascule fail-open.
+
+    Aucune connexion `/ws/live` n'est acceptée sans un jeton Live valide (fourni
+    par le navigateur via `access_token`) ou, pour un appel serveur à serveur,
+    une clé API service valide. Ce n'est plus conditionné par l'environnement
+    (dev/prod) ni par une variable d'activation optionnelle : par défaut on
+    refuse, quel que soit `NODE_ENV`/`ENV`.
+    """
     rate_limit(f"ws:{client_ip(websocket=websocket)}", limit=40, window_seconds=60)
-    if _env("WS_REQUIRE_API_KEY") not in {"1", "true", "yes"}:
-        return
-    expected = assistant_api_key()
-    provided = (api_key or websocket.query_params.get("api_key") or "").strip()
-    if expected and (not provided or not hmac.compare_digest(provided, expected)):
-        raise HTTPException(status_code=401, detail="Clé API WebSocket requise")
+
+    expected_key = assistant_api_key()
+    provided_key = (api_key or websocket.query_params.get("api_key") or "").strip()
+    if expected_key and provided_key and hmac.compare_digest(provided_key, expected_key):
+        return {}
+
+    token = (access_token or websocket.query_params.get("access_token") or "").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Authentification requise pour /ws/live")
+    return verify_live_token(token)
 
 
 def max_audio_bytes() -> int:
