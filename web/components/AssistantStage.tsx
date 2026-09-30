@@ -117,6 +117,9 @@ function moneyContext(action: PendingMoneyAction) {
   return { type: "transfer" as const, amount: action.amount, recipient: action.recipient || "" };
 }
 
+/** Langues que le moteur de transcription sait viser explicitement. */
+const SPOKEN_LANGS = new Set(["fr", "en", "fang"]);
+
 /** Langues natales reconnues — libellés affichés au client. */
 const VERNACULAR_LABELS: Record<string, string> = {
   fang: "fang",
@@ -212,6 +215,15 @@ export default function AssistantStage({ notify }: Props) {
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
+  /** Langue parlée telle que l'API l'a reconnue, pour la prise vocale suivante.
+   *  Whisper n'a qu'une amorce fang si on la lui demande : envoyer « fr » par
+   *  défaut condamnait toute reconnaissance du fang au micro. */
+  const spokenLangRef = useRef<"fr" | "en" | "fang">("fr");
+  const rememberSpokenLang = (lang?: string) => {
+    if (lang && SPOKEN_LANGS.has(lang)) {
+      spokenLangRef.current = lang as "fr" | "en" | "fang";
+    }
+  };
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
   /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
@@ -400,8 +412,9 @@ export default function AssistantStage({ notify }: Props) {
             setStatus(`Ayem : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
-        onLanguage: (_lang: string, label: string) => {
+        onLanguage: (lang: string, label: string) => {
           setDetectedLang(label);
+          rememberSpokenLang(lang);
         },
         onNotice: (msg: string) => {
           notify(msg);
@@ -620,6 +633,7 @@ export default function AssistantStage({ notify }: Props) {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
     if (vern) setDetectedLang(vern);
+    rememberSpokenLang(payload.detectedLanguage);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
     if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
@@ -893,7 +907,7 @@ export default function AssistantStage({ notify }: Props) {
     try {
       const form = new FormData();
       form.append("file", blob, "audio.webm");
-      form.append("language", "fr");
+      form.append("language", spokenLangRef.current);
       if (conversationId) form.append("conversationId", conversationId);
       form.append("includeAudio", "true");
       const response = await fetch("/api/voice", { method: "POST", body: form });
