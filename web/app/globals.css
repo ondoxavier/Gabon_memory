@@ -200,11 +200,30 @@ nav a:hover{transform:translateX(2px)}
 .assist-feedback{display:flex;gap:8px;margin-top:10px}
 .assist-feedback button{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
 .assist-feedback button.on,.assist-feedback button:hover{color:var(--accent);border-color:rgba(255,106,0,.4);background:rgba(255,106,0,.1)}
-.assist-composer{width:100%;margin-top:10px;flex-shrink:0}
+.assist-composer{
+  width:100%;margin-top:10px;flex-shrink:0;align-items:flex-end;
+  border-radius:20px;padding:8px 8px 8px 18px;
+  border:1px solid rgba(255,106,0,.22);
+  background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 94%,#0057b8 6%));
+  box-shadow:0 10px 30px rgba(255,106,0,.12),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:border-color .2s,box-shadow .2s;
+}
+.assist-composer:focus-within{
+  border-color:rgba(255,106,0,.4);
+  box-shadow:0 14px 36px rgba(255,106,0,.18),0 0 0 3px rgba(0,87,184,.14);
+}
+.assist-composer button{
+  flex-shrink:0;width:44px;height:44px;border-radius:14px;
+  box-shadow:0 8px 20px rgba(255,106,0,.28);
+  transition:transform .15s,box-shadow .2s,opacity .15s;
+}
+.assist-composer button:not(:disabled):hover{transform:translateY(-1px)}
+.assist-composer button:not(:disabled):active{transform:scale(.94)}
+.assist-composer button:disabled{opacity:.5;box-shadow:none}
 .composer textarea{
   flex:1;border:0;outline:0;background:transparent;color:var(--text);
   padding:10px 8px;resize:none;font:500 16px/1.35 Nunito,system-ui,sans-serif;
-  max-height:120px;min-height:44px;field-sizing:content
+  max-height:180px;min-height:44px;field-sizing:content
 }
 .assist-cdc{margin-top:auto;padding-top:22px;font-size:12px;color:var(--muted);max-width:440px;line-height:1.45}
 .shell-assist .sidebar .nav-assist{box-shadow:0 0 0 1px rgba(255,106,0,.22),0 8px 24px rgba(255,106,0,.08)}
@@ -1165,6 +1184,10 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
 .review-note{padding:14px;border-radius:13px;background:var(--panel2);border:1px solid var(--line)}
 .ticket-description{margin:18px 0 0;padding:16px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
 .ticket-team{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.ticket-detail-actions{display:flex;align-items:center;gap:12px}
+.ticket-lookup{padding:20px;margin-bottom:18px}
+.ticket-lookup .searchbox{width:100%;min-width:0;margin-top:14px}
+.ticket-lookup .state-view{margin-top:14px;padding:16px}
 
 .admin .metric-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 .admin .row select{padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}

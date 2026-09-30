@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Bot, Check, ChevronRight, CircleHelp, Clock3, CreditCard, Headphones, LockKeyhole, MessageSquareText, Send, ShieldCheck, UserCheck } from "lucide-react";
+import { ArrowLeft, Bot, Check, ChevronRight, CircleHelp, Clock3, CreditCard, Headphones, LockKeyhole, MessageSquareText, RefreshCw, Search, Send, ShieldCheck, UserCheck } from "lucide-react";
 import { api, formatDateTime, formatRelative } from "../../lib/api-client";
 import { DIAGNOSTIC_KINDS, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS } from "../../lib/schemas/support";
 import SandboxBadge from "../SandboxBadge";
@@ -75,6 +75,11 @@ export default function SupportModule({ notify }: { notify: Notify }) {
   const [submitting, setSubmitting] = useState(false);
   const [diagnostic, setDiagnostic] = useState<Diagnostic>();
   const [faqSearch, setFaqSearch] = useState("");
+  const [lookupReference, setLookupReference] = useState("");
+  const [lookupError, setLookupError] = useState<string>();
+  const [lookingUp, setLookingUp] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [ticketError, setTicketError] = useState<{ message: string; retryAfterMs?: number }>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +97,10 @@ export default function SupportModule({ notify }: { notify: Notify }) {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (view === "ticket") setTicketError(undefined);
+  }, [view]);
+
   const runDiagnostic = async (kind: string) => {
     setSubmitting(true);
     setDiagnostic(undefined);
@@ -103,9 +112,14 @@ export default function SupportModule({ notify }: { notify: Notify }) {
 
   const createTicket = async () => {
     setSubmitting(true);
+    setTicketError(undefined);
     const result = await api.post<Ticket>("/api/tickets", { category, description, summary: description.slice(0, 120) });
     setSubmitting(false);
-    if (!result.ok) return notify(result.error);
+    if (!result.ok) {
+      if (result.retryable) setTicketError({ message: result.error, retryAfterMs: result.retryAfterMs });
+      else notify(result.error);
+      return;
+    }
     notify(`Réclamation ${result.data.reference} enregistrée.`);
     setDescription("");
     setCategory("");
@@ -119,6 +133,29 @@ export default function SupportModule({ notify }: { notify: Notify }) {
     if (!result.ok) return notify(result.error);
     setSelected(result.data);
     setView("detail");
+  };
+
+  const lookupTicket = async () => {
+    const reference = lookupReference.trim();
+    if (!reference) return;
+    setLookingUp(true);
+    setLookupError(undefined);
+    const result = await api.get<Ticket>(`/api/tickets/${encodeURIComponent(reference)}`);
+    setLookingUp(false);
+    if (!result.ok) return setLookupError(result.error || "Réclamation introuvable.");
+    setLookupReference("");
+    setSelected(result.data);
+    setView("detail");
+  };
+
+  const refreshTicket = async () => {
+    if (!selected) return;
+    setRefreshing(true);
+    const result = await api.get<Ticket>(`/api/tickets/${encodeURIComponent(selected.reference)}`);
+    setRefreshing(false);
+    if (!result.ok) return notify(result.error);
+    setSelected(result.data);
+    void load();
   };
 
   if (loading) return <LoadingState label="Chargement de vos demandes…" />;
@@ -233,6 +270,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
               />
               <small>{description.length} / 15 caractères minimum</small>
             </label>
+            {ticketError && <ErrorState message={ticketError.message} onRetry={createTicket} retryAfterMs={ticketError.retryAfterMs} />}
             <button className="primary full" type="button" disabled={!category || description.trim().length < 15 || submitting} onClick={createTicket}>
               <Send size={17} />
               {submitting ? "Transmission…" : "Envoyer la réclamation"}
@@ -262,7 +300,12 @@ export default function SupportModule({ notify }: { notify: Notify }) {
               <p className="eyebrow">RÉCLAMATION {selected.reference}</p>
               <h2>{TICKET_CATEGORY_LABELS[selected.category as keyof typeof TICKET_CATEGORY_LABELS] ?? selected.category}</h2>
             </div>
-            <span className={STATUS_TONE[selected.status] ?? "pill"}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
+            <div className="ticket-detail-actions">
+              <span className={STATUS_TONE[selected.status] ?? "pill"}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
+              <button className="secondary" type="button" disabled={refreshing} onClick={refreshTicket} aria-label="Actualiser le statut de la réclamation">
+                <RefreshCw size={15} className={refreshing ? "spin" : undefined} /> {refreshing ? "Actualisation…" : "Actualiser"}
+              </button>
+            </div>
           </div>
           {selected.simulated && <SandboxBadge detail="cette réclamation est enregistrée dans l’environnement de démonstration." />}
           <p className="ticket-description">{selected.description}</p>
@@ -294,6 +337,30 @@ export default function SupportModule({ notify }: { notify: Notify }) {
           <ArrowLeft /> Centre d’aide
         </button>
         {simulated && <SandboxBadge detail="les réclamations sont enregistrées dans l’environnement de démonstration." />}
+        <section className="glass ticket-lookup">
+          <div className="section-title">
+            <h3>Retrouver une réclamation</h3>
+          </div>
+          <form
+            className="searchbox"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void lookupTicket();
+            }}
+          >
+            <Search />
+            <input
+              placeholder="Référence de la réclamation (ex. TCK-2024-0001)"
+              value={lookupReference}
+              onChange={(event) => setLookupReference(event.target.value)}
+              aria-label="Référence de la réclamation à retrouver"
+            />
+            <button className="primary" type="submit" disabled={!lookupReference.trim() || lookingUp}>
+              {lookingUp ? "Recherche…" : "Rechercher"}
+            </button>
+          </form>
+          {lookupError && <ErrorState message={lookupError} onRetry={lookupTicket} />}
+        </section>
         {tickets.length === 0 ? (
           <EmptyState
             title="Aucune réclamation en cours"
