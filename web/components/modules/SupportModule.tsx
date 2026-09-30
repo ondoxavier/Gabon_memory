@@ -161,6 +161,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
                   <Check />
                 </span>
                 <h3>Diagnostic terminé</h3>
+                {diagnostic.simulated && <SandboxBadge detail="contrôles simulés, aucun service partenaire réel n’a été interrogé." />}
                 <div className="check-list">
                   {diagnostic.checks.map((check) => (
                     <span key={check.label}>
@@ -258,6 +259,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
             </div>
             <span className={STATUS_TONE[selected.status] ?? "pill"}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
           </div>
+          {selected.simulated && <SandboxBadge detail="cette réclamation est enregistrée dans l’environnement de démonstration." />}
           <p className="ticket-description">{selected.description}</p>
           <div className="timeline">
             {selected.events.map((event, index) => (
