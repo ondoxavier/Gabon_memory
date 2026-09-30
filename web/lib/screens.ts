@@ -16,8 +16,9 @@ export const SCREEN_ACCESS: Record<string, ScreenAccess> = {
   support: "sandbox",
   kyc: "sandbox",
   security: "sandbox",
+  // Backend réel (événements de domaine), déverrouillé pour le parcours de démo finale.
+  notifications: "sandbox",
   // Hors héros MVP (Identité + Moov Money) — barrière « bientôt ».
-  notifications: "coming_soon",
   offers: "coming_soon",
   profile: "sandbox",
   admin: "sandbox",
