@@ -8,6 +8,7 @@ import os
 import re
 import wave
 from io import BytesIO
+from pathlib import Path
 
 import httpx
 
@@ -533,6 +534,19 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
         except ValueError:
             rate = 24000
     return _pcm_to_wav(raw, sample_rate=rate), "audio/wav", "gemini_native_tts"
+
+
+def wav_file_b64(path: Path) -> dict:
+    """Prise de cabine servie telle quelle, sans repasser par un TTS.
+
+    Aucun moteur de synthèse ne prononce correctement le fang : quand
+    l'énoncé a été enregistré en cabine, c'est cet audio-là qu'Ayem joue.
+    """
+    return {
+        "audio_base64": base64.b64encode(path.read_bytes()).decode("ascii"),
+        "audio_mime": "audio/wav",
+        "tts_engine": "cabine-wav",
+    }
 
 
 def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:

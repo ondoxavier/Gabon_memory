@@ -1,0 +1,247 @@
+"""Démo fang : chaque question fang de `test_fang.json` répond en fang, mot pour mot.
+
+La voix clonée ne sait prononcer que les `content_fang` du corpus : toute
+paraphrase casse la démo. Ces tests verrouillent donc l'égalité stricte, et
+pas seulement « une réponse en fang ».
+
+Deux tests portent sur l'état du corpus lui-même (traductions manquantes,
+questions fang en double) : ils restent rouges tant que le corpus n'est pas
+complet, et c'est leur rôle — ils disent ce qu'il reste à faire traduire.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app import fang_demo  # noqa: E402
+from app.assistant import compose_chat  # noqa: E402
+
+CASES: list[dict] = json.loads(fang_demo.FIXTURE.read_text(encoding="utf-8"))
+ROUTABLE = fang_demo.reload_fang_demo()
+
+
+def _label(case: dict) -> str:
+    return case.get("faq_id") or case.get("title") or "?"
+
+
+def _chat(text: str, *, include_audio: bool = False):
+    return compose_chat(
+        text,
+        conversation_id=None,
+        user_id=None,
+        language_hint="auto",
+        include_audio=include_audio,
+    )
+
+
+def _chat_with_audio(text: str):
+    return _chat(text, include_audio=True)
+
+
+# --- État du corpus -------------------------------------------------------
+
+def test_no_missing_fang_translations():
+    missing = [
+        f"{_label(c)} — {'question' if not (c.get('question_fang') or '').strip() else ''}"
+        f"{'+' if not (c.get('question_fang') or '').strip() and not (c.get('content_fang') or '').strip() else ''}"
+        f"{'réponse' if not (c.get('content_fang') or '').strip() else ''}"
+        for c in CASES
+        if not (c.get("question_fang") or "").strip()
+        or not (c.get("content_fang") or "").strip()
+    ]
+    assert not missing, "fiches à traduire en fang : " + "; ".join(missing)
+
+
+def test_no_duplicate_fang_questions():
+    assert not fang_demo.ambiguous(), (
+        "fiches écartées du routage : " + "; ".join(fang_demo.ambiguous())
+    )
+
+
+# --- Routage --------------------------------------------------------------
+
+@pytest.mark.parametrize("entry", ROUTABLE, ids=[e.title for e in ROUTABLE])
+def test_fang_question_answers_in_fang(entry: fang_demo.FangEntry):
+    out = _chat(entry.question)
+    assert out.message == entry.answer
+    assert out.spoken == entry.answer
+    assert out.language == "fang"
+    assert out.detectedLanguage == "fang"
+    assert out.engine == "fang-demo-canned"
+
+
+@pytest.mark.parametrize("entry", ROUTABLE, ids=[e.title for e in ROUTABLE])
+def test_transcription_noise_still_matches(entry: fang_demo.FangEntry):
+    """Le STT rend le fang sans accents ni ponctuation : ça doit tenir."""
+    noisy = (
+        entry.question.replace("è", "e")
+        .replace("é", "e")
+        .replace("ô", "o")
+        .replace("'", " ")
+        .replace("?", "")
+        .upper()
+    )
+    assert fang_demo.match(noisy) == entry.answer
+
+
+@pytest.mark.parametrize("case", CASES, ids=[_label(c) for c in CASES])
+def test_translated_questions_stay_out_of_the_canned_path(case: dict):
+    """Poser la même question en fr/en ne doit pas renvoyer le fang figé."""
+    for key in ("question_fr", "question_en"):
+        question = (case.get(key) or "").strip()
+        if question:
+            assert fang_demo.match(question) is None, f"{key}: {question}"
+
+
+def test_unknown_fang_falls_through():
+    assert fang_demo.match("Mbolo") is None
+    assert fang_demo.match("") is None
+
+
+# --- Prises de cabine -----------------------------------------------------
+
+RECORDED = [e for e in ROUTABLE if fang_demo.recorded_wav(e) is not None]
+
+
+@pytest.mark.parametrize("entry", RECORDED, ids=[e.audio_id for e in RECORDED])
+def test_recorded_answer_is_served_verbatim(entry: fang_demo.FangEntry):
+    """Le WAV de cabine part tel quel : aucun TTS ne relit le fang."""
+    wav = fang_demo.recorded_wav(entry)
+    out = _chat_with_audio(entry.question)
+    assert out.engine == "fang-cabine-wav"
+    assert out.audio_mime == "audio/wav"
+    assert out.tts_engine == "cabine-wav"
+    assert base64.b64decode(out.audio_base64) == wav.read_bytes()
+
+
+@pytest.mark.parametrize("entry", RECORDED, ids=[e.audio_id for e in RECORDED])
+def test_audio_id_matches_the_cabine_convention(entry: fang_demo.FangEntry):
+    """Le manifeste indexe les réponses en « fq_fang_<nnn>_a ».
+
+    Trois chiffres pour une fiche du manifeste, deux pour un identifiant
+    provisoire (« TF-02 ») : la longueur seule empêche la collision.
+    """
+    assert re.fullmatch(r"fq_fang_\d{2,3}_a", entry.audio_id), entry.audio_id
+
+
+def test_no_audio_when_the_caller_does_not_want_it():
+    entry = RECORDED[0]
+    out = _chat(entry.question)
+    assert out.audio_base64 == ""
+    assert out.message == entry.answer
+
+
+def test_entry_without_a_recording_falls_back_to_synthesis():
+    """Les fiches sans faq_id n'ont pas de prise : elles ne doivent pas mentir."""
+    for entry in ROUTABLE:
+        if fang_demo.recorded_wav(entry) is None:
+            out = _chat_with_audio(entry.question)
+            assert out.engine == "fang-demo-canned"
+            assert out.tts_engine != "cabine-wav"
+
+
+# --- Reconnaissance phonétique --------------------------------------------
+
+# Écarts réellement produits par Whisper sur les prises de cabine : le corpus
+# écrit à gauche, le STT transcrit à droite. La reconnaissance doit les tenir
+# pour un même son, sinon la voix ne marche pas.
+ECARTS_STT = [
+    ("macoumou", "ma kùmù"),
+    ("activé", "aktivé"),
+    ("wiè", "wye"),
+    ("conseillé", "conseiller"),
+    ("asougou", "a sougou"),
+    ("sanla", "san là"),
+]
+
+
+@pytest.mark.parametrize("corpus,entendu", ECARTS_STT, ids=[a for a, _ in ECARTS_STT])
+def test_phonetics_absorb_real_stt_variation(corpus: str, entendu: str):
+    a = "".join(fang_demo._phonetic(t) for t in corpus.split())
+    b = "".join(fang_demo._phonetic(t) for t in entendu.split())
+    assert a in b or b in a, f"{corpus} -> {a} ; {entendu} -> {b}"
+
+
+# Vraies transcriptions Whisper des questions fang, dites puis réentendues.
+# Huit fiches sur dix passent. Les deux autres sont listées plus bas telles
+# quelles : on ne maquille pas un échec en le retirant du jeu.
+VOIX_RECONNUES = {
+    "TF-02": "Mi bele beza be forfait eur liberté.",
+    "FQ-037": "Ma kùmù a koboya, conseiller.",
+    "FQ-002": "Ma yen abo yè, N'me wye kont, Mouve monie.",
+    "FQ-003": "Ma yen abo yè, Nge mbolo aktivé, Eh kont wôme yè a san là, Eh mode de passe wôme",
+    "FQ-030": "Eh conte wôme a sougouvé.",
+    "FQ-042": "Me ndaga a yen et transaction, Ma yeme ki.",
+    "FQ-043": "Më di mé yà téléphone wôme, Nge ki SIM card wôme, Ma yen abo yà ne më kala é c",
+    "FQ-044": "Eh transfert wôme gœ qui retrait wôme a dzi qui alôte, Ma yen aboya.",
+}
+
+# Les deux qui résistent, et pourquoi. FQ-031 : le STT coupe « ngue macoumou »
+# en « yenge ma kùmù », ce qui casse la seule clé longue de la fiche. FQ-041 :
+# « ane nferane » devient « an ne ferran », la nasale initiale disparaît.
+# Le test constate l'échec — le jour où il passe, c'est un progrès à acter,
+# pas une régression.
+VOIX_NON_RECONNUES = {
+    "FQ-031": "Ma yem abo yenge ma kùmù a kobo, yâ service client, mouv Africa Gabon.",
+    "FQ-041": "Et code code PIN, wôme an ne ferran, Ma yena boya.",
+}
+
+
+@pytest.mark.parametrize("faq_id,entendu", sorted(VOIX_NON_RECONNUES.items()))
+def test_known_spoken_failures_are_tracked(faq_id: str, entendu: str):
+    entry = fang_demo.match_entry(entendu)
+    want = f"fq_fang_{faq_id.split('-')[-1].lower()}_a"
+    assert entry is None or entry.audio_id != want, (
+        f"{faq_id} est maintenant reconnu — déplacer la ligne dans VOIX_RECONNUES"
+    )
+
+
+@pytest.mark.parametrize("faq_id,entendu", sorted(VOIX_RECONNUES.items()))
+def test_spoken_question_reaches_its_fiche(faq_id: str, entendu: str):
+    entry = fang_demo.match_entry(entendu)
+    assert entry is not None, f"{faq_id} non reconnu : {entendu}"
+    assert entry.audio_id == f"fq_fang_{faq_id.split('-')[-1].lower()}_a"
+
+
+# Tours français qui doivent rester au pipeline normal. Les questions fang du
+# corpus contiennent des emprunts (« conseillé », « activé ») : sans garde-fou,
+# un francophone s'entendrait répondre en fang.
+TOURS_FRANCAIS = [
+    "Quel est le plafond de mon compte ?",
+    "Je veux parler à un conseiller",
+    "Bonjour, je voudrais activer mon compte",
+    "Comment faire pour ouvrir un compte Moov Money ?",
+    "Mon code PIN est bloqué",
+    "What is my account limit?",
+]
+
+
+@pytest.mark.parametrize("question", TOURS_FRANCAIS)
+def test_french_never_triggers_a_fang_answer(question: str):
+    assert fang_demo.match_entry(question) is None, question
+
+
+# Questions fang d'autres fiches du corpus amont (`lot1`), absentes de notre
+# corpus de démo : elles appartiennent au chemin `fang-canned` et ne doivent
+# pas être détournées.
+FANG_HORS_CORPUS = [
+    "Ye me ne sôme crédit, akal mote fe?",
+    "Eh solde wôme a ne tant yè?",
+    "Si fe, GIMACPAY,  a-lote?",
+    "Ye me ne yaan SEEG, ya Moov Money?",
+    "Ba lôme mwaan, e si Gabon yè?",
+    "Ayem, o-ne zà?",
+]
+
+
+@pytest.mark.parametrize("question", FANG_HORS_CORPUS)
+def test_other_fang_fiches_are_left_alone(question: str):
+    assert fang_demo.match_entry(question) is None, question
