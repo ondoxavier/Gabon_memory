@@ -118,3 +118,48 @@ def test_prepare_whisper_and_clone_refuse_without_wavs():
         text=True,
     )
     assert adapt.returncode == 2, adapt.stderr
+
+
+# --- La voix clonée n'est pas une voix fang --------------------------------
+
+def test_cloned_voice_is_refused_for_fang_without_a_fang_clone(monkeypatch):
+    """Sans clone ntumu, le fang ne doit pas emprunter la voix d'Ayem.
+
+    La voix clonée l'a été sur du français : lui faire lire du fang donne une
+    prononciation fausse portée par la bonne voix, ce qui est plus trompeur
+    qu'une voix neutre.
+    """
+    from app import voice
+
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "clé-de-test")
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "voix-fr")
+    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
+
+    assert voice.elevenlabs_for("fr") is True
+    assert voice.elevenlabs_for("en") is True
+    assert voice.elevenlabs_for("fang") is False
+
+
+def test_cloned_voice_is_used_for_fang_once_a_fang_clone_exists(monkeypatch):
+    from app import voice
+
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "clé-de-test")
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "voix-fr")
+    monkeypatch.setenv("ELEVENLABS_FANG_VOICE_ID", "voix-ntumu")
+
+    assert voice.elevenlabs_for("fang") is True
+
+
+def test_turn_and_live_agree_on_the_fang_voice(monkeypatch):
+    """Les deux chemins doivent sonner pareil : même règle, même décision."""
+    from app import voice
+    from app.live_ws import live_use_elevenlabs
+
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "clé-de-test")
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "voix-fr")
+    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
+    monkeypatch.delenv("LIVE_ELEVENLABS", raising=False)
+    assert voice.elevenlabs_for("fang") == live_use_elevenlabs("fang") is False
+
+    monkeypatch.setenv("ELEVENLABS_FANG_VOICE_ID", "voix-ntumu")
+    assert voice.elevenlabs_for("fang") == live_use_elevenlabs("fang") is True

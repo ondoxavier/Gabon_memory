@@ -549,11 +549,28 @@ def wav_file_b64(path: Path) -> dict:
     }
 
 
+def elevenlabs_for(language: str) -> bool:
+    """Passer par la voix clonée sur ce tour ?
+
+    En fang, seulement si une voix fang existe. La voix clonée par défaut est
+    celle d'Ayem **en français** : la laisser lire du fang lui fait prononcer
+    la langue avec une phonétique française, sous l'identité vocale d'Ayem —
+    ce qui donne à entendre une prononciation fausse avec l'autorité de la
+    bonne voix. Sans clone ntumu, la voix native Gemini prend le relais.
+
+    `live_use_elevenlabs()` applique déjà cette règle au mode Live ; le tour
+    vocal s'y aligne, faute de quoi les deux chemins ne sonnent pas pareil.
+    """
+    if (language or "").strip().lower() == "fang":
+        return fang_tts_configured()
+    return elevenlabs_configured()
+
+
 def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
     if not enabled or not text.strip():
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "none"}
 
-    if elevenlabs_configured() or (language == "fang" and fang_tts_configured()):
+    if elevenlabs_for(language):
         try:
             audio, mime, engine = synthesize_elevenlabs(text, language)
             return {
