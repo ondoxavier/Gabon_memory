@@ -330,6 +330,7 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
                   <ScanLine />
                 </span>
                 <h2>Confirmez l’opération</h2>
+                {confirmation?.simulated && <SandboxBadge detail="la confirmation forte est simulée, aucune opération réelle ne sera exécutée." />}
                 <div className="summary">
                   <div>
                     <span>{flow === "bill" ? "Facturier" : "Destinataire"}</span>

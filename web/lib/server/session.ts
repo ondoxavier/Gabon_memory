@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
-import { createHash, randomBytes } from "node:crypto";
-import { db } from "./db";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { db, hasDatabase } from "./db";
 
 const encoder = new TextEncoder();
 function secret() {
@@ -50,12 +50,59 @@ export async function revokeRefreshToken(token: string) {
 }
 
 export async function createConfirmationToken(userId: string, context: Record<string, unknown>) {
-  return new SignJWT({ sub: userId, scope: "transaction:confirm", context }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("2m").setIssuer("moov-assist").setAudience("moov-money-transaction").sign(secret());
+  return new SignJWT({ sub: userId, scope: "transaction:confirm", context })
+    .setProtectedHeader({ alg: "HS256" })
+    .setJti(randomUUID())
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setIssuer("moov-assist")
+    .setAudience("moov-money-transaction")
+    .sign(secret());
+}
+
+// Jeton déjà consommés en l'absence de base (mode démonstration) : la TTL du
+// jeton étant de 2 minutes, une carte mémoire par processus suffit à couvrir
+// la fenêtre de rejeu sans dépendre d'une base de données.
+const consumedConfirmationJtis = new Map<string, number>();
+
+function pruneConsumedConfirmationJtis() {
+  const now = Date.now();
+  for (const [jti, expiresAt] of consumedConfirmationJtis) {
+    if (expiresAt <= now) consumedConfirmationJtis.delete(jti);
+  }
+}
+
+function isUniqueConstraintViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
+}
+
+async function consumeConfirmationJti(jti: string, userId: string, exp: number | undefined) {
+  const expiresAt = new Date((exp ?? Math.floor(Date.now() / 1000) + 120) * 1000);
+
+  if (hasDatabase()) {
+    try {
+      await db().consumedConfirmationToken.create({ data: { jti, userId, expiresAt } });
+    } catch (error) {
+      if (isUniqueConstraintViolation(error)) {
+        throw new Error("Cette confirmation a déjà été utilisée.");
+      }
+      throw error;
+    }
+    return;
+  }
+
+  pruneConsumedConfirmationJtis();
+  if (consumedConfirmationJtis.has(jti)) {
+    throw new Error("Cette confirmation a déjà été utilisée.");
+  }
+  consumedConfirmationJtis.set(jti, expiresAt.getTime());
 }
 
 export async function verifyConfirmationToken(token: string) {
   const result = await jwtVerify(token, secret(), { issuer: "moov-assist", audience: "moov-money-transaction" });
   if (result.payload.scope !== "transaction:confirm" || !result.payload.sub) throw new Error("Confirmation forte invalide.");
+  if (!result.payload.jti) throw new Error("Confirmation forte invalide.");
+  await consumeConfirmationJti(result.payload.jti, result.payload.sub, result.payload.exp);
   return { userId: result.payload.sub, context: result.payload.context as Record<string, unknown> | undefined };
 }
 
