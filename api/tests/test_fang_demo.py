@@ -160,6 +160,7 @@ ECARTS_STT = [
     ("conseillé", "conseiller"),
     ("asougou", "a sougou"),
     ("sanla", "san là"),
+    ("ngue macoumou", "nge ma kùmù"),
 ]
 
 
@@ -175,6 +176,7 @@ def test_phonetics_absorb_real_stt_variation(corpus: str, entendu: str):
 # quelles : on ne maquille pas un échec en le retirant du jeu.
 VOIX_RECONNUES = {
     "TF-02": "Mi bele beza be forfait eur liberté.",
+    "FQ-031": "Ma yem abo yenge ma kùmù a kobo, yâ service client, mouv Africa Gabon.",
     "FQ-037": "Ma kùmù a koboya, conseiller.",
     "FQ-002": "Ma yen abo yè, N'me wye kont, Mouve monie.",
     "FQ-003": "Ma yen abo yè, Nge mbolo aktivé, Eh kont wôme yè a san là, Eh mode de passe wôme",
@@ -184,13 +186,12 @@ VOIX_RECONNUES = {
     "FQ-044": "Eh transfert wôme gœ qui retrait wôme a dzi qui alôte, Ma yen aboya.",
 }
 
-# Les deux qui résistent, et pourquoi. FQ-031 : le STT coupe « ngue macoumou »
-# en « yenge ma kùmù », ce qui casse la seule clé longue de la fiche. FQ-041 :
-# « ane nferane » devient « an ne ferran », la nasale initiale disparaît.
-# Le test constate l'échec — le jour où il passe, c'est un progrès à acter,
-# pas une régression.
+# Celle qui résiste, et pourquoi. FQ-041 : « ane nferane » devient
+# « an ne ferran » — la prénasale se rattache au mot précédent et la finale
+# tombe. Les règles qui la rattraperaient détournent de vraies questions
+# d'autres fiches ; voir la note de `_phonetic`. Le test constate l'échec :
+# le jour où il passe, c'est un progrès à acter, pas une régression.
 VOIX_NON_RECONNUES = {
-    "FQ-031": "Ma yem abo yenge ma kùmù a kobo, yâ service client, mouv Africa Gabon.",
     "FQ-041": "Et code code PIN, wôme an ne ferran, Ma yena boya.",
 }
 
@@ -287,3 +288,52 @@ def test_health_reports_whether_recordings_were_found():
     payload = TestClient(app).get("/api/health").json()
     assert "cabine" in payload
     assert set(payload["cabine"]) == {"root", "wav", "speakers"}
+
+
+# --- Non-ingérence dans le corpus amont ------------------------------------
+
+def _questions_amont() -> list[tuple[str, str]]:
+    """Questions fang des fiches du lot 1 qui ne sont pas dans notre corpus."""
+    path = Path(__file__).resolve().parents[1] / "data" / "lexicons" / "faq_correspondant.json"
+    nos = {c.get("faq_id") for c in CASES}
+    out: list[tuple[str, str]] = []
+    for fiche in json.loads(path.read_text(encoding="utf-8")):
+        if fiche.get("faq_id") in nos:
+            continue
+        brut = fiche.get("question_fang_ntumu") or []
+        for q in brut if isinstance(brut, list) else [brut]:
+            if (q or "").strip():
+                out.append((fiche["faq_id"], q.strip()))
+    return out
+
+
+AMONT = _questions_amont()
+
+
+def test_upstream_corpus_is_not_hijacked():
+    """Aucune des 60 questions fang des autres fiches ne doit être détournée.
+
+    C'est ce jeu qui a tranché le réglage : des équivalences phonétiques plus
+    larges gagnaient une fiche au rappel mais envoyaient « Gué makùmù, a-gnon
+    mwann… » — le coût d'un retrait — vers la réponse du service clients.
+    """
+    assert AMONT, "corpus amont introuvable : le test ne protège plus rien"
+    vols = [
+        f"{fid} « {q[:52]} » -> {e.audio_id}"
+        for fid, q in AMONT
+        if (e := fang_demo.match_entry(q))
+    ]
+    assert not vols, "\n".join(vols)
+
+
+def test_upstream_french_is_not_hijacked():
+    path = Path(__file__).resolve().parents[1] / "data" / "lexicons" / "faq_correspondant.json"
+    nos = {c.get("faq_id") for c in CASES}
+    fuites = [
+        f"{f['faq_id']} « {f['question_fr'][:52]} »"
+        for f in json.loads(path.read_text(encoding="utf-8"))
+        if f.get("faq_id") not in nos
+        and (f.get("question_fr") or "").strip()
+        and fang_demo.match_entry(f["question_fr"])
+    ]
+    assert not fuites, "\n".join(fuites)

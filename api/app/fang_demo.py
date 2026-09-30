@@ -35,7 +35,12 @@ Reconnaissance, en deux passes :
    du routage plutôt que de détourner les tours d'une autre — `ambiguous()` la
    signale.
 3. La comparaison se fait sur une forme **phonétique sans espaces**, pas sur les
-   lettres. Whisper transcrit le fang avec une orthographe française qui ne
+   lettres. Les équivalences restent volontairement peu nombreuses : mesurées
+   contre 60 vraies questions fang d'autres fiches, des règles plus larges
+   (prénasale effacée, finale muette, doublons à la jonction des mots) gagnaient
+   une fiche au rappel mais détournaient « Gué makùmù, a-gnon mwann… » — le coût
+   d'un retrait — vers la réponse du service clients. Un point de rappel ne vaut
+   pas une réponse fausse servie sans le dire. Whisper transcrit le fang avec une orthographe française qui ne
    colle jamais exactement au corpus, et surtout il coupe les mots ailleurs :
    « macoumou » devient « ma kùmù », « asougou » devient « a sougou ». Comparer
    des jetons ne peut donc pas marcher. On réduit tout à un alphabet commun
@@ -147,6 +152,9 @@ def _phonetic(word: str) -> str:
     t = _normalize(word)
     t = re.sub(r"[^a-z0-9]", "", t)
     t = t.replace("qu", "k").replace("ph", "f").replace("ch", "s").replace("dz", "z")
+    # « gu » devant e/i ne note qu'un g dur en français : le corpus écrit
+    # « ngue macoumou », Whisper entend « nge ma kùmù ». Même son, deux graphies.
+    t = re.sub(r"gu(?=[ei])", "g", t)
     t = re.sub(r"c(?=[ei])", "s", t)
     t = t.replace("c", "k")
     t = t.replace("ou", "u").replace("w", "u").replace("y", "i")
