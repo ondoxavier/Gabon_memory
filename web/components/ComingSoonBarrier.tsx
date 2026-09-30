@@ -2,6 +2,10 @@
 
 type Props = {
   title?: string;
+  /** Texte explicatif spécifique à l’écran. Par défaut, message générique CDC. */
+  detail?: React.ReactNode;
+  /** Mention courte sous le détail (ex. « Intégration partenaire requise »). */
+  status?: string;
   children?: React.ReactNode;
   /** Si true, affiche le contenu flou derrière la barrière */
   showPreview?: boolean;
@@ -10,6 +14,8 @@ type Props = {
 /** Barrière translucide pour écrans non branchés au backend FastAPI. */
 export default function ComingSoonBarrier({
   title = "Bientôt disponible",
+  detail,
+  status = "Aperçu · accès bientôt",
   children,
   showPreview = true,
 }: Props) {
@@ -25,13 +31,16 @@ export default function ComingSoonBarrier({
           <p className="eyebrow">MOOV MONEY · GABON</p>
           <h2 id="soon-title">{title}</h2>
           <p>
-            Aperçu du périmètre CDC (Kimba Connect) — visible pour la démo, non
-            encore branché. Quand le POC sera retenu, ces écrans s’activeront.
-            En attendant, utilisez{" "}
-            <a href="/assistant"><strong>Moov Assist</strong></a> — l’expérience
-            vocale principale.
+            {detail ?? (
+              <>
+                Aperçu du périmètre CDC (Kimba Connect) — visible pour la démo, non
+                encore branché. Quand le POC sera retenu, ces écrans s’activeront.
+                En attendant, utilisez <a href="/assistant"><strong>Moov Assist</strong></a> —
+                l’expérience vocale principale.
+              </>
+            )}
           </p>
-          <p className="soon-status">Aperçu · accès bientôt</p>
+          <p className="soon-status">{status}</p>
           <a className="primary" href="/assistant" style={{ marginTop: 18 }}>
             Ouvrir l’assistant
           </a>
