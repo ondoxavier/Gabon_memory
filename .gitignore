@@ -49,6 +49,8 @@ docs/.pptx-assets/
 
 # Cabine TTS/STT : WAV locuteurs et recettes locales (le manifeste texte est versionné)
 data/cabine/wav/**/*.wav
+# Prises brutes sorties du dictaphone, avant conversion vers data/cabine/wav/
+audio/
 data/cabine/synth/
 data/cabine/whisper_train.jsonl
 data/cabine/tts_clone_recipe.json

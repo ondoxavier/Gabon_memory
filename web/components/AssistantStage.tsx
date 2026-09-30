@@ -14,6 +14,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Volume2,
   X,
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
@@ -117,6 +118,9 @@ function moneyContext(action: PendingMoneyAction) {
   return { type: "transfer" as const, amount: action.amount, recipient: action.recipient || "" };
 }
 
+/** Langues que le moteur de transcription sait viser explicitement. */
+const SPOKEN_LANGS = new Set(["fr", "en", "fang"]);
+
 /** Langues natales reconnues — libellés affichés au client. */
 const VERNACULAR_LABELS: Record<string, string> = {
   fang: "fang",
@@ -188,6 +192,10 @@ export default function AssistantStage({ notify }: Props) {
   const [status, setStatus] = useState("Touchez la bulle pour démarrer le Live");
   /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
+  /** D'où vient la voix réellement entendue. Sans ça, une prise de cabine et
+   *  une synthèse se ressemblent assez pour qu'on doute — et le repli navigateur
+   *  est muet. */
+  const [voiceSource, setVoiceSource] = useState("");
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -212,6 +220,15 @@ export default function AssistantStage({ notify }: Props) {
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
+  /** Langue parlée telle que l'API l'a reconnue, pour la prise vocale suivante.
+   *  Whisper n'a qu'une amorce fang si on la lui demande : envoyer « fr » par
+   *  défaut condamnait toute reconnaissance du fang au micro. */
+  const spokenLangRef = useRef<"fr" | "en" | "fang">("fr");
+  const rememberSpokenLang = (lang?: string) => {
+    if (lang && SPOKEN_LANGS.has(lang)) {
+      spokenLangRef.current = lang as "fr" | "en" | "fang";
+    }
+  };
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
   /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
@@ -400,8 +417,9 @@ export default function AssistantStage({ notify }: Props) {
             setStatus(`Ayem : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
-        onLanguage: (_lang: string, label: string) => {
+        onLanguage: (lang: string, label: string) => {
           setDetectedLang(label);
+          rememberSpokenLang(lang);
         },
         onNotice: (msg: string) => {
           notify(msg);
@@ -560,11 +578,22 @@ export default function AssistantStage({ notify }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const playServerAudio = (b64: string, mime: string, fallbackText: string) => {
+  const playServerAudio = (
+    b64: string,
+    mime: string,
+    fallbackText: string,
+    ttsEngine?: string,
+  ) => {
     if (!b64) {
+      setVoiceSource("voix du navigateur — l’API n’a renvoyé aucun son");
       speakBrowser(fallbackText);
       return;
     }
+    setVoiceSource(
+      ttsEngine === "cabine-wav"
+        ? "prise de cabine (voix enregistrée)"
+        : `voix de synthèse (${ttsEngine || "inconnue"})`,
+    );
     stopAudio();
     const url = `data:${mime || "audio/wav"};base64,${b64}`;
     const audio = new Audio(url);
@@ -580,9 +609,13 @@ export default function AssistantStage({ notify }: Props) {
     };
     audio.onerror = () => {
       audioRef.current = null;
+      setVoiceSource("voix du navigateur — le son de l’API n’a pas pu être lu");
       speakBrowser(fallbackText);
     };
-    void audio.play().catch(() => speakBrowser(fallbackText));
+    void audio.play().catch(() => {
+      setVoiceSource("voix du navigateur — lecture refusée par le navigateur");
+      speakBrowser(fallbackText);
+    });
   };
 
   const speakBrowser = (text: string) => {
@@ -615,11 +648,13 @@ export default function AssistantStage({ notify }: Props) {
     escalateReason?: string;
     escalateAuto?: boolean;
     detectedLanguage?: string;
+    tts_engine?: string;
     pendingAction?: PendingMoneyAction | null;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
     if (vern) setDetectedLang(vern);
+    rememberSpokenLang(payload.detectedLanguage);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
     if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
@@ -652,7 +687,12 @@ export default function AssistantStage({ notify }: Props) {
     }
     const liveStillOn = Boolean(liveRef.current?.isActive);
     if (!textMode && !liveStillOn) {
-      playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
+      playServerAudio(
+        payload.audio_base64 || "",
+        payload.audio_mime || "",
+        spoken,
+        payload.tts_engine,
+      );
     } else if (textMode) {
       setStatus("Écrivez votre question");
     } else {
@@ -893,7 +933,7 @@ export default function AssistantStage({ notify }: Props) {
     try {
       const form = new FormData();
       form.append("file", blob, "audio.webm");
-      form.append("language", "fr");
+      form.append("language", spokenLangRef.current);
       if (conversationId) form.append("conversationId", conversationId);
       form.append("includeAudio", "true");
       const response = await fetch("/api/voice", { method: "POST", body: form });
@@ -1223,6 +1263,11 @@ export default function AssistantStage({ notify }: Props) {
               <p className="assist-lang-badge" key={detectedLang}>
                 <Languages size={13} aria-hidden /> {detectedLang} reconnu
                 {detectedLang === "fang" ? " · réponse en fang" : " · réponse en français"}
+              </p>
+            )}
+            {voiceSource && (
+              <p className="assist-lang-badge" key={voiceSource}>
+                <Volume2 size={13} aria-hidden /> {voiceSource}
               </p>
             )}
             {liveActive && (
