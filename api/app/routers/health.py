@@ -7,6 +7,7 @@ import os
 from fastapi import APIRouter
 
 from app import socle
+from app.fang_demo import cabine_status
 from app.language import SUPPORTED_LANGS, fang_stt_configured, fang_tts_configured
 from app.live_ws import live_use_elevenlabs, resolve_voice_mode
 from app.llm_router import available_providers
@@ -32,6 +33,8 @@ def health():
         "fang_stt": fang_stt_configured(),
         "fang_stt_model": (os.getenv("FANG_STT_MODEL") or "").strip(),
         "fang_tts": fang_tts_configured(),
+        # Prises de cabine réellement trouvées : 0 = Ayem répondra en synthèse.
+        "cabine": cabine_status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
         "tts_voice": "elevenlabs-cloned" if elevenlabs_configured() else "gemini-native",
         # Exposé pour diagnostiquer une voix « plate » : flash = rapide mais peu

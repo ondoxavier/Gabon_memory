@@ -245,3 +245,45 @@ FANG_HORS_CORPUS = [
 @pytest.mark.parametrize("question", FANG_HORS_CORPUS)
 def test_other_fang_fiches_are_left_alone(question: str):
     assert fang_demo.match_entry(question) is None, question
+
+
+# --- Emplacement des prises ------------------------------------------------
+
+def test_wav_root_follows_the_override(tmp_path, monkeypatch):
+    """`CABINE_WAV_DIR` permet un volume monté : les prises ne sont pas versionnées."""
+    speaker = tmp_path / "speaker_x"
+    speaker.mkdir()
+    (speaker / "fq_fang_999_a.wav").write_bytes(b"RIFF")
+    monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path))
+    assert fang_demo.wav_root() == tmp_path
+    assert fang_demo.cabine_status()["wav"] == 1
+
+
+def test_wav_root_is_none_when_the_override_is_wrong(tmp_path, monkeypatch):
+    """Un chemin faux ne doit pas retomber en silence sur une autre disposition."""
+    monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "absent"))
+    assert fang_demo.wav_root() is None
+    assert fang_demo.cabine_status() == {"root": "", "wav": 0, "speakers": []}
+
+
+def test_both_layouts_are_searched():
+    """Racine du dépôt en développement, `api/data/` dans l'image Docker.
+
+    Le conteneur construit depuis `api/` avec WORKDIR /app : sans le premier
+    candidat, la lecture échouait en silence une fois déployée.
+    """
+    noms = [str(c) for c in fang_demo._WAV_CANDIDATES]
+    assert len(noms) == 2
+    assert any(n.replace("\\", "/").endswith("api/data/cabine/wav") for n in noms), noms
+    assert all(n.replace("\\", "/").endswith("data/cabine/wav") for n in noms), noms
+
+
+def test_health_reports_whether_recordings_were_found():
+    """Un déploiement sans audio doit se voir de l'extérieur."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    payload = TestClient(app).get("/api/health").json()
+    assert "cabine" in payload
+    assert set(payload["cabine"]) == {"root", "wav", "speakers"}

@@ -57,7 +57,44 @@ FIXTURE = Path(__file__).resolve().parents[1] / "knowledge" / "test_fang.json"
 # Prises de cabine : quand une fiche a son WAV enregistré, Ayem le joue tel
 # quel plutôt que de le faire resynthétiser — c’est la règle du PROTOCOL.md,
 # et aucun TTS ne prononce correctement le fang de toute façon.
-WAV_ROOT = Path(__file__).resolve().parents[2] / "data" / "cabine" / "wav"
+#
+# L'emplacement dépend du déploiement, d'où la recherche : à la racine du dépôt
+# en développement, sous `api/data/` dans l'image Docker (dont le contexte de
+# build est `api/`, avec WORKDIR /app). `CABINE_WAV_DIR` tranche pour un volume
+# monté ou un dossier synchronisé, les prises n'étant pas versionnées.
+_WAV_CANDIDATES = (
+    Path(__file__).resolve().parents[1] / "data" / "cabine" / "wav",
+    Path(__file__).resolve().parents[2] / "data" / "cabine" / "wav",
+)
+
+
+def wav_root() -> Path | None:
+    """Dossier des prises, ou None si aucune disposition connue ne répond."""
+    override = (os.getenv("CABINE_WAV_DIR") or "").strip()
+    if override:
+        path = Path(override)
+        return path if path.is_dir() else None
+    for candidate in _WAV_CANDIDATES:
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def cabine_status() -> dict:
+    """État des prises, pour /health.
+
+    Un déploiement sans audio répondait jusqu'ici en synthèse sans rien dire :
+    cette clé rend la panne lisible depuis l'extérieur.
+    """
+    root = wav_root()
+    if root is None:
+        return {"root": "", "wav": 0, "speakers": []}
+    speakers = sorted(d.name for d in root.iterdir() if d.is_dir())
+    return {
+        "root": str(root),
+        "wav": sum(1 for _ in root.glob("*/*.wav")),
+        "speakers": speakers,
+    }
 
 # Longueur phonétique minimale d'une clé utilisable seule. En dessous, une
 # coïncidence dans un énoncé français devient probable.
@@ -320,14 +357,16 @@ def match(text: str) -> str | None:
 def recorded_wav(entry: FangEntry) -> Path | None:
     """WAV de cabine pour cette fiche, s'il a été enregistré.
 
-    Les prises vivent sous `data/cabine/wav/<locuteur>/`. Pour les réponses
-    d'Ayem le protocole ne retient qu'une seule voix : on prend le premier
-    locuteur par ordre alphabétique, sauf si `CABINE_SPEAKER` en désigne un.
+    Les prises vivent sous `<racine>/<locuteur>/`, la racine étant résolue par
+    `wav_root()`. Pour les réponses d'Ayem le protocole ne retient qu'une seule
+    voix : on prend le premier locuteur par ordre alphabétique, sauf si
+    `CABINE_SPEAKER` en désigne un.
     """
-    if not entry.audio_id or not WAV_ROOT.is_dir():
+    root = wav_root()
+    if not entry.audio_id or root is None:
         return None
     preferred = (os.getenv("CABINE_SPEAKER") or "").strip()
-    speakers = sorted(d for d in WAV_ROOT.iterdir() if d.is_dir())
+    speakers = sorted(d for d in root.iterdir() if d.is_dir())
     if preferred:
         speakers.sort(key=lambda d: (d.name != preferred, d.name))
     for speaker in speakers:
