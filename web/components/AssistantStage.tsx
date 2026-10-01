@@ -893,7 +893,8 @@ export default function AssistantStage({ notify }: Props) {
     try {
       const form = new FormData();
       form.append("file", blob, "audio.webm");
-      form.append("language", "fr");
+      // Fang détecté sur un tour précédent : le tour vocal passe par le choix direct de FAQ.
+      form.append("language", detectedLang === "fang" ? "fang" : "fr");
       if (conversationId) form.append("conversationId", conversationId);
       form.append("includeAudio", "true");
       const response = await fetch("/api/voice", { method: "POST", body: form });
