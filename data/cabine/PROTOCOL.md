@@ -4,7 +4,7 @@
 
 - WAV PCM, **16 kHz**, **mono**, 16-bit (`s16le`)
 - Un énoncé = un fichier = `audio_id` du manifeste
-- Au moins **2 locuteurs** (speaker_a, speaker_b), mixte hommes / femmes
+- Au moins **2 locuteurs** clients, mixte hommes / femmes ; sources déposées sous `wav/speaker_a/` (questions) et `wav/reppnse_a/` (réponses d’Ayem)
 - Cabine calme, micro à 15–20 cm, pas de musique de fond
 
 ## Lecture

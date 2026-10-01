@@ -33,8 +33,10 @@ Le partage est fixé dans `scripts/lot1_build.py` (`PERIMETRE`) ; le contrôle r
 ```bash
 python3 scripts/lot1_build.py                    # complète les CSV (fusion : rien d'existant n'est écrasé) ; --locuteurs f01,f02 pour prévoir d'autres voix
 python3 scripts/lot1_import_json.py --langue fang   # seulement si une équipe a saisi dans le JSON : reprise + normalisation vers le CSV
-python3 scripts/lot1_convert_audio.py --langue fang # sources m4a/mp3 → WAV 16 kHz mono sous data/cabine/wav/clients_fang/
+python3 scripts/lot1_convert_audio.py --langue fang # sources m4a/mp3 → WAV 16 kHz mono : questions sous wav/clients_fang/, réponses sous wav/ayem_fang/
 python3 scripts/lot1_csv_to_json.py --check      # CSV → JSON + contrôle des statuts et du périmètre
+python3 scripts/voice_fang/measure_recognition.py --langue fang [--stt]   # question audio → FAQ → réponse audio ?
+python3 scripts/lot1_synth_reponses.py --langue fang [--all] [--dry-run]  # réponses manquantes, voix clonée
 ```
 
 Ordre : import (si besoin) → build → convert → check. Les audios ne sont pas versionnés (`data/cabine/wav/.gitignore`) ; `lien_audio` pointe vers le fichier source, `wav_relpath` vers la version cabine dérivée.
@@ -46,7 +48,7 @@ Ordre : import (si besoin) → build → convert → check. Les audios ne sont p
 - Plan de prise (questions) : pour chaque question et chaque locuteur, **q1** lue (`consigne_natif` = question native des FAQ, en fang), **q2** spontanée (sa propre formulation) ; `consigne_fr` rappelle la question d'origine, `consigne_natif` est **la question**, jamais la réponse ; `transcript` reçoit ce qui a réellement été dit
 - Une question apparaît donc autant de fois qu'il y a de prises prévues : ce n'est pas un doublon. Un doublon, c'est deux lignes qui pointent vers le même audio
 - Locuteurs clients : `f01`… (fang), `p01`… (punu), à étendre avec `--locuteurs` ; un locuteur entier va dans un seul `jeu`, et un jeu `test` reste indispensable pour mesurer ; voix d'Ayem : `ayem_fang_01`, `ayem_punu_01`
-- Variables : un texte de réponse contenant `{solde}` ou `{adresse}` ne peut pas être enregistré tel quel ; enregistrer la phrase fixe et laisser la valeur à la synthèse, ou reformuler sans variable
+- Variables : un texte de réponse contenant `{solde}` ou `{adresse}` s'enregistre **avec une pause nette à la place de la valeur** ; la colonne `decoupage` note la plage de cette pause en secondes (`solde=0.95-1.30`, posée avec `scripts/lot1_decoupage.py`) ; à la lecture, Ayem retire la plage, prononce la valeur du moment (montants en français, en toutes lettres) et recolle les deux morceaux
 - `lien_audio` : URL du fichier dans l’espace partagé, tant que le WAV n’est pas déposé dans `wav/`
 - `reperes_lexique` (réponses) : lemmes du lexique liés à la FAQ avec leur forme native et son statut ; ce sont des **brouillons** d’aide au traducteur, pas un texte à lire
 - `question_natif_ref` (fang) : formulation native de la question dans les FAQ alignées, pour la consigne de la filière B
@@ -63,6 +65,34 @@ Ordre : import (si besoin) → build → convert → check. Les audios ne sont p
 `statut_transcript` (questions) : `brut` → `relu` → `valide`
 
 Le texte natif d’une réponse doit être `ok` ou `validated` **avant** l’enregistrement ; `lot1_csv_to_json.py --check` refuse un audio avancé sur un texte non validé.
+
+Une réponse enregistrée sur un texte encore `draft` est convertie en WAV mais reste `a_enregistrer`, avec la note « audio converti, texte natif non validé » ; le statut avance à `controle` au prochain `lot1_convert_audio.py` une fois le texte passé `ok`.
+
+## Lecture des réponses enregistrées par Ayem
+
+`api/app/canned_audio.py` lit `reponses.json` : quand le RAG renvoie une réponse « fang-canned » dont la FAQ possède un WAV sous `wav/ayem_fang/`, l'API renvoie ce WAV (moteur `fang-recorded`, ou `fang-synth` pour une synthèse) au lieu du TTS. Par défaut tout WAV présent est lu ; `FANG_RECORDED_STRICT=1` exige texte `ok`/`validated` et audio `controle` ou plus. Une note « ne pas jouer » exclut une ligne (FQ-036 : l'audio énonce un solde fixe que la FAQ ne cite pas). Les WAV ne sont pas versionnés : la lecture n'existe que là où `data/cabine/wav/` est présent.
+
+## Réponses à variables
+
+`app.canned_audio.render(faq_id, {"solde": "12 500"})` : plage `decoupage` retirée du WAV, valeur prononcée par la voix d'Ayem (clone ElevenLabs en PCM, sinon Gemini) avec 60 ms de jointure de chaque côté, texte affiché rendu avec la valeur. Les valeurs viennent du compte (`assistant.canned_values` : `{solde}`) ; sans valeur ou sans découpage, retour au TTS classique.
+
+```bash
+python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --profile        # enveloppe + pauses
+python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --auto-pause --write
+python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --preview 12500   # bip à la place de la valeur
+```
+
+## Mesure de la chaîne vocale
+
+`scripts/voice_fang/measure_recognition.py` rejoue chaque prise de `questions.csv` : texte dit → détection de langue → FAQ retrouvée → réponse audio disponible, et écrit `mesure_reconnaissance.csv`. Avec `--stt`, le WAV passe d'abord par le STT configuré (clé API dans `api/.env`). Mesure du 1er octobre 2026 en mode texte : 15 prises sur 16 retrouvent la bonne FAQ en premier, 9 sur 16 sont détectées comme fang par `detect_language` (la sélection de langue dans l'interface contourne cette détection).
+
+## Réponses synthétisées et voix alignée
+
+Une seule voix pour le Live, les réponses synthétisées et les prises humaines : le clone de la voix cabine (`scripts/voice_fang/clone_voice_elevenlabs.py`, consentement écrit du locuteur obligatoire), posé dans `ELEVENLABS_FANG_VOICE_ID`. `scripts/lot1_synth_reponses.py` produit ensuite les réponses manquantes avec cette voix (`speaker_id` = `tts_clone`, note « synthèse … ; pas pour le STT »). Sans voix native, le script refuse ; `--allow-fr-voice` force une voix FR générique pour une démonstration seulement. Les fichiers de synthèse ne servent jamais à entraîner le STT.
+
+## Lexique de référence
+
+`fang/lexique_fang_1182_phonetique_traduction_fr.csv` : copie de travail du dictionnaire Fang de Kemelang (Galley 1964), fang → français, hors ntumu. Consultation ponctuelle pour la relecture ; pas de chargement par les scripts ni par Ayem. Provenance et conditions d'usage : [`data/lexicons/REFERENCE_KEMELANG_FANG.md`](../../lexicons/REFERENCE_KEMELANG_FANG.md) ; alphabet et correspondances graphie → phonétique : `python3 scripts/fang_alphabet_from_lexique.py` → [`data/lexicons/fang_alphabet_phonetique.md`](../../lexicons/fang_alphabet_phonetique.md).
 
 ## Yipunu : les dix questions du lot
 
