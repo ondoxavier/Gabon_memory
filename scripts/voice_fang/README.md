@@ -38,7 +38,7 @@ python3 scripts/voice_fang/adapt_whisper.py
 
 ## Décision du 1er octobre 2026 : pas d'adaptation STT au fang
 
-La chaîne fang est question audio → STT générique (amorce fang) → FAQ → **réponse audio enregistrée** (`api/app/canned_audio.py`). `prepare_whisper_jsonl.py` et `adapt_whisper.py` restent disponibles mais ne sont pas poursuivis.
+La chaîne fang est question audio → **choix direct de la FAQ par le modèle audio** (`api/app/audio_faq.py`), repli STT générique (amorce fang) → recherche phonétique + BM25 (`api/app/fang_search.py`) → **réponse audio enregistrée** (`api/app/canned_audio.py`). `prepare_whisper_jsonl.py` et `adapt_whisper.py` restent disponibles mais ne sont pas poursuivis.
 
 ## Lot 1 (cabine réponses / questions)
 

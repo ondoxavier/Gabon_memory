@@ -136,6 +136,7 @@ def main() -> int:
     ap.add_argument("--langue", default="fang", choices=["fang", "punu"])
     ap.add_argument("--stt", action="store_true", help="transcrire les WAV (clé API requise)")
     ap.add_argument("--noise", action="store_true", help="mode supplémentaire : transcripts perturbés façon STT")
+    ap.add_argument("--audio-faq", action="store_true", help="mode supplémentaire : choix direct de la FAQ par le modèle audio (clé Gemini)")
     ap.add_argument("--no-phonetic", action="store_true", help="désactiver la fusion phonétique (mesure avant)")
     ap.add_argument("--index-takes", choices=["0", "1"], default="1", help="0 = prises cabine hors index (mesure honnête)")
     ap.add_argument("--out", type=Path, default=None)
@@ -182,6 +183,37 @@ def main() -> int:
                 print(f"STT impossible pour {r['question_id']} : {type(exc).__name__} {str(exc)[:80]}", file=sys.stderr)
                 text, engine = "", "erreur"
             results.append(_evaluate(r, repair_spoken_text(text), "stt", args.langue, engine))
+
+    if args.audio_faq:
+        import time
+
+        from app import audio_faq
+
+        if not audio_faq.enabled():
+            print("Choix direct indisponible (GEMINI_API_KEY absente ou FANG_AUDIO_FAQ=0)", file=sys.stderr)
+        else:
+            for n, r in enumerate(rows):
+                wav = CABINE / r["wav_relpath"]
+                if n:
+                    time.sleep(float(os.getenv("STT_MEASURE_PAUSE", "2")))
+                try:
+                    choice = audio_faq.choose_faq(wav.read_bytes(), "audio/wav", args.langue)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"Choix direct impossible pour {r['question_id']} : {type(exc).__name__} {str(exc)[:80]}", file=sys.stderr)
+                    choice = None
+                rec = canned_audio.find(r["faq_id"], args.langue)
+                chosen = choice.faq_id if choice and choice.confident else ""
+                results.append({
+                    "question_id": r["question_id"], "faq_id": r["faq_id"], "speaker_id": r["speaker_id"],
+                    "jeu": r.get("jeu") or "", "mode": "audio_faq",
+                    "texte": (choice.heard if choice else ""),
+                    "langue_detectee": args.langue if chosen else "",
+                    "faq_top": chosen or (choice.faq_id if choice else ""),
+                    "score_top": f"{choice.confidence:.2f}" if choice else "",
+                    "rang": 1 if chosen == r["faq_id"] else 0,
+                    "reponse_audio": rec.engine if rec else "aucune",
+                    "moteur_stt": choice.engine if choice else "erreur",
+                })
 
     out = args.out or (CABINE / "lot1" / args.langue / "mesure_reconnaissance.csv")
     with out.open("w", encoding="utf-8", newline="") as f:

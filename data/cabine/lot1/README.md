@@ -82,6 +82,10 @@ python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --auto-pause --writ
 python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --preview 12500   # bip à la place de la valeur
 ```
 
+## Choix direct de la FAQ par le modèle audio
+
+`api/app/audio_faq.py` : dans le tour vocal fang (`/api/voice/turn`, mode `turn`), l'audio est envoyé au modèle avec la liste des questions du corpus (formes natives + question française) ; il renvoie l'identifiant de la FAQ, une confiance et ce qu'il a entendu. Au-dessus de `AUDIO_FAQ_MIN_CONFIDENCE` (0,6), la chaîne rejoue la question native de référence dans `compose_chat`, qui sert la réponse validée et le WAV cabine ; sinon, repli transcription → recherche. `FANG_AUDIO_FAQ=0` désactive. Mesure : `measure_recognition.py --audio-faq`.
+
 ## Mesure de la chaîne vocale
 
 `scripts/voice_fang/measure_recognition.py` rejoue chaque prise de `questions.csv` : texte dit → détection de langue → FAQ retrouvée → réponse audio disponible, et écrit `mesure_reconnaissance.csv`. Options : `--stt` (le WAV passe par le STT configuré, clé dans `.env`), `--noise` (transcripts perturbés façon STT, à défaut de clé), `--no-phonetic` (recouvrement lexical seul, mesure « avant »), `--index-takes 0` (prises cabine hors index, mesure honnête).

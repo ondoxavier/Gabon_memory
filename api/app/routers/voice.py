@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from pydantic import BaseModel
 
+from app import audio_faq
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
 from app.language import tts_language
 from app.live_ws import live_voice_session
 from app.security import max_audio_bytes
-from app.voice import maybe_tts_b64, synthesize_speech, transcribe_audio
+from app.voice import _guess_mime, maybe_tts_b64, synthesize_speech, transcribe_audio
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["voice"])
 
@@ -104,6 +108,36 @@ async def voice_turn(
     raw = await _read_audio(file)
     lang = _voice_lang(language)
     cid = conversationId or uuid.uuid4().hex
+
+    # Fang : le modèle audio choisit directement la FAQ (speech-to-speech), la réponse
+    # validée est rejouée (texte natif + WAV cabine). Sans choix confiant : transcription.
+    if lang == "fang" and audio_faq.enabled():
+        try:
+            choice = await asyncio.to_thread(
+                audio_faq.choose_faq, raw, _guess_mime(file.filename or "audio.webm"), lang
+            )
+        except Exception as exc:  # noqa: BLE001
+            choice = None
+            logger.warning("Choix direct de FAQ indisponible, repli transcription: %s", exc)
+        if choice and choice.confident:
+            utterance = audio_faq.question_for(choice.faq_id, lang)
+            result = await asyncio.to_thread(
+                compose_chat,
+                utterance,
+                conversation_id=cid,
+                user_id=userId,
+                language_hint="fang",
+                include_audio=includeAudio,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = choice.heard or utterance
+            payload["stt_engine"] = choice.engine
+            payload["steps"] = [
+                f"audio_faq:{choice.faq_id}({choice.confidence:.2f})",
+                *(payload.get("steps") or []),
+            ]
+            return payload
+
     transcript, stt_engine = await _transcribe(raw, file.filename or "audio.webm", lang)
 
     if not transcript:
