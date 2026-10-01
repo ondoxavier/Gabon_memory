@@ -170,12 +170,16 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass  # la sonde a atteint le service : le STT est configuré
     if args.stt:
-        for r in rows:
+        import time
+
+        for n, r in enumerate(rows):
             wav = CABINE / r["wav_relpath"]
+            if n:
+                time.sleep(float(os.getenv("STT_MEASURE_PAUSE", "2")))  # quota par minute
             try:
                 text, engine = transcribe_audio(wav.read_bytes(), filename=wav.name, language=args.langue)
             except Exception as exc:  # noqa: BLE001
-                print(f"STT impossible pour {r['question_id']} : {exc}", file=sys.stderr)
+                print(f"STT impossible pour {r['question_id']} : {type(exc).__name__} {str(exc)[:80]}", file=sys.stderr)
                 text, engine = "", "erreur"
             results.append(_evaluate(r, repair_spoken_text(text), "stt", args.langue, engine))
 

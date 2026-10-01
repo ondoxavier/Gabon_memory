@@ -6,6 +6,8 @@ import base64
 import logging
 import os
 import re
+from functools import lru_cache
+import time
 import wave
 from io import BytesIO
 
@@ -229,6 +231,78 @@ def stt_request_config(language: str) -> dict[str, str | None]:
     }
 
 
+@lru_cache(maxsize=1)
+def _expected_questions_block(limit: int = 80) -> str:
+    """Questions fang du corpus : l'audio en est souvent une variante (amorce du STT)."""
+    try:
+        from app import fang_search
+        from app.knowledge import DOCS
+
+        forms: list[str] = []
+        for faq_id, surfaces in fang_search.index_for(DOCS).surfaces.items():
+            for f in surfaces[:3]:
+                if f not in forms:
+                    forms.append(f)
+            if len(forms) >= limit:
+                break
+    except Exception:  # noqa: BLE001
+        return ""
+    if not forms:
+        return ""
+    return "Questions fréquentes attendues (l'audio en est souvent une variante) :\n- " + "\n- ".join(forms) + "\n"
+
+
+def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: str) -> tuple[str, str]:
+    """Transcription Gemini (generateContent, audio en ligne). Moteur « gemini_stt »."""
+    key = _env("GEMINI_API_KEY")
+    model = _env("GEMINI_STT_MODEL", "gemini-2.5-flash")
+    if language == "fang":
+        instruction = (
+            "Transcris fidèlement cet audio, tel qu'il est prononcé, sans traduire ni commenter. "
+            "Langue : fang du Gabon, avec des mots français (marques, codes USSD, montants). "
+            "Écris les mots fang en orthographe pratique à la française. "
+            f"Vocabulaire attendu : {lexicon}\n"
+            f"{_expected_questions_block()}"
+            "Renvoie uniquement la transcription."
+        )
+    elif language == "en":
+        instruction = "Transcribe this audio verbatim in English. Return only the transcription."
+    else:
+        instruction = (
+            "Transcris fidèlement cet audio en français, sans commentaire. "
+            f"Vocabulaire attendu : {lexicon}\nRenvoie uniquement la transcription."
+        )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": instruction},
+                    {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio_bytes).decode("ascii")}},
+                ]
+            }
+        ],
+        "generationConfig": {"temperature": 0},
+    }
+    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
+    data: dict = {}
+    for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
+        if pause:
+            time.sleep(pause)
+        with httpx.Client(**httpx_client_kwargs(timeout=max(timeout, 30.0))) as client:
+            res = client.post(url, params={"key": key}, json=payload)
+        if res.status_code == 429 and attempt < 3:
+            continue  # quota par minute : réessayer après une pause
+        if res.status_code >= 400:
+            # Jamais l'URL (elle porte la clé) dans le message d'erreur.
+            raise RuntimeError(f"Gemini STT HTTP {res.status_code}")
+        data = res.json()
+        break
+    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    text = " ".join(str(p.get("text") or "") for p in parts).strip()
+    return text.strip().strip('"'), "gemini_stt"
+
+
 def transcribe_audio(
     audio_bytes: bytes,
     filename: str = "audio.webm",
@@ -261,8 +335,11 @@ def transcribe_audio(
             "OPENAI_STT_MODEL", "whisper-1"
         )
         engine = "openai_whisper"
+    elif _env("GEMINI_API_KEY"):
+        # Repli : transcription par Gemini (audio en entrée), sans Whisper.
+        return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
     else:
-        raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
+        raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
 
     data: dict[str, str] = {
         "model": model or "whisper-large-v3-turbo",
