@@ -13,6 +13,8 @@ Ces fichiers sont une **source documentaire**. Ils ne sont **pas** branchés dan
 | [`faq_correspondant.csv`](faq_correspondant.csv) / [`.json`](faq_correspondant.json) | 40 FAQ FR + Fang ntumu + Yipunu, liées aux intents / lemmes |
 | [`faq_candidates_moovmoney.csv`](faq_candidates_moovmoney.csv) / [`.json`](faq_candidates_moovmoney.json) | 16 candidats FR extraits des pages moovmoney.ga régénérées (tarifs, plafonds, Banking, GIMACPAY, PayXpress) ; statut `candidate`, colonnes fang vides, **non chargés** par Ayem tant qu'ils ne sont pas traduits puis fusionnés dans `faq_correspondant` |
 | [`keep_fr.json`](keep_fr.json) | Marques, USSD, unités, noms propres **dits en français** même en fang / yipunu |
+| [`fang_alphabet_phonetique.md`](fang_alphabet_phonetique.md) / [`.json`](fang_alphabet_phonetique.json) | Alphabet fang et correspondances graphie → phonétique pratique, dérivés du lexique Kemelang par `scripts/fang_alphabet_from_lexique.py` ; aide au remplissage de `pron_fang_practical`, hors Ayem |
+| [`REFERENCE_KEMELANG_FANG.md`](REFERENCE_KEMELANG_FANG.md) | Note sur le dictionnaire Fang de Kemelang (Galley 1964) : alphabet observé, recoupements, statut de la copie déposée dans `data/cabine/lot1/fang/` (licence à obtenir avant exploitation) |
 
 CSV = édition linguiste (Excel). JSON = même contenu pour scripts TTS / STT.
 
