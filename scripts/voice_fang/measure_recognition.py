@@ -35,6 +35,7 @@ sys.path.insert(0, str(API))
 try:
     from dotenv import load_dotenv
 
+    load_dotenv(ROOT / ".env")
     load_dotenv(API / ".env")
 except ImportError:  # pragma: no cover
     pass
@@ -126,6 +127,15 @@ def main() -> int:
     if args.stt:
         from app.voice import transcribe_audio
 
+        try:
+            transcribe_audio(b"RIFF", filename="probe.wav", language=args.langue)
+        except RuntimeError as exc:
+            if "requis" in str(exc):
+                print(f"STT indisponible ({exc}) : mode stt ignoré, poser la clé dans .env", file=sys.stderr)
+                args.stt = False
+        except Exception:  # noqa: BLE001
+            pass  # la sonde a atteint le service : le STT est configuré
+    if args.stt:
         for r in rows:
             wav = CABINE / r["wav_relpath"]
             try:

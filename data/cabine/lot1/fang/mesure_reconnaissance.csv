@@ -1,5 +1,5 @@
 question_id,faq_id,speaker_id,jeu,mode,texte,langue_detectee,faq_top,score_top,rang,reponse_audio,moteur_stt
-fq_fang_036_f01_q1,FQ-036,f01,exemple,transcript,E solde Moov Money me bele a ne tant yè?,fr,FQ-036,3.80,1,aucune,
+fq_fang_036_f01_q1,FQ-036,f01,exemple,transcript,E solde Moov Money me bele a ne tant yè?,fr,FQ-036,3.80,1,fang-recorded,
 fq_fang_004_f01_q1,FQ-004,f01,exemple,transcript,"Ba lôme mwaan, e Gabon yè? Bah lôme mwann yè, e Gabon?",fr,FQ-004,3.63,1,fang-recorded,
 fq_fang_004_f01_q2,FQ-004,f01,exemple,transcript,"Ba lôme mwaan, e Gabon yè? Bah lôme mwann yè, e Gabon?",fr,FQ-004,3.63,1,fang-recorded,
 fq_fang_008_f01_q1,FQ-008,f01,exemple,transcript,"Ma yaan ne tant yè, ne me gnon mwann?",fang,FQ-008,3.10,1,fang-recorded,

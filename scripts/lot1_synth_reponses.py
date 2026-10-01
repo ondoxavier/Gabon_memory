@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from dotenv import load_dotenv
 
+    load_dotenv(ROOT / ".env")
     load_dotenv(API / ".env")
 except ImportError:  # pragma: no cover
     pass
