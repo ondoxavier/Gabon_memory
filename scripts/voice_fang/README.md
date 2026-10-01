@@ -36,4 +36,18 @@ python3 scripts/voice_fang/adapt_whisper.py
 
 `--synth-only` est un garde-fou : il **refuse** toujours.
 
+## Décision du 1er octobre 2026 : pas d'adaptation STT au fang
+
+La chaîne fang est question audio → STT générique (amorce fang) → FAQ → **réponse audio enregistrée** (`api/app/canned_audio.py`). `prepare_whisper_jsonl.py` et `adapt_whisper.py` restent disponibles mais ne sont pas poursuivis.
+
+## Lot 1 (cabine réponses / questions)
+
+```bash
+python3 scripts/voice_fang/measure_recognition.py --langue fang [--stt]           # mesure question → FAQ → audio
+python3 scripts/voice_fang/clone_voice_elevenlabs.py --consent-ref <ref> [--dry-run]  # clone de la voix cabine
+python3 scripts/lot1_synth_reponses.py --langue fang                               # réponses manquantes, voix clonée
+```
+
+`validate_wavs.py` et `clone_tts.py` suivent le manifeste (`speaker_a`, `reppnse_a`) et ignorent les dossiers du lot 1 (`ayem_*`, `clients_*`, `synth_*`).
+
 CDC Kimba Connect : STT/TTS Fang complets = suite **si le POC est retenu**. Le RAG FAQ ne dépend pas de cette voix.

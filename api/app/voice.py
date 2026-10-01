@@ -341,8 +341,17 @@ def _elevenlabs_seed() -> int | None:
         return None
 
 
-def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, str]:
-    """TTS voix clonée ElevenLabs. Retourne (mp3_bytes, mime, engine)."""
+_ELEVEN_MIME = {"mp3_44100_128": "audio/mpeg"}
+
+
+def synthesize_elevenlabs(
+    text: str, language: str = "fr", *, output_format: str = "mp3_44100_128"
+) -> tuple[bytes, str, str]:
+    """TTS voix clonée ElevenLabs. Retourne (audio_bytes, mime, engine).
+
+    `output_format="pcm_16000"` renvoie du PCM 16 bit mono brut (`audio/pcm;rate=16000`),
+    utilisé pour recoller une valeur dans une réponse enregistrée (app.canned_audio).
+    """
     key = _env("ELEVENLABS_API_KEY")
     voice_id = elevenlabs_voice_id(language)
     if not key or not voice_id:
@@ -371,15 +380,19 @@ def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, 
             with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
                 res = client.post(
                     url,
-                    params={"output_format": "mp3_44100_128"},
-                    headers={"xi-api-key": key, "Accept": "audio/mpeg"},
+                    params={"output_format": output_format},
+                    headers={"xi-api-key": key, "Accept": "audio/mpeg" if output_format.startswith("mp3") else "*/*"},
                     json=body,
                 )
                 res.raise_for_status()
-                mp3 = res.content
-            if not mp3:
+                audio = res.content
+            if not audio:
                 raise RuntimeError("ElevenLabs TTS: réponse audio vide")
-            return mp3, "audio/mpeg", "elevenlabs_tts"
+            if output_format.startswith("pcm_"):
+                mime = f"audio/pcm;rate={output_format.split('_', 1)[1]}"
+            else:
+                mime = _ELEVEN_MIME.get(output_format, "audio/mpeg")
+            return audio, mime, "elevenlabs_tts"
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
             if attempt == 0:

@@ -32,6 +32,7 @@ from app.language import (
     vernacular_stub,
 )
 from app.stt_repair import repair_spoken_text
+from app.canned_audio import render as render_recorded
 from app.voice import maybe_tts_b64
 from app import poc_metrics
 
@@ -123,6 +124,18 @@ class ChatOut(BaseModel):
     escalateReason: str = ""
     escalateAuto: bool = False
     pendingAction: dict | None = None
+
+
+def canned_values(user_id: str | None) -> dict[str, str]:
+    """Valeurs des variables des réponses enregistrées ({solde}…), depuis le compte."""
+    values: dict[str, str] = {}
+    try:
+        summary = mock_accounts.account_summary(user_id)
+    except Exception:  # noqa: BLE001
+        summary = None
+    if summary and summary.get("balance") is not None:
+        values["solde"] = f"{int(summary['balance']):,}".replace(",", " ")
+    return values
 
 
 def compose_chat(
@@ -311,11 +324,26 @@ def compose_chat(
     )
     if result.get("engine") == "clarify":
         escalate = False
+    steps = list(result.get("steps") or [])
+    audio = None
+    if result.get("engine") == "fang-canned" and want_audio(include_audio):
+        # Réponse enregistrée en cabine (data/cabine/lot1) : la vraie voix prime sur le TTS.
+        # Les variables ({solde}…) sont prononcées avec la valeur du compte et recollées.
+        audio = render_recorded(
+            str(result.get("canned_doc_id") or ""), canned_values(user_id), "fang"
+        )
+        if audio:
+            steps.append("speak_" + audio["tts_engine"].replace("-", "_").replace("+", "_"))
+            rendered = (audio.pop("text", "") or "").strip()
+            if rendered and "+valeur" in audio["tts_engine"]:
+                # Le texte affiché doit dire ce que l'audio dit (valeur incluse).
+                msg = spoken = rendered
     conv_store.append(cid, "user", text, language=detected, user_id=user_id)
     conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
-    audio = maybe_tts_b64(
-        spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
-    )
+    if audio is None:
+        audio = maybe_tts_b64(
+            spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
+        )
     offers = mock_accounts.list_offers(user_id)[:3]
     cards = [
         {
@@ -350,7 +378,7 @@ def compose_chat(
         sources=result.get("sources") or [],
         engine=result.get("engine") or "langgraph-react",
         approved=bool(result.get("approved", True)),
-        steps=result.get("steps") or [],
+        steps=steps,
         providers_used=result.get("providers_used") or [],
         quickReplies=quick,
         cards=cards,
