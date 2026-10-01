@@ -156,6 +156,7 @@ class Doc:
     layer: str = "seed"
     doc_id: str = ""
     confidence: float = 0.5
+    variants: str = ""  # formes de surface (questions natives) séparées par « | »
 
 
 @dataclass
@@ -550,6 +551,7 @@ def _load_lexicon_faq_docs(*, statuses: set[str] | None = None) -> list[Doc]:
                     layer="seed",
                     doc_id=faq_id,
                     confidence=0.95,
+                    variants="|".join(qs),
                 )
             )
         if docs:
@@ -600,6 +602,9 @@ DOCS, INTENTS = load_corpus()
 def reload_docs() -> int:
     """Recharge seed + scraped + corpus data/ en mémoire."""
     global DOCS, INTENTS
+    from app import fang_search
+
+    fang_search.invalidate()
     DOCS, INTENTS = load_corpus()
     return len(DOCS)
 
@@ -794,6 +799,32 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
 
         if score >= 0.16:
             scored.append((doc, score))
+
+    # Fang : recherche phonétique + BM25 fusionnés (RRF) sur les FAQ linguiste.
+    # Un résultat confiant vaut canned (score ≥ 1.0) même si le recouvrement
+    # lexical exact a échoué (STT qui écrit « oué » pour « wué »).
+    if language == "fang":
+        from app import fang_search
+
+        for hit in fang_search.rank(query, DOCS, limit=3):
+            if not hit.confident:
+                break
+            doc = next(
+                (d for d in DOCS if d.source_type == "faq_lexicon" and d.doc_id == hit.faq_id),
+                None,
+            )
+            if doc is None or not doc.content_fang.strip():
+                continue
+            # Confiant = en tête : au-dessus du meilleur score lexical des FAQ fang,
+            # sinon un recouvrement grossier sur une autre FAQ garderait la main.
+            best_native = max((sc for d, sc in scored if d.content_fang.strip()), default=0.0)
+            fused_score = max(1.0 + 2.0 * hit.fused, best_native + 0.3)
+            for i, (d, sc) in enumerate(scored):
+                if d is doc:
+                    scored[i] = (d, max(sc, fused_score))
+                    break
+            else:
+                scored.append((doc, fused_score))
 
     # Si aucun doc boosté mais intents trouvés : ramener les meilleurs docs de ces intents.
     if not scored and top_intents:

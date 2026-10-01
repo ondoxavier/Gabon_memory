@@ -84,7 +84,18 @@ python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --preview 12500   #
 
 ## Mesure de la chaîne vocale
 
-`scripts/voice_fang/measure_recognition.py` rejoue chaque prise de `questions.csv` : texte dit → détection de langue → FAQ retrouvée → réponse audio disponible, et écrit `mesure_reconnaissance.csv`. Avec `--stt`, le WAV passe d'abord par le STT configuré (clé API dans `api/.env`). Mesure du 1er octobre 2026 en mode texte : 15 prises sur 16 retrouvent la bonne FAQ en premier, 9 sur 16 sont détectées comme fang par `detect_language` (la sélection de langue dans l'interface contourne cette détection).
+`scripts/voice_fang/measure_recognition.py` rejoue chaque prise de `questions.csv` : texte dit → détection de langue → FAQ retrouvée → réponse audio disponible, et écrit `mesure_reconnaissance.csv`. Options : `--stt` (le WAV passe par le STT configuré, clé dans `.env`), `--noise` (transcripts perturbés façon STT, à défaut de clé), `--no-phonetic` (recouvrement lexical seul, mesure « avant »), `--index-takes 0` (prises cabine hors index, mesure honnête).
+
+Recherche fang : `api/app/fang_search.py` classe les FAQ linguiste sur trois canaux BM25 (mots, clé phonétique à la française, trigrammes phonétiques) fusionnés par RRF ; un résultat n'est servi en canned que s'il est en tête avec une preuve lexicale (deux mots forts, ou un mot long hors mots faibles). Les prises du jeu `exemple` entrent dans l'index ; le jeu `test` reste à l'écart.
+
+Mesure du 1er octobre 2026, bonne FAQ en premier sur 16 prises :
+
+| Mode | Lexical seul | Fusion, prises hors index | Fusion, prises dans l'index |
+|---|---|---|---|
+| transcripts exacts | 15 | 15 | 16 |
+| transcripts perturbés | 14 | 15 | 16 |
+
+La détection automatique de langue reste à 9 prises sur 16 ; la sélection du fang dans l'interface la contourne.
 
 ## Réponses synthétisées et voix alignée
 

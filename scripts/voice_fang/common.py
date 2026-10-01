@@ -54,8 +54,8 @@ def speaker_dirs() -> list[Path]:
     for child in sorted(WAV_ROOT.iterdir()):
         if not child.is_dir() or child.name.startswith("."):
             continue
-        # Dossiers du lot 1 (ayem_*, clients_*, synth_*) : suivis par lot1_*.py, pas par le manifeste.
-        if child.name.startswith(("ayem_", "clients_", "synth_")):
+        # Dossiers du lot 1 (ayem_*, clients_*, synth_*, preview) : suivis par lot1_*.py, pas par le manifeste.
+        if child.name.startswith(("ayem_", "clients_", "synth_", "preview")):
             continue
         found.append(child)
     return found

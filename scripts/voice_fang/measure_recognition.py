@@ -40,6 +40,16 @@ try:
 except ImportError:  # pragma: no cover
     pass
 
+import os  # noqa: E402
+
+_pre = argparse.ArgumentParser(add_help=False)
+_pre.add_argument("--no-phonetic", action="store_true")
+_pre.add_argument("--index-takes", choices=["0", "1"], default="1")
+_pre_args, _ = _pre.parse_known_args()
+if _pre_args.no_phonetic:
+    os.environ["FANG_PHONETIC_SEARCH"] = "0"
+os.environ["FANG_INDEX_TAKES"] = _pre_args.index_takes
+
 from app import canned_audio  # noqa: E402
 from app.knowledge import reload_docs, search  # noqa: E402
 from app.language import detect_language  # noqa: E402
@@ -49,6 +59,23 @@ FIELDS = [
     "question_id", "faq_id", "speaker_id", "jeu", "mode", "texte", "langue_detectee",
     "faq_top", "score_top", "rang", "reponse_audio", "moteur_stt",
 ]
+
+
+# Confusions typiques du STT générique sur le fang (orthographe à la française).
+_ASR_NOISE = (
+    ("wué", "oué"), ("wè", "oué"), ("mwann", "mouane"), ("mwaan", "mouane"), ("mwan", "mouan"),
+    ("lôme", "lomé"), ("yè", "yé"), ("tant yè", "tantié"), ("kà", "ka"), ("tuii", "toui"),
+    ("ngue", "ngué"), ("gue-ki", "guéki"), ("yaan", "yan"), ("kùmù", "koumou"), ("sôme", "somé"),
+    ("ne tant", "n'étant"), ("a-ne", "ané"), ("o-ne", "oné"), ("dzo", "zo"), ("ye", "yé"),
+)
+
+
+def asr_noise(text: str) -> str:
+    """Perturbation déterministe imitant le STT : à défaut de clé STT, mesure la robustesse."""
+    out = text
+    for a, b in _ASR_NOISE:
+        out = out.replace(a, b)
+    return out
 
 
 def _rank(hits, faq_id: str) -> int:
@@ -108,6 +135,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--langue", default="fang", choices=["fang", "punu"])
     ap.add_argument("--stt", action="store_true", help="transcrire les WAV (clé API requise)")
+    ap.add_argument("--noise", action="store_true", help="mode supplémentaire : transcripts perturbés façon STT")
+    ap.add_argument("--no-phonetic", action="store_true", help="désactiver la fusion phonétique (mesure avant)")
+    ap.add_argument("--index-takes", choices=["0", "1"], default="1", help="0 = prises cabine hors index (mesure honnête)")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
@@ -124,6 +154,10 @@ def main() -> int:
     for r in rows:
         said = r.get("transcript") or r.get("consigne_natif") or ""
         results.append(_evaluate(r, said, "transcript", args.langue))
+    if args.noise:
+        for r in rows:
+            said = r.get("transcript") or r.get("consigne_natif") or ""
+            results.append(_evaluate(r, asr_noise(said), "noise", args.langue))
     if args.stt:
         from app.voice import transcribe_audio
 
@@ -150,7 +184,9 @@ def main() -> int:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
         w.writerows(results)
-    print(f"{len(rows)} prises évaluées le {date.today().isoformat()} → {out.relative_to(ROOT)}")
+    mode = ("sans" if args.no_phonetic else "avec") + " fusion phonétique, prises " + ("dans" if args.index_takes == "1" else "hors") + " index"
+    shown = out.relative_to(ROOT) if out.is_relative_to(ROOT) else out
+    print(f"{len(rows)} prises évaluées le {date.today().isoformat()} ({mode}) → {shown}")
     _summary(results, args.langue)
     return 0
 
