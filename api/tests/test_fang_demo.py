@@ -431,3 +431,53 @@ def test_a_fiche_can_name_its_own_audio(tmp_path, monkeypatch):
     finally:
         monkeypatch.undo()
         fang_demo.reload_fang_demo()
+
+
+# --- Obiang, personnage secondaire -----------------------------------------
+
+OBIANG = "obiang_presentation"
+
+
+def _obiang() -> fang_demo.FangEntry:
+    for entry in fang_demo.reload_fang_demo():
+        if entry.audio_id == OBIANG:
+            return entry
+    pytest.skip("la fiche Obiang n'est pas dans le corpus")
+
+
+@pytest.mark.parametrize(
+    "dit", ["Mbolo Obiang", "mbolo obiang", "Obiang", "Mbolo Obiang !", "obiang ?"]
+)
+def test_naming_obiang_triggers_his_presentation(dit: str):
+    entry = fang_demo.match_entry(dit)
+    assert entry is not None, dit
+    assert entry.audio_id == OBIANG, dit
+
+
+@pytest.mark.parametrize("dit", ["Mbolo", "Mbolo we", "Akiba", "Mbolo abui"])
+def test_a_bare_greeting_does_not_summon_obiang(dit: str):
+    """Une salutation va à Ayem. Seul le nom appelle Obiang."""
+    entry = fang_demo.match_entry(dit)
+    assert entry is None or entry.audio_id != OBIANG, dit
+
+
+def test_obiang_answers_in_fang_with_his_own_recording():
+    entry = _obiang()
+    wav = fang_demo.recorded_wav(entry)
+    assert wav is not None and wav.name == f"{OBIANG}.wav"
+    out = _chat_with_audio(entry.question)
+    assert out.engine == "fang-cabine-wav"
+    assert out.message == entry.answer
+    assert base64.b64decode(out.audio_base64) == wav.read_bytes()
+
+
+def test_obiang_keeps_his_name_out_of_the_translated_questions():
+    """Le nom est la clé : le répéter en fr/en le ferait filtrer.
+
+    Ce test garde la trace du piège, pour qu'une relecture bien intentionnée
+    ne « complète » pas les questions françaises avec le nom du personnage.
+    """
+    fiche = next(c for c in CASES if c.get("audio_id") == OBIANG)
+    for champ in ("question_fr", "question_en"):
+        assert "obiang" not in (fiche.get(champ) or "").lower(), champ
+    assert "obiang" in fiche["question_fang"].lower()
