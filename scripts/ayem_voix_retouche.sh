@@ -8,11 +8,12 @@
 # élaborées sonnaient plus nettes mais abîmaient les consonnes fang.
 #
 # Les fichiers produits ne doivent JAMAIS servir à entraîner quoi que ce soit :
-# PROTOCOL.md exige de l'audio humain. D'où le dossier séparé.
+# PROTOCOL.md exige de l'audio humain. D'où le dossier séparé — et sous api/,
+# pour que le Dockerfile les embarque (COPY data ./data).
 set -euo pipefail
 
 SRC="${1:-data/cabine/wav}"
-DST="${2:-data/ayem_voix}"
+DST="${2:-api/data/ayem_voix}"
 PITCH="${AYEM_VOICE_PITCH:-1.40}"
 FFMPEG="${FFMPEG:-ffmpeg}"
 
