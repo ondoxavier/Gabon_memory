@@ -62,7 +62,7 @@ def outbound_trust_env() -> bool:
     """httpx doit-il respecter HTTP(S)_PROXY / ALL_PROXY ?
 
     Par défaut non : les VPN locaux (SOCKS) provoquent souvent des 403
-    (ElevenLabs, Mistral, OpenRouter) et cassent Gemini. Opt-in :
+    (Mistral, OpenRouter) et cassent Gemini. Opt-in :
     OUTBOUND_TRUST_ENV=1 ou LIVE_WS_USE_PROXY=1.
     """
     for name in ("OUTBOUND_TRUST_ENV", "LIVE_WS_USE_PROXY"):

@@ -49,12 +49,13 @@ def test_fang_poc_file_has_demo_script():
     assert any(s.get("expect") == "escalate" for s in obone)
 
 
-def test_coerce_keeps_fang(monkeypatch):
-    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+def test_coerce_keeps_fang():
     assert coerce_llm_language("fang") == "fang"
     assert coerce_llm_language("punu") == "fr"
-    assert tts_language("fang") == "fr"
+    # « fang » déclenche la respellisation avant synthèse ; les autres
+    # vernaculaires n'ont pas de corpus et repassent en français.
+    assert tts_language("fang") == "fang"
+    assert tts_language("punu") == "fr"
 
 
 def test_live_prompt_asks_fang_reply():

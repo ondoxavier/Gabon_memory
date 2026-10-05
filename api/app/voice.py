@@ -14,7 +14,7 @@ import httpx
 
 from app.deps import httpx_client_kwargs
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
-from app.language import fang_stt_configured, fang_tts_configured
+from app.language import fang_stt_configured
 
 logger = logging.getLogger(__name__)
 
@@ -286,108 +286,6 @@ def transcribe_audio(
     return text, engine
 
 
-def elevenlabs_configured() -> bool:
-    return bool(_env("ELEVENLABS_API_KEY") and _env("ELEVENLABS_VOICE_ID"))
-
-
-def elevenlabs_voice_id(language: str = "fr") -> str:
-    """Voix clonée : ntumu si `ELEVENLABS_FANG_VOICE_ID`, sinon voix FR Ayem."""
-    if language == "fang":
-        return _env("ELEVENLABS_FANG_VOICE_ID") or _env("ELEVENLABS_VOICE_ID")
-    return _env("ELEVENLABS_VOICE_ID")
-
-
-def elevenlabs_voice_settings() -> dict:
-    """Réglages voix UNIQUES (turn + live).
-
-    Compromis assumé : une stabilité proche de 1 supprime la variation de
-    timbre mais rend la diction plate et robotique. Le va-et-vient de voix
-    venait en réalité du repli sur la voix Gemini, corrigé côté Live. On peut
-    donc revenir dans la plage naturelle (stabilité ~0,5) et rendre un peu de
-    style, ce qui donne du souffle et de l'intonation humaine.
-    """
-
-    def _f(name: str, default: str) -> float:
-        try:
-            return float(_env(name, default) or default)
-        except ValueError:
-            return float(default)
-
-    return {
-        "stability": _f("ELEVENLABS_STABILITY", "0.5"),
-        "similarity_boost": _f("ELEVENLABS_SIMILARITY", "0.85"),
-        "style": _f("ELEVENLABS_STYLE", "0.22"),
-        "use_speaker_boost": True,
-    }
-
-
-def elevenlabs_model() -> str:
-    """Modèle de synthèse (turn + live).
-
-    « turbo_v2_5 » plutôt que « flash_v2_5 » : ~200 ms de latence en plus par
-    phrase, mais une intonation nettement plus humaine. Le regroupement des
-    phrases côté Live absorbe ce surcoût.
-    """
-    return (_env("ELEVENLABS_MODEL", "eleven_turbo_v2_5") or "eleven_turbo_v2_5").strip()
-
-
-def _elevenlabs_seed() -> int | None:
-    """Graine fixe par défaut : deux réponses identiques sonnent identiques."""
-    raw = _env("ELEVENLABS_SEED", "20260805")
-    if not raw:
-        return None
-    try:
-        return int(raw)
-    except ValueError:
-        return None
-
-
-def synthesize_elevenlabs(text: str, language: str = "fr") -> tuple[bytes, str, str]:
-    """TTS voix clonée ElevenLabs. Retourne (mp3_bytes, mime, engine)."""
-    key = _env("ELEVENLABS_API_KEY")
-    voice_id = elevenlabs_voice_id(language)
-    if not key or not voice_id:
-        raise RuntimeError("ELEVENLABS_API_KEY/ELEVENLABS_VOICE_ID manquant pour le TTS")
-
-    model = elevenlabs_model()
-    spoken = for_tts(text, language)
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
-    body: dict = {
-        "text": spoken,
-        "model_id": model,
-        "voice_settings": elevenlabs_voice_settings(),
-    }
-    if language == "en":
-        body["language_code"] = "en"
-    elif language != "fang":
-        body["language_code"] = "fr"
-    seed = _elevenlabs_seed()
-    if seed is not None:
-        body["seed"] = seed
-
-    last_exc: Exception | None = None
-    for attempt in range(2):
-        try:
-            with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
-                res = client.post(
-                    url,
-                    params={"output_format": "mp3_44100_128"},
-                    headers={"xi-api-key": key, "Accept": "audio/mpeg"},
-                    json=body,
-                )
-                res.raise_for_status()
-                mp3 = res.content
-            if not mp3:
-                raise RuntimeError("ElevenLabs TTS: réponse audio vide")
-            return mp3, "audio/mpeg", "elevenlabs_tts"
-        except Exception as exc:  # noqa: BLE001
-            last_exc = exc
-            if attempt == 0:
-                logger.warning("ElevenLabs TTS tentative 1 échouée, retry: %s", exc)
-    raise RuntimeError(f"ElevenLabs TTS indisponible: {last_exc}")
-
-
 def gemini_speak_prompt(spoken: str, language: str) -> str:
     """Consigne Gemini TTS. Jamais « lis en français » quand language=fang."""
     if language == "en":
@@ -549,37 +447,9 @@ def wav_file_b64(path: Path) -> dict:
     }
 
 
-def elevenlabs_for(language: str) -> bool:
-    """Passer par la voix clonée sur ce tour ?
-
-    En fang, seulement si une voix fang existe. La voix clonée par défaut est
-    celle d'Ayem **en français** : la laisser lire du fang lui fait prononcer
-    la langue avec une phonétique française, sous l'identité vocale d'Ayem —
-    ce qui donne à entendre une prononciation fausse avec l'autorité de la
-    bonne voix. Sans clone ntumu, la voix native Gemini prend le relais.
-
-    `live_use_elevenlabs()` applique déjà cette règle au mode Live ; le tour
-    vocal s'y aligne, faute de quoi les deux chemins ne sonnent pas pareil.
-    """
-    if (language or "").strip().lower() == "fang":
-        return fang_tts_configured()
-    return elevenlabs_configured()
-
-
 def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
     if not enabled or not text.strip():
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "none"}
-
-    if elevenlabs_for(language):
-        try:
-            audio, mime, engine = synthesize_elevenlabs(text, language)
-            return {
-                "audio_base64": base64.b64encode(audio).decode("ascii"),
-                "audio_mime": mime,
-                "tts_engine": engine,
-            }
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("ElevenLabs TTS indisponible, repli Gemini: %s", exc)
 
     try:
         wav, mime, engine = synthesize_speech(text, language)

@@ -57,7 +57,7 @@ Service dédié du même projet Railway, construit depuis `api/` avec `Dockerfil
 | `TELEPHONY_LANGUAGE`, `TELEPHONY_DEMO_USER_ID` | Langue de décroché, compte démo pour un appelant hors sandbox |
 | `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL` | Session vocale |
 | `SOCLE_API_URL`, `SOCLE_SERVICE_KEY` | Références `${{api.…}}` vers le service `api` pour ouvrir les réclamations |
-| `GROQ_*`, `CEREBRAS_*`, `MISTRAL_*`, `ELEVENLABS_*` | Références `${{api.…}}` : fournisseurs du pipeline de repli |
+| `GROQ_*`, `CEREBRAS_*`, `MISTRAL_*` | Références `${{api.…}}` : fournisseurs du pipeline de repli |
 | `OPENAI_API_KEY` | Optionnel : active le palier temps réel OpenAI |
 | `TELEPHONY_THINKING_SOUND`, `TELEPHONY_STALL_SECONDS` | Son de réflexion et délai de bascule (voir `api/.env.example`) |
 

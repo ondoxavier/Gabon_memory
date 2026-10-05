@@ -1,9 +1,10 @@
 """Q/R fang figées, pilotées par `knowledge/test_fang.json`.
 
-La voix clonée ElevenLabs a été entraînée sur la prononciation exacte des
-`content_fang` du corpus : on ne laisse donc pas le LLM les paraphraser, et on
-ne passe pas non plus par `detect_language()` (peu fiable sur un tour fang
-court). Le routage vit ici plutôt qu'en dur dans `assistant.py` : ajouter une
+Aucun moteur de synthèse ne prononce correctement le fang : la seule voix
+juste est celle des prises de cabine. On ne laisse donc pas le LLM paraphraser
+les `content_fang` — le texte servi doit être exactement celui qui a été
+enregistré — et on ne passe pas non plus par `detect_language()` (peu fiable
+sur un tour fang court). Le routage vit ici plutôt qu'en dur dans `assistant.py` : ajouter une
 fiche au JSON suffit à l'ajouter à la démo, sans toucher au code.
 
 Deux corpus fang coexistent volontairement — ne pas « réconcilier » :

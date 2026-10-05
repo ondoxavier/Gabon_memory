@@ -490,7 +490,7 @@ export default function AssistantStage({ notify }: Props) {
           notify(msg);
           void (async () => {
             await stopLive();
-            // Fallback produit : mode tour (voix femme ElevenLabs / Gemini Aoede).
+            // Fallback produit : mode tour (voix femme Gemini Aoede).
             setVoiceMode("turn");
             setStatus("Live indisponible — mode tour (voix Ayem)");
           })();
