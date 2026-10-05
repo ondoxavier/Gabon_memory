@@ -43,7 +43,7 @@ export default function HomeModule({ displayName, onUnreadChange }: { displayNam
 
   return (
     <>
-      {balance?.simulated && <SandboxBadge />}
+      {(balance?.simulated || insights?.simulated) && <SandboxBadge />}
       <div className="hero moov-hero">
         <div>
           <p className="eyebrow">BONJOUR {displayName.split(" ")[0].toUpperCase()}</p>

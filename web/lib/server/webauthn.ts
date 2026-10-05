@@ -1,5 +1,6 @@
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
+import type { WebAuthnCredential } from "@prisma/client";
 import { db } from "./db";
 import { audit } from "./audit";
 
@@ -26,7 +27,7 @@ export async function registrationOptions(phone: string, displayName?: string) {
     rpName, rpID, userName: phone, userDisplayName: displayName || phone,
     userID: new TextEncoder().encode(user.id),
     attestationType: "none",
-    excludeCredentials: credentials.map(item => ({ id: item.credentialId, transports: item.transports as AuthenticatorTransport[] })),
+    excludeCredentials: credentials.map((item: WebAuthnCredential) => ({ id: item.credentialId, transports: item.transports as AuthenticatorTransport[] })),
     authenticatorSelection: { residentKey: "preferred", userVerification: "required", authenticatorAttachment: "platform" },
   });
   await rememberChallenge(user.id, "REGISTRATION", options.challenge);
@@ -56,7 +57,7 @@ export async function verifyRegistration(phone: string, response: RegistrationRe
 export async function authenticationOptions(phone: string, context?: Record<string, unknown>) {
   const user = await db().user.findUniqueOrThrow({ where: { phone }, include: { credentials: { where: { revokedAt: null } } } });
   if (!user.credentials.length) throw new Error("Aucune passkey enregistrée pour ce compte.");
-  const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: user.credentials.map(item => ({ id: item.credentialId, transports: item.transports as AuthenticatorTransport[] })) });
+  const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: user.credentials.map((item: WebAuthnCredential) => ({ id: item.credentialId, transports: item.transports as AuthenticatorTransport[] })) });
   await rememberChallenge(user.id, "AUTHENTICATION", options.challenge, context);
   return { options, userId: user.id };
 }

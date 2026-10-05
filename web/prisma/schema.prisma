@@ -341,3 +341,15 @@ model AuditEvent {
 
   @@index([createdAt])
 }
+
+// Empêche le rejeu d'un confirmationToken : le jti est marqué consommé dès la
+// première vérification réussie, indépendamment de la clé d'idempotence
+// fournie par le client pour l'opération elle-même.
+model ConsumedConfirmationToken {
+  jti        String   @id
+  userId     String
+  consumedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+}
