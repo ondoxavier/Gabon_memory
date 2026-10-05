@@ -481,3 +481,24 @@ def test_obiang_keeps_his_name_out_of_the_translated_questions():
     for champ in ("question_fr", "question_en"):
         assert "obiang" not in (fiche.get(champ) or "").lower(), champ
     assert "obiang" in fiche["question_fang"].lower()
+
+
+def test_whisper_spelling_of_the_name_still_reaches_obiang():
+    """Whisper écrit « Obiang » en « O bien » : même son, deux graphies.
+
+    Transcription réelle de l'enregistrement de présentation. Sans équivalence
+    des nasales françaises, le déclencheur d'Obiang marchait au clavier et
+    ratait à la voix — c'est-à-dire là où il sert.
+    """
+    entendu = "Mbolo, O bien, Ma yé lana wami silim sisewa kouma yem, Amour mwane."
+    entry = fang_demo.match_entry(entendu)
+    assert entry is not None and entry.audio_id == OBIANG
+
+
+@pytest.mark.parametrize(
+    "graphie", ["obiang", "o bien", "obien", "obiam", "o biang"]
+)
+def test_nasal_spellings_of_the_name_converge(graphie: str):
+    a = fang_demo._nasal(fang_demo._phonetic_line("obiang"))
+    b = fang_demo._nasal(fang_demo._phonetic_line(graphie))
+    assert a == b, f"obiang -> {a} ; {graphie} -> {b}"

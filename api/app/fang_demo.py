@@ -193,6 +193,23 @@ def _phonetic(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", t)
 
 
+def _nasal(form: str) -> str:
+    """Écrase les nasales françaises sur un seul symbole.
+
+    « an », « am », « en », « em », « ang » notent le même son, « in » et « im »
+    un autre. Whisper transcrit le nom « Obiang » en « O bien » : même son, deux
+    graphies, et sans cette équivalence le déclencheur d'Obiang rate à la voix.
+
+    Appliquée comme *seconde* forme et non comme règle de base : seule, elle
+    casse FQ-031, dont la clé « ngue macoumou » devient « iNgemakumu » quand le
+    STT coupe « yenge ma kùmù ». Comparer les deux formes garde les deux.
+    """
+    form = re.sub(r"(a|e)n[gq]?(?![aeiou])", "N", form)
+    form = re.sub(r"(a|e)m(?![aeiou])", "N", form)
+    form = re.sub(r"i[nm](?![aeiou])", "N", form)
+    return re.sub(r"(.)+", r"", form)
+
+
 def _phonetic_line(text: str) -> str:
     """Énoncé entier en phonétique, espaces retirés.
 
@@ -378,13 +395,18 @@ def match_entry(text: str) -> FangEntry | None:
     line = _phonetic_line(text)
     if not line:
         return None
+    line_nasal = _nasal(line)
 
     best_score = 0
     best: FangEntry | None = None
     for entry in entries():
         # Une clé longue reconnue pèse plus qu'une clé courte : une coïncidence
-        # de quatre lettres arrive, une de dix n'arrive pas.
-        score = sum(len(c) for c in entry.chunks if c in line)
+        # de quatre lettres arrive, une de dix n'arrive pas. Une clé compte dès
+        # qu'elle se retrouve sous l'une des deux formes.
+        score = sum(
+            len(c) for c in entry.chunks
+            if c in line or _nasal(c) in line_nasal
+        )
         required = min(_MIN_SCORE, sum(len(c) for c in entry.chunks))
         if score >= required and score > best_score:
             best_score = score
