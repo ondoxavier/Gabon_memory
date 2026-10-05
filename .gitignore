@@ -51,6 +51,9 @@ docs/.pptx-assets/
 data/cabine/wav/**/*.wav
 # Prises brutes sorties du dictaphone, avant conversion vers data/cabine/wav/
 audio/
+# Voix de lecture : prises retouchées servies au client. Dérivées des WAV de
+# cabine, donc reproductibles ; hors du jeu d'entraînement par construction.
+data/ayem_voix/
 data/cabine/synth/
 data/cabine/whisper_train.jsonl
 data/cabine/tts_clone_recipe.json

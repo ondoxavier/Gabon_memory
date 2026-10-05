@@ -263,8 +263,11 @@ def test_wav_root_follows_the_override(tmp_path, monkeypatch):
 def test_wav_root_is_none_when_the_override_is_wrong(tmp_path, monkeypatch):
     """Un chemin faux ne doit pas retomber en silence sur une autre disposition."""
     monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "absent"))
+    monkeypatch.setenv("AYEM_VOICE_DIR", str(tmp_path / "absent"))
     assert fang_demo.wav_root() is None
-    assert fang_demo.cabine_status() == {"root": "", "wav": 0, "speakers": []}
+    etat = fang_demo.cabine_status()
+    assert (etat["root"], etat["wav"], etat["speakers"]) == ("", 0, [])
+    assert etat["voix_lecture"] == {"root": "", "wav": 0, "speakers": []}
 
 
 def test_both_layouts_are_searched():
@@ -287,7 +290,7 @@ def test_health_reports_whether_recordings_were_found():
 
     payload = TestClient(app).get("/api/health").json()
     assert "cabine" in payload
-    assert set(payload["cabine"]) == {"root", "wav", "speakers"}
+    assert set(payload["cabine"]) == {"root", "wav", "speakers", "voix_lecture"}
 
 
 # --- Non-ingérence dans le corpus amont ------------------------------------
@@ -337,3 +340,58 @@ def test_upstream_french_is_not_hijacked():
         and fang_demo.match_entry(f["question_fr"])
     ]
     assert not fuites, "\n".join(fuites)
+
+
+# --- Voix de lecture retouchée ---------------------------------------------
+
+def test_playback_voice_wins_over_the_human_take(tmp_path, monkeypatch):
+    """La voix retouchée est servie au client ; l'original reste la référence."""
+    humain = tmp_path / "cabine" / "speaker_a"
+    retouche = tmp_path / "voix" / "speaker_a"
+    humain.mkdir(parents=True)
+    retouche.mkdir(parents=True)
+    (humain / "fq_fang_999_a.wav").write_bytes(b"HUMAIN")
+    (retouche / "fq_fang_999_a.wav").write_bytes(b"RETOUCHE")
+
+    monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "cabine"))
+    monkeypatch.setenv("AYEM_VOICE_DIR", str(tmp_path / "voix"))
+    entry = fang_demo.FangEntry(
+        title="t", question="q", answer="a", chunks=frozenset({"xxxx"}),
+        audio_id="fq_fang_999_a",
+    )
+    assert fang_demo.recorded_wav(entry).read_bytes() == b"RETOUCHE"
+
+
+def test_human_take_is_served_when_the_retouch_is_missing(tmp_path, monkeypatch):
+    """Une fiche que la retouche ne couvre pas doit rester audible."""
+    humain = tmp_path / "cabine" / "speaker_a"
+    humain.mkdir(parents=True)
+    (humain / "fq_fang_998_a.wav").write_bytes(b"HUMAIN")
+    (tmp_path / "voix" / "speaker_a").mkdir(parents=True)
+
+    monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "cabine"))
+    monkeypatch.setenv("AYEM_VOICE_DIR", str(tmp_path / "voix"))
+    entry = fang_demo.FangEntry(
+        title="t", question="q", answer="a", chunks=frozenset({"xxxx"}),
+        audio_id="fq_fang_998_a",
+    )
+    assert fang_demo.recorded_wav(entry).read_bytes() == b"HUMAIN"
+
+
+def test_the_retouch_never_lands_in_the_training_tree():
+    """`PROTOCOL.md` : pas de synthèse comme source. Les deux racines diffèrent."""
+    voix, cabine = fang_demo.voice_root(), fang_demo.wav_root()
+    if voix is None or cabine is None:
+        pytest.skip("une des deux racines est absente ici")
+    assert voix != cabine
+    assert "cabine" not in voix.parts, voix
+
+
+def test_health_reports_both_voices():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    cabine = TestClient(app).get("/api/health").json()["cabine"]
+    assert "voix_lecture" in cabine
+    assert set(cabine["voix_lecture"]) == {"root", "wav", "speakers"}
