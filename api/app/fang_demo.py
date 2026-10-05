@@ -156,6 +156,11 @@ _SHARED = frozenset({
     "moov", "africa", "gabon", "telecom", "money", "airtel",
     "service", "client", "clients", "sms", "data", "internet",
     "fcfa", "xaf", "ussd",
+    # Salutations et remerciements fang : ils ouvrent n'importe quel tour et
+    # ne désignent donc aucune fiche. Sans cette exclusion, une fiche dont la
+    # seule clé serait « mbolo » répondrait à toute salutation — c'est arrivé
+    # en montant la présentation d'Obiang.
+    "mbolo", "mbolani", "mbole", "akiba", "akyba", "ayo", "mbote",
 })
 
 
@@ -266,8 +271,13 @@ def _build(
         # détourner un tour français.
         return None
 
+    # Une fiche peut nommer son audio explicitement. C'est nécessaire pour ce
+    # qui n'est pas une réponse de FAQ — la présentation d'un personnage, par
+    # exemple — dont l'identifiant ne se déduit d'aucun `faq_id`.
     faq_id = (case.get("faq_id") or "").strip()
-    audio_id = f"fq_fang_{faq_id.split('-')[-1]}_a" if faq_id else ""
+    audio_id = (case.get("audio_id") or "").strip()
+    if not audio_id and faq_id:
+        audio_id = f"fq_fang_{faq_id.split('-')[-1]}_a"
 
     return FangEntry(
         title=(case.get("title") or "").strip(),

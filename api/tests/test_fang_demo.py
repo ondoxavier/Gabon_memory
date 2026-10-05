@@ -128,8 +128,16 @@ def test_audio_id_matches_the_cabine_convention(entry: fang_demo.FangEntry):
 
     Trois chiffres pour une fiche du manifeste, deux pour un identifiant
     provisoire (« TF-02 ») : la longueur seule empêche la collision.
+
+    Une fiche peut aussi nommer son audio explicitement — la présentation d'un
+    personnage n'est pas une réponse de FAQ et ne dérive d'aucun `faq_id`. Ces
+    identifiants échappent à la convention, mais doivent rester des noms de
+    fichier sûrs : c'est un nom servi tel quel dans un chemin.
     """
-    assert re.fullmatch(r"fq_fang_\d{2,3}_a", entry.audio_id), entry.audio_id
+    if entry.audio_id.startswith("fq_fang_"):
+        assert re.fullmatch(r"fq_fang_\d{2,3}_a", entry.audio_id), entry.audio_id
+    else:
+        assert re.fullmatch(r"[a-z0-9_]{3,48}", entry.audio_id), entry.audio_id
 
 
 def test_no_audio_when_the_caller_does_not_want_it():
@@ -395,3 +403,31 @@ def test_health_reports_both_voices():
     cabine = TestClient(app).get("/api/health").json()["cabine"]
     assert "voix_lecture" in cabine
     assert set(cabine["voix_lecture"]) == {"root", "wav", "speakers"}
+
+
+def test_a_fiche_can_name_its_own_audio(tmp_path, monkeypatch):
+    """Un actif nommé — présentation de personnage — n'a pas de faq_id."""
+    fixture = tmp_path / "corpus.json"
+    fixture.write_text(json.dumps([{
+        "audio_id": "obiang_presentation",
+        "title": "Présentation d'Obiang",
+        # Le nom est LA clé du déclencheur : le répéter côté fr/en le ferait
+        # filtrer comme mot étranger, et il ne resterait que la salutation.
+        "question_fr": "Qui est le personnage qui parle fang ?",
+        "question_en": "Who is the character speaking Fang?",
+        "question_fang": "Mbolo Obiang",
+        "content_fr": "Obiang se présente.",
+        "content_fang": "Mbolo, Obiang.",
+    }], ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(fang_demo, "FIXTURE", fixture)
+    entries = fang_demo.reload_fang_demo()
+    try:
+        assert len(entries) == 1
+        assert entries[0].audio_id == "obiang_presentation"
+        # Le déclencheur porte sur le nom, pas sur la salutation : « Mbolo »
+        # seul ne doit pas suffire, sinon toute salutation fang l'appellerait.
+        assert fang_demo.match_entry("Mbolo Obiang") is entries[0]
+        assert fang_demo.match_entry("Mbolo") is None
+    finally:
+        monkeypatch.undo()
+        fang_demo.reload_fang_demo()
