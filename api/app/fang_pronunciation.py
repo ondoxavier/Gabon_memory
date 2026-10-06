@@ -6,7 +6,7 @@ Ce module les met au service de la voix :
 
 - `core_guide` / `pronunciation_guide` : guide syllabique injecté dans les
   consignes du modèle Live, qui lit sinon le fang avec une phonologie française ;
-- `spoken_form` : forme parlée envoyée au TTS (ElevenLabs), le texte affiché
+- `spoken_form` : forme parlée envoyée au TTS (Gemini), le texte affiché
   restant la graphie d'origine ;
 - `stt_prompt` : amorce Whisper construite depuis le lexique Moov Money.
 

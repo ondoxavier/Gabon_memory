@@ -4,5 +4,4 @@ livekit-agents[google]~=1.8.3
 # Repli quand Gemini Live ne répond plus : temps réel OpenAI, ou pipeline STT → LLM → TTS
 livekit-plugins-openai~=1.8.3
 livekit-plugins-groq~=1.8.3
-livekit-plugins-elevenlabs~=1.8.3
 livekit-plugins-silero~=1.8.3

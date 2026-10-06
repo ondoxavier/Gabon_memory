@@ -292,7 +292,7 @@ Appelant ──RTC/SIP──► Trunk (fournisseur ou opérateur) ──► Live
 | Élément | Détail |
 |---------|--------|
 | Processus | `scripts/run_telephony_agent.sh dev` (local) ou `start` (prod) ; **pas** dans Uvicorn |
-| Dépendances | `api/requirements-telephony.txt` (`livekit-agents[google]` + greffons OpenAI, Groq, ElevenLabs, Silero) |
+| Dépendances | `api/requirements-telephony.txt` (`livekit-agents[google]` + greffons OpenAI, Groq, Silero) |
 | Variables | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_AGENT_NAME`, `TELEPHONY_LANGUAGE`, `TELEPHONY_DEMO_USER_ID`, `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL` |
 | Dispatch | `LIVEKIT_AGENT_NAME` vide = le worker rejoint toute salle ; renseigné = la règle de dispatch doit citer ce nom |
 | Consignes | Prompt Live (`_system_instruction`) + addendum canal : pas d’écran, pas d’application, jamais de PIN, `*555#` après l’appel |
@@ -306,7 +306,7 @@ Appelant ──RTC/SIP──► Trunk (fournisseur ou opérateur) ──► Live
 |--------|------------|-----------------------|
 | 1. Gemini Live | modèle natif audio, une seule reconnexion (8 s), fenêtre de contexte glissante | erreur non récupérable (ex. code 1007 observé en appel réel) ou silence > `TELEPHONY_STALL_SECONDS` en réflexion |
 | 2. Temps réel OpenAI | si `OPENAI_API_KEY` | idem |
-| 3. Pipeline | Whisper (Groq → OpenAI → LiveKit) → LLM avec repli (Groq → Cerebras → Mistral → OpenAI → LiveKit) → ElevenLabs → OpenAI → LiveKit, VAD Silero | raccroché |
+| 3. Pipeline | Whisper (Groq → OpenAI → LiveKit) → LLM avec repli (Groq → Cerebras → Mistral → OpenAI → LiveKit) → OpenAI → LiveKit, VAD Silero | raccroché |
 
 À la reprise, Ayem s’excuse en une phrase et poursuit d’après l’historique. `app/telephony.py::fallback_plan` liste les fournisseurs disponibles d’après les clés présentes ; `scripts/sim_telephony_call.py` avec `GEMINI_LIVE_MODEL` invalide rejoue la bascule sans téléphone.
 

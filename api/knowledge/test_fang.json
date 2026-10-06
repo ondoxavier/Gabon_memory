@@ -128,5 +128,17 @@
     "content_fr": "Vérifiez le numéro et le montant. Si votre compte a été débité ou si le statut reste incertain, contactez l’assistance au 222 avec la référence de la transaction.",
     "content_en": "Check the number and the amount. If your account was debited or the status is unclear, contact support on 222 with the transaction reference.",
     "content_fang": "febe é numero wouè ya é montant wouè, fit 222 ne okoba ya conseiller"
+  },
+  {
+    "audio_id": "obiang_presentation",
+    "title": "Présentation d'Obiang",
+    "tags": "obiang personnage presentation mbolo moov money fang",
+    "source_type": "personnage",
+    "question_fr": "Qui est le personnage qui parle fang ?",
+    "question_en": "Who is the character speaking Fang?",
+    "question_fang": "Mbolo Obiang",
+    "content_fr": "Bonjour, je suis OBIANG, je réponds à toutes vos questions sur Moov Money.",
+    "content_en": "Hello, I am OBIANG, I answer all your questions about Moov Money.",
+    "content_fang": "Mbolo, me ne OBIANG, ma yelane ya wa mi sili mi se wa kumu ayem a MOOV MANEY"
   }
 ]

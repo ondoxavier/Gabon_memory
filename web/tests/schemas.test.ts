@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { gabonPhone, xafAmount } from "../lib/schemas/common";
 import { billSchema, transferSchema } from "../lib/schemas/payments";
 import { createTicketSchema } from "../lib/schemas/support";
-import { submitKycSchema } from "../lib/schemas/identity";
+import { kycActionLabel, submitKycSchema } from "../lib/schemas/identity";
 import { updateProfileSchema } from "../lib/schemas/account";
 
 describe("validation des entrées de domaine", () => {
@@ -43,6 +43,15 @@ describe("validation des entrées de domaine", () => {
     const base = { documentType: "CNI", identityFileName: "cni.jpg", addressFileName: "facture.pdf" };
     expect(() => submitKycSchema.parse(base)).toThrow();
     expect(submitKycSchema.parse({ ...base, sha256: "abc123" }).documentType).toBe("CNI");
+  });
+
+  it("propose toujours une action KYC visible, quel que soit le statut du dossier", () => {
+    expect(kycActionLabel("APPROVED")).toBe("Mettre à jour mon document d’identité");
+    expect(kycActionLabel("REJECTED")).toBe("Déposer un nouveau dossier");
+    expect(kycActionLabel("ACTION_REQUIRED")).toBe("Déposer un nouveau dossier");
+    expect(kycActionLabel("PENDING_REVIEW")).toBe("Ajouter / Vérifier un document");
+    expect(kycActionLabel("OCR_COMPLETE")).toBe("Ajouter / Vérifier un document");
+    expect(kycActionLabel("DRAFT")).toBe("Ajouter / Vérifier un document");
   });
 
   it("autorise le français, l’anglais et le fang", () => {

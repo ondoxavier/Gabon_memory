@@ -128,8 +128,16 @@ def test_audio_id_matches_the_cabine_convention(entry: fang_demo.FangEntry):
 
     Trois chiffres pour une fiche du manifeste, deux pour un identifiant
     provisoire (« TF-02 ») : la longueur seule empêche la collision.
+
+    Une fiche peut aussi nommer son audio explicitement — la présentation d'un
+    personnage n'est pas une réponse de FAQ et ne dérive d'aucun `faq_id`. Ces
+    identifiants échappent à la convention, mais doivent rester des noms de
+    fichier sûrs : c'est un nom servi tel quel dans un chemin.
     """
-    assert re.fullmatch(r"fq_fang_\d{2,3}_a", entry.audio_id), entry.audio_id
+    if entry.audio_id.startswith("fq_fang_"):
+        assert re.fullmatch(r"fq_fang_\d{2,3}_a", entry.audio_id), entry.audio_id
+    else:
+        assert re.fullmatch(r"[a-z0-9_]{3,48}", entry.audio_id), entry.audio_id
 
 
 def test_no_audio_when_the_caller_does_not_want_it():
@@ -263,8 +271,11 @@ def test_wav_root_follows_the_override(tmp_path, monkeypatch):
 def test_wav_root_is_none_when_the_override_is_wrong(tmp_path, monkeypatch):
     """Un chemin faux ne doit pas retomber en silence sur une autre disposition."""
     monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "absent"))
+    monkeypatch.setenv("AYEM_VOICE_DIR", str(tmp_path / "absent"))
     assert fang_demo.wav_root() is None
-    assert fang_demo.cabine_status() == {"root": "", "wav": 0, "speakers": []}
+    etat = fang_demo.cabine_status()
+    assert (etat["root"], etat["wav"], etat["speakers"]) == ("", 0, [])
+    assert etat["voix_lecture"] == {"root": "", "wav": 0, "speakers": []}
 
 
 def test_both_layouts_are_searched():
@@ -287,7 +298,7 @@ def test_health_reports_whether_recordings_were_found():
 
     payload = TestClient(app).get("/api/health").json()
     assert "cabine" in payload
-    assert set(payload["cabine"]) == {"root", "wav", "speakers"}
+    assert set(payload["cabine"]) == {"root", "wav", "speakers", "voix_lecture"}
 
 
 # --- Non-ingérence dans le corpus amont ------------------------------------
@@ -337,3 +348,157 @@ def test_upstream_french_is_not_hijacked():
         and fang_demo.match_entry(f["question_fr"])
     ]
     assert not fuites, "\n".join(fuites)
+
+
+# --- Voix de lecture retouchée ---------------------------------------------
+
+def test_playback_voice_wins_over_the_human_take(tmp_path, monkeypatch):
+    """La voix retouchée est servie au client ; l'original reste la référence."""
+    humain = tmp_path / "cabine" / "speaker_a"
+    retouche = tmp_path / "voix" / "speaker_a"
+    humain.mkdir(parents=True)
+    retouche.mkdir(parents=True)
+    (humain / "fq_fang_999_a.wav").write_bytes(b"HUMAIN")
+    (retouche / "fq_fang_999_a.wav").write_bytes(b"RETOUCHE")
+
+    monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "cabine"))
+    monkeypatch.setenv("AYEM_VOICE_DIR", str(tmp_path / "voix"))
+    entry = fang_demo.FangEntry(
+        title="t", question="q", answer="a", chunks=frozenset({"xxxx"}),
+        audio_id="fq_fang_999_a",
+    )
+    assert fang_demo.recorded_wav(entry).read_bytes() == b"RETOUCHE"
+
+
+def test_human_take_is_served_when_the_retouch_is_missing(tmp_path, monkeypatch):
+    """Une fiche que la retouche ne couvre pas doit rester audible."""
+    humain = tmp_path / "cabine" / "speaker_a"
+    humain.mkdir(parents=True)
+    (humain / "fq_fang_998_a.wav").write_bytes(b"HUMAIN")
+    (tmp_path / "voix" / "speaker_a").mkdir(parents=True)
+
+    monkeypatch.setenv("CABINE_WAV_DIR", str(tmp_path / "cabine"))
+    monkeypatch.setenv("AYEM_VOICE_DIR", str(tmp_path / "voix"))
+    entry = fang_demo.FangEntry(
+        title="t", question="q", answer="a", chunks=frozenset({"xxxx"}),
+        audio_id="fq_fang_998_a",
+    )
+    assert fang_demo.recorded_wav(entry).read_bytes() == b"HUMAIN"
+
+
+def test_the_retouch_never_lands_in_the_training_tree():
+    """`PROTOCOL.md` : pas de synthèse comme source. Les deux racines diffèrent."""
+    voix, cabine = fang_demo.voice_root(), fang_demo.wav_root()
+    if voix is None or cabine is None:
+        pytest.skip("une des deux racines est absente ici")
+    assert voix != cabine
+    assert "cabine" not in voix.parts, voix
+
+
+def test_health_reports_both_voices():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    cabine = TestClient(app).get("/api/health").json()["cabine"]
+    assert "voix_lecture" in cabine
+    assert set(cabine["voix_lecture"]) == {"root", "wav", "speakers"}
+
+
+def test_a_fiche_can_name_its_own_audio(tmp_path, monkeypatch):
+    """Un actif nommé — présentation de personnage — n'a pas de faq_id."""
+    fixture = tmp_path / "corpus.json"
+    fixture.write_text(json.dumps([{
+        "audio_id": "obiang_presentation",
+        "title": "Présentation d'Obiang",
+        # Le nom est LA clé du déclencheur : le répéter côté fr/en le ferait
+        # filtrer comme mot étranger, et il ne resterait que la salutation.
+        "question_fr": "Qui est le personnage qui parle fang ?",
+        "question_en": "Who is the character speaking Fang?",
+        "question_fang": "Mbolo Obiang",
+        "content_fr": "Obiang se présente.",
+        "content_fang": "Mbolo, Obiang.",
+    }], ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(fang_demo, "FIXTURE", fixture)
+    entries = fang_demo.reload_fang_demo()
+    try:
+        assert len(entries) == 1
+        assert entries[0].audio_id == "obiang_presentation"
+        # Le déclencheur porte sur le nom, pas sur la salutation : « Mbolo »
+        # seul ne doit pas suffire, sinon toute salutation fang l'appellerait.
+        assert fang_demo.match_entry("Mbolo Obiang") is entries[0]
+        assert fang_demo.match_entry("Mbolo") is None
+    finally:
+        monkeypatch.undo()
+        fang_demo.reload_fang_demo()
+
+
+# --- Obiang, personnage secondaire -----------------------------------------
+
+OBIANG = "obiang_presentation"
+
+
+def _obiang() -> fang_demo.FangEntry:
+    for entry in fang_demo.reload_fang_demo():
+        if entry.audio_id == OBIANG:
+            return entry
+    pytest.skip("la fiche Obiang n'est pas dans le corpus")
+
+
+@pytest.mark.parametrize(
+    "dit", ["Mbolo Obiang", "mbolo obiang", "Obiang", "Mbolo Obiang !", "obiang ?"]
+)
+def test_naming_obiang_triggers_his_presentation(dit: str):
+    entry = fang_demo.match_entry(dit)
+    assert entry is not None, dit
+    assert entry.audio_id == OBIANG, dit
+
+
+@pytest.mark.parametrize("dit", ["Mbolo", "Mbolo we", "Akiba", "Mbolo abui"])
+def test_a_bare_greeting_does_not_summon_obiang(dit: str):
+    """Une salutation va à Ayem. Seul le nom appelle Obiang."""
+    entry = fang_demo.match_entry(dit)
+    assert entry is None or entry.audio_id != OBIANG, dit
+
+
+def test_obiang_answers_in_fang_with_his_own_recording():
+    entry = _obiang()
+    wav = fang_demo.recorded_wav(entry)
+    assert wav is not None and wav.name == f"{OBIANG}.wav"
+    out = _chat_with_audio(entry.question)
+    assert out.engine == "fang-cabine-wav"
+    assert out.message == entry.answer
+    assert base64.b64decode(out.audio_base64) == wav.read_bytes()
+
+
+def test_obiang_keeps_his_name_out_of_the_translated_questions():
+    """Le nom est la clé : le répéter en fr/en le ferait filtrer.
+
+    Ce test garde la trace du piège, pour qu'une relecture bien intentionnée
+    ne « complète » pas les questions françaises avec le nom du personnage.
+    """
+    fiche = next(c for c in CASES if c.get("audio_id") == OBIANG)
+    for champ in ("question_fr", "question_en"):
+        assert "obiang" not in (fiche.get(champ) or "").lower(), champ
+    assert "obiang" in fiche["question_fang"].lower()
+
+
+def test_whisper_spelling_of_the_name_still_reaches_obiang():
+    """Whisper écrit « Obiang » en « O bien » : même son, deux graphies.
+
+    Transcription réelle de l'enregistrement de présentation. Sans équivalence
+    des nasales françaises, le déclencheur d'Obiang marchait au clavier et
+    ratait à la voix — c'est-à-dire là où il sert.
+    """
+    entendu = "Mbolo, O bien, Ma yé lana wami silim sisewa kouma yem, Amour mwane."
+    entry = fang_demo.match_entry(entendu)
+    assert entry is not None and entry.audio_id == OBIANG
+
+
+@pytest.mark.parametrize(
+    "graphie", ["obiang", "o bien", "obien", "obiam", "o biang"]
+)
+def test_nasal_spellings_of_the_name_converge(graphie: str):
+    a = fang_demo._nasal(fang_demo._phonetic_line("obiang"))
+    b = fang_demo._nasal(fang_demo._phonetic_line(graphie))
+    assert a == b, f"obiang -> {a} ; {graphie} -> {b}"
