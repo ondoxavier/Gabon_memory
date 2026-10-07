@@ -113,6 +113,10 @@ def test_voice_turn_serves_canned_from_audio_choice(monkeypatch):
 
 def test_voice_turn_falls_back_to_transcription_when_unsure(monkeypatch):
     monkeypatch.setattr(audio_faq, "choose_faq", lambda raw, mime, lang: audio_faq.Choice("FQ-016", 0.3, "..."))
+    # Le secours par le LLM de rotation est testé à part ; ici on vérifie le repli transcription seul.
+    from app import text_faq
+
+    monkeypatch.setattr(text_faq, "enabled", lambda: False)
     seen: list[str] = []
 
     def fake_transcribe(raw, filename, language):  # noqa: ANN001

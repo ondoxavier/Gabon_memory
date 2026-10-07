@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+
+from app.logsafe import safe
 import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -207,7 +209,7 @@ def generate_text(system: str, user: str) -> LlmResult | None:
                 return LlmResult(text=text, provider=spec.name, model=spec.model)
         except Exception as exc:  # noqa: BLE001
             last_err = exc
-            logger.warning("LLM %s failed: %s", spec.name, exc)
+            logger.warning("LLM %s failed: %s", spec.name, safe(exc))
     if last_err:
-        logger.error("All LLM providers failed: %s", last_err)
+        logger.error("All LLM providers failed: %s", safe(last_err))
     return None

@@ -16,6 +16,7 @@ import httpx
 
 from app.deps import httpx_client_kwargs
 from app.gemini_models import candidate_models, should_switch_model
+from app.logsafe import safe
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
 from app.language import fang_stt_configured
 
@@ -577,5 +578,5 @@ def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
             "tts_engine": engine,
         }
     except Exception as exc:  # noqa: BLE001
-        logger.warning("TTS indisponible: %s", exc)
+        logger.warning("TTS indisponible: %s", safe(exc))
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "client_tts_fallback"}

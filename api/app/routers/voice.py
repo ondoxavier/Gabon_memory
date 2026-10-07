@@ -12,7 +12,8 @@ from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from pydantic import BaseModel
 
-from app import audio_faq
+from app import audio_faq, text_faq
+from app.language import french_share
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
 from app.language import tts_language
@@ -150,6 +151,7 @@ async def voice_turn(
     raw = await _read_audio(file)
     lang = _voice_lang(language)
     cid = conversationId or uuid.uuid4().hex
+    native = False
 
     # Fang : le modèle audio choisit directement la FAQ (speech-to-speech), la réponse
     # validée est rejouée (texte natif + WAV cabine). Sans choix confiant : transcription.
@@ -180,12 +182,14 @@ async def voice_turn(
             ]
             return payload
 
-    # Chemin automatique (client sans indice ou « fr ») : la transcription et le
-    # choix direct de FAQ par le modèle audio partent en même temps. Le second ne
-    # coûte donc aucune latence aux tours français ; il prend la main seulement
-    # si la transcription échoue, ou si ce qu'elle rend ressemble à une langue
-    # natale. Un tour français ne peut pas être détourné : la FAQ choisie n'est
-    # servie qu'avec un transcript lui-même reconnu comme natif, ou absent.
+    # Chemin automatique (client sans indice ou « fr »). Trois appels partent en
+    # même temps : la transcription forcée en français, une transcription libre
+    # amorcée fang (Whisper sans langue imposée), et le choix direct de FAQ par le
+    # modèle audio. La décision vient ensuite, sans latence ajoutée pour un tour
+    # français : un tour est natif si l'une des transcriptions ressemble à une
+    # langue du Gabon, ou si aucune des deux ne contient de français du domaine.
+    # Un tour français ne peut pas être détourné : ses deux transcriptions sont
+    # du français reconnaissable.
     choice = None
     choice_task = None
     if lang == "fr" and audio_faq.enabled():
@@ -193,16 +197,23 @@ async def voice_turn(
             asyncio.to_thread(audio_faq.choose_faq, raw, _guess_mime(file.filename or "audio.webm"), "fang")
         )
     stt_task = asyncio.create_task(_transcribe(raw, file.filename or "audio.webm", lang))
+    free_task = asyncio.create_task(_transcribe(raw, file.filename or "audio.webm", "fang")) if lang == "fr" else None
     stt_error: Exception | None = None
-    transcript, stt_engine = "", ""
+    transcript, stt_engine, free_transcript = "", "", ""
+    text_faq_note = ""
 
     async def _settle_stt() -> None:
-        nonlocal transcript, stt_engine, stt_error
+        nonlocal transcript, stt_engine, stt_error, free_transcript
         try:
             transcript, stt_engine = await stt_task
         except Exception as exc:  # noqa: BLE001
             stt_error = exc
             logger.warning("Transcription indisponible: %s", exc)
+        if free_task is not None:
+            try:
+                free_transcript, _engine = await free_task
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Transcription libre indisponible: %s", exc)
 
     if choice_task is not None:
         try:
@@ -210,24 +221,33 @@ async def voice_turn(
         except Exception as exc:  # noqa: BLE001
             choice = None
             logger.warning("Choix direct de FAQ (auto) indisponible: %s", exc)
-        # Choix très sûr : on n'attend la transcription qu'un court instant. Un
-        # modèle de transcription surchargé ne doit pas tenir la voix 45 s.
+        # Choix très sûr : on n'attend les transcriptions qu'un court instant.
         if choice and choice.confident and choice.confidence >= _FAST_ACCEPT_CONFIDENCE:
+            pending = [t for t in (stt_task, free_task) if t is not None]
             try:
-                await asyncio.wait_for(asyncio.shield(stt_task), timeout=_fast_accept_grace())
+                await asyncio.wait_for(asyncio.shield(asyncio.gather(*pending, return_exceptions=True)), timeout=_fast_accept_grace())
             except (asyncio.TimeoutError, Exception):  # noqa: BLE001
                 pass
-            if stt_task.done():
+            if all(t.done() for t in pending):
                 await _settle_stt()
             else:
-                stt_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+                for t in pending:
+                    t.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
                 stt_error = TimeoutError("transcription trop lente, choix direct de FAQ retenu")
         else:
             await _settle_stt()
     else:
         await _settle_stt()
 
-    if choice and choice.confident and (stt_error is not None or not transcript or _looks_vernacular(transcript)):
+    native = bool(
+        (transcript and _looks_vernacular(transcript))
+        or (free_transcript and _looks_vernacular(free_transcript))
+        or (transcript and free_transcript and french_share(transcript) < 0.34 and french_share(free_transcript) < 0.34)
+    )
+    if lang == "fr" and native and free_transcript:
+        transcript = free_transcript  # la transcription libre dit mieux le fang que celle forcée en français
+
+    if choice and choice.confident and (stt_error is not None or not transcript or native):
         utterance = audio_faq.question_for(choice.faq_id, "fang")
         result = await asyncio.to_thread(
             compose_chat, utterance, conversation_id=cid, user_id=userId,
@@ -239,6 +259,28 @@ async def voice_turn(
         tag = "audio_faq_sans_stt" if stt_error is not None else "audio_faq_auto"
         payload["steps"] = ["stt" if stt_engine else "stt_failed", f"{tag}:{choice.faq_id}({choice.confidence:.2f})", *(payload.get("steps") or [])]
         return payload
+
+    if native and transcript and text_faq.enabled():
+        # Le modèle audio n'a pas tranché (quota, doute) : le LLM de rotation relie
+        # les transcriptions déformées à une FAQ du lot 1.
+        try:
+            tchoice = await asyncio.to_thread(text_faq.choose_faq, [t for t in (free_transcript, transcript) if t], "fang")
+        except Exception as exc:  # noqa: BLE001
+            tchoice = None
+            logger.warning("Choix de FAQ par le LLM indisponible: %s", exc)
+        if tchoice and tchoice.faq_id and tchoice.confidence >= text_faq.min_confidence():
+            utterance = audio_faq.question_for(tchoice.faq_id, "fang")
+            result = await asyncio.to_thread(
+                compose_chat, utterance, conversation_id=cid, user_id=userId,
+                language_hint="fang", include_audio=includeAudio,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = transcript
+            payload["stt_engine"] = f"{stt_engine}+{tchoice.engine}"
+            payload["steps"] = ["stt", f"text_faq:{tchoice.faq_id}({tchoice.confidence:.2f})", *(payload.get("steps") or [])]
+            return payload
+        if tchoice is not None:
+            text_faq_note = f"text_faq_rejete:{tchoice.faq_id or 'aucune'}({tchoice.confidence:.2f})"
 
     if stt_error is not None:
         unavailable = (
@@ -280,10 +322,10 @@ async def voice_turn(
             **audio,
         }
 
-    # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé : NLU canned.
+    # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé ou reconnu : NLU canned.
     if lang == "en":
         hint = "en"
-    elif lang == "fang":
+    elif lang == "fang" or native:
         hint = "fang"
     else:
         hint = "auto"
@@ -298,5 +340,5 @@ async def voice_turn(
     payload = result.model_dump()
     payload["transcript"] = transcript
     payload["stt_engine"] = stt_engine
-    payload["steps"] = ["stt", *(payload.get("steps") or [])]
+    payload["steps"] = ["stt", *([text_faq_note] if text_faq_note else []), *(payload.get("steps") or [])]
     return payload

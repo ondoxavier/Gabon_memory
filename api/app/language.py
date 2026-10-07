@@ -305,6 +305,38 @@ def _strip_accents(word: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c))
 
 
+_FRENCH_DOMAIN: set[str] | None = None
+
+
+def french_domain_lexicon() -> set[str]:
+    """Mots français du domaine (FAQ Moov Money, intentions, seed, FAQ des corpus), sans accents."""
+    global _FRENCH_DOMAIN
+    if _FRENCH_DOMAIN is not None:
+        return _FRENCH_DOMAIN
+    root = Path(__file__).resolve().parents[2]
+    words: set[str] = set(_FR_STOP)
+    for path in (
+        root / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_faq_2026-07-21.csv",
+        root / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_intents_2026-07-21.csv",
+        Path(__file__).resolve().parents[1] / "knowledge" / "seed_faq.json",
+    ):
+        try:
+            words.update(_strip_accents(t.lower()) for t in _TOKEN_RE.findall(path.read_text(encoding="utf-8")))
+        except OSError:
+            continue
+    _FRENCH_DOMAIN = words
+    return words
+
+
+def french_share(text: str) -> float:
+    """Part des mots (3 lettres et plus) qui sont du français du domaine. 1.0 = tout est français."""
+    content = [_strip_accents(t.lower()) for t in _TOKEN_RE.findall(text or "") if len(t) >= 3]
+    if not content:
+        return 0.0
+    lex = french_domain_lexicon()
+    return sum(1 for t in content if t in lex) / len(content)
+
+
 def _corpus_markers() -> tuple[str, ...]:
     """Mots fang attestés dans les questions des corpus, absents de tout français des corpus."""
     root = Path(__file__).resolve().parents[2]

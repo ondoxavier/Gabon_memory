@@ -96,3 +96,50 @@ def test_lot1_and_demo_questions_are_detected_as_fang(phrase: str):
 ])
 def test_french_stays_french_despite_learned_markers(phrase: str):
     assert language.detect_language(phrase) == "fr"
+
+
+# --- Double transcription et choix de FAQ par le LLM --------------------------
+
+from app import text_faq  # noqa: E402
+from app.language import french_share  # noqa: E402
+
+
+def test_french_share_separates_french_from_garbled_fang():
+    assert french_share("Comment ouvrir un compte Move Money ?") >= 0.6
+    assert french_share("Je veux parler à un conseiller") >= 0.6
+    assert french_share("I amene ya ne ECG, I am mouv mone") < 0.34
+    assert french_share("Ake tu t'en yè, Ma nouloum") < 0.34
+
+
+def _dual_stt(fr_text: str, free_text: str):
+    def fake(raw, filename, language):
+        return (free_text, "groq_whisper") if language == "fang" else (fr_text, "groq_whisper")
+    return fake
+
+
+def test_garbled_fang_audio_is_answered_through_the_llm_faq_choice(monkeypatch):
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    monkeypatch.setattr(voice_router, "transcribe_audio", _dual_stt("Yemene, yana, ECG, yamouv Money.", "I amene ya ne ECG, I am mouv mone."))
+    monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    monkeypatch.setattr(text_faq, "choose_faq", lambda texts, language="fang": audio_faq.Choice("FQ-013", 0.9, texts[0], engine="llm_text_faq:groq"))
+    r = _post_turn(TestClient(app), "fr")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["detectedLanguage"] == "fang"
+    assert body["persona"]["id"] == "obiang"
+    assert any(step.startswith("text_faq:FQ-013") for step in body["steps"])
+    assert body["transcript"] == "I amene ya ne ECG, I am mouv mone."
+
+
+def test_french_audio_never_goes_native(monkeypatch):
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    monkeypatch.setattr(voice_router, "transcribe_audio", _dual_stt("Je veux parler à un conseiller.", "Je veux parler à un conseiller."))
+    monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    calls = []
+    monkeypatch.setattr(text_faq, "choose_faq", lambda texts, language="fang": calls.append(texts) or audio_faq.Choice("FQ-037", 0.99, "", engine="x"))
+    r = _post_turn(TestClient(app), "fr")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["detectedLanguage"] == "fr"
+    assert body.get("persona") is None
+    assert not calls, "le choix de FAQ fang ne doit pas être consulté sur un tour français"
