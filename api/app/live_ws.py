@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import os
+
+from app.gemini_models import primary_key
 import re
 import time
 from typing import Any
@@ -54,7 +56,7 @@ def resolve_voice_mode() -> str:
     # Défaut produit : Live bidirectionnel (pas le tour Whisper).
     mode = (os.getenv("VOICE_MODE", "live") or "live").strip().lower()
     if mode == "auto":
-        return "live" if (os.getenv("GEMINI_API_KEY") or "").strip() else "turn"
+        return "live" if primary_key() else "turn"
     if mode in ("live", "turn"):
         return mode
     return "live"
@@ -251,7 +253,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         await websocket.close(code=1008)
         return
 
-    key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    key = primary_key()
     if not key:
         await _send(websocket, {"type": "error", "message": "GEMINI_API_KEY manquant"})
         await websocket.close(code=1011)

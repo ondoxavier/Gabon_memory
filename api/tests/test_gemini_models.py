@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.gemini_models import candidate_models, is_daily_quota, should_switch_model  # noqa: E402
+from app import gemini_models  # noqa: E402
+from app.gemini_models import candidate_keys, candidate_models, is_daily_quota, post_generate, should_switch_model  # noqa: E402
 
 DAILY = {"error": {"code": 429, "details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}
 MINUTE = {"error": {"code": 429, "details": [{"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel"}]}]}}
@@ -34,3 +35,58 @@ def test_daily_quota_switches_minute_quota_retries():
     assert should_switch_model(429, MINUTE) is False
     assert should_switch_model(404, {}) is True
     assert should_switch_model(503, {}) is False
+
+
+def test_keys_are_ordered_main_then_moov_then_others(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k1")
+    monkeypatch.setenv("GEMINI_API_KEY_MOOV", "k2")
+    monkeypatch.setenv("GEMINI_API_KEY_ZZZ", "k3")
+    monkeypatch.setenv("GEMINI_API_KEY_AAA", "k1")  # doublon ignoré
+    assert candidate_keys() == ["k1", "k2", "k3"]
+
+
+class _Resp:
+    def __init__(self, status: int, body: dict):
+        self.status_code = status
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+def test_post_generate_switches_key_on_daily_quota_then_model_on_404(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k1")
+    monkeypatch.setenv("GEMINI_API_KEY_MOOV", "k2")
+    calls: list[tuple[str, str]] = []
+
+    def fake_post(self, url, params=None, json=None):
+        model = url.split("/models/")[1].split(":")[0]
+        key = params["key"]
+        calls.append((model, key))
+        if model == "m1" and key == "k1":
+            return _Resp(429, DAILY)
+        if model == "m1" and key == "k2":
+            return _Resp(404, {"error": {"message": "no such model"}})
+        return _Resp(200, {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+
+    import httpx
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    monkeypatch.setattr(gemini_models.time, "sleep", lambda s: None)
+    data, model, key = post_generate(["m1", "m2"], {"x": 1}, timeout=5, label="t")
+    assert (model, key) == ("m2", "k1")
+    assert calls == [("m1", "k1"), ("m1", "k2"), ("m2", "k1")]
+    assert data["candidates"][0]["content"]["parts"][0]["text"] == "ok"
+
+
+def test_post_generate_raises_on_other_errors_without_the_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k-secret")
+    monkeypatch.delenv("GEMINI_API_KEY_MOOV", raising=False)
+    import httpx
+
+    monkeypatch.setattr(httpx.Client, "post", lambda self, url, params=None, json=None: _Resp(400, {"error": {"message": "bad request key=k-secret"}}))
+    import pytest
+
+    with pytest.raises(RuntimeError) as exc:
+        post_generate(["m1"], {}, timeout=5, label="t")
+    assert "k-secret" not in str(exc.value)

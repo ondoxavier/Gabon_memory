@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 
+from app.gemini_models import candidate_keys
 from app.logsafe import safe
 import threading
 from contextvars import ContextVar
@@ -53,7 +54,7 @@ def providers() -> list[ProviderSpec]:
         ("groq", _env("GROQ_API_KEY"), _env("GROQ_MODEL", "openai/gpt-oss-120b"), "openai_compat"),
         ("cerebras", _env("CEREBRAS_API_KEY"), _env("CEREBRAS_MODEL", "gpt-oss-120b"), "openai_compat"),
         ("mistral", _env("MISTRAL_API_KEY"), _env("MISTRAL_MODEL", "mistral-small-latest"), "openai_compat"),
-        ("gemini", _env("GEMINI_API_KEY"), _env("GEMINI_MODEL", "gemini-2.5-flash"), "gemini"),
+        *[("gemini", key, _env("GEMINI_MODEL", "gemini-2.5-flash"), "gemini") for key in candidate_keys()],
         ("openrouter", _env("OPENROUTER_API_KEY"), _env("OPENROUTER_MODEL", "google/gemini-2.5-flash"), "openai_compat"),
         ("anthropic", _env("ANTHROPIC_API_KEY"), _env("ANTHROPIC_MODEL", "claude-sonnet-4-5"), "anthropic"),
         ("openai", _env("OPENAI_API_KEY"), _env("OPENAI_MODEL", "gpt-4o-mini"), "openai_compat"),

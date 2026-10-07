@@ -27,7 +27,11 @@ def test_gemini_is_the_transcription_fallback(monkeypatch):
 
 
 def test_no_key_at_all_is_an_explicit_error(monkeypatch):
+    import os
+
     for k in ("GROQ_API_KEY", "OPENAI_API_KEY", "FANG_STT_URL", "GEMINI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    for k in [n for n in os.environ if n.startswith("GEMINI_API_KEY_")]:  # clés de bascule
         monkeypatch.delenv(k, raising=False)
     assert voice.stt_engine_available() == ""
     with pytest.raises(RuntimeError):

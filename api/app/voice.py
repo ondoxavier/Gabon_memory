@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 
 from app.deps import httpx_client_kwargs
-from app.gemini_models import candidate_models, should_switch_model
+from app.gemini_models import candidate_keys, candidate_models, gemini_configured, post_generate
 from app.logsafe import safe
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
 from app.language import fang_stt_configured
@@ -264,7 +264,6 @@ def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: st
     sert déjà au choix direct de FAQ et à la synthèse, elle suffit donc à un
     poste de démonstration. Jamais l'URL (elle porte la clé) dans une erreur.
     """
-    key = _env("GEMINI_API_KEY")
     if language == "fang":
         instruction = (
             "Transcris fidèlement cet audio, tel qu'il est prononcé, sans traduire ni commenter. "
@@ -292,41 +291,10 @@ def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: st
         "generationConfig": {"temperature": 0},
     }
     timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
-    data: dict = {}
-    last_error = "aucun modèle"
-    for model in candidate_models("GEMINI_STT_MODEL", "GEMINI_STT_MODELS", "gemini-2.5-flash"):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        switched = False
-        for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
-            if pause:
-                time.sleep(pause)
-            try:
-                with httpx.Client(**httpx_client_kwargs(timeout=max(timeout, 45.0))) as client:
-                    res = client.post(url, params={"key": key}, json=payload)
-            except httpx.HTTPError as exc:
-                last_error = f"{model}: {type(exc).__name__}"
-                switched = True
-                break
-            try:
-                body = res.json() if isinstance(res.json(), dict) else {}
-            except Exception:  # noqa: BLE001  (corps non JSON, ou réponse simulée)
-                body = {}
-            if should_switch_model(res.status_code, body):
-                last_error = f"{model}: HTTP {res.status_code} (quota journalier ou modèle retiré)"
-                switched = True
-                break
-            if res.status_code in (429, 503) and attempt < 3:
-                continue  # quota par minute ou service surchargé : réessayer après une pause
-            if res.status_code >= 400:
-                raise RuntimeError(f"Gemini STT HTTP {res.status_code}")
-            data = body
-            break
-        if data:
-            break
-        if not switched:
-            raise RuntimeError(f"Gemini STT indisponible ({model})")
-    if not data:
-        raise RuntimeError(f"Gemini STT indisponible : {last_error}")
+    data, _model, _key = post_generate(
+        candidate_models("GEMINI_STT_MODEL", "GEMINI_STT_MODELS", "gemini-2.5-flash"),
+        payload, timeout=max(timeout, 45.0), label="Gemini STT",
+    )
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     text = " ".join(str(p.get("text") or "") for p in parts).strip()
     text = re.sub(r"\b\d{1,2}:\d{2}(?::\d{2})?\b", " ", text)  # horodatages que certains modèles ajoutent
@@ -341,7 +309,7 @@ def stt_engine_available() -> str:
         return "groq_whisper"
     if _env("OPENAI_API_KEY"):
         return "openai_whisper"
-    if _env("GEMINI_API_KEY"):
+    if gemini_configured():
         return "gemini_stt"
     return ""
 
@@ -378,7 +346,7 @@ def transcribe_audio(
             "OPENAI_STT_MODEL", "whisper-1"
         )
         engine = "openai_whisper"
-    elif _env("GEMINI_API_KEY"):
+    elif gemini_configured():
         # Repli : transcription par Gemini (audio en entrée), sans Whisper.
         return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
     else:
@@ -487,8 +455,7 @@ def _synthesize_custom_voice(
 
 def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine)."""
-    key = _env("GEMINI_API_KEY")
-    if not key:
+    if not gemini_configured():
         raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
 
     spoken = for_tts(text, language)
@@ -498,7 +465,16 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
     # l'API Interactions (gemini-3.8-flash-tts). Sans identifiant : voix préconstruite.
     custom_voice = _env("GEMINI_TTS_VOICE_ID_EN" if language == "en" else "GEMINI_TTS_VOICE_ID")
     if custom_voice.startswith("voice"):
-        return _synthesize_custom_voice(spoken, language, custom_voice, key)
+        last: Exception | None = None
+        for key in candidate_keys():
+            try:
+                return _synthesize_custom_voice(spoken, language, custom_voice, key)
+            except httpx.HTTPStatusError as exc:
+                last = exc
+                if exc.response.status_code not in (429, 404):
+                    raise RuntimeError(f"Gemini TTS HTTP {exc.response.status_code}") from None
+                logger.info("TTS voix conçue : clé suivante (HTTP %s)", exc.response.status_code)
+        raise RuntimeError(f"Gemini TTS indisponible : {safe(last)}")
 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire).
@@ -520,10 +496,7 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
             },
         },
     }
-    with httpx.Client(**httpx_client_kwargs(timeout=25.0)) as client:
-        res = client.post(url, params={"key": key}, json=payload)
-        res.raise_for_status()
-        data = res.json()
+    data, _model, _key = post_generate([model], payload, timeout=25.0, label="Gemini TTS")
 
     parts = (
         ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []

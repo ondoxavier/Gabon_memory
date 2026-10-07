@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import httpx
 
 from app.deps import httpx_client_kwargs
-from app.gemini_models import candidate_models, should_switch_model
+from app.gemini_models import candidate_models, gemini_configured, post_generate
 
 _TRUE = {"1", "true", "yes", "on"}
 _ID = re.compile(r"\bFQ-\d{3}\b")
@@ -32,7 +32,7 @@ _ID = re.compile(r"\bFQ-\d{3}\b")
 
 def enabled() -> bool:
     return (os.getenv("FANG_AUDIO_FAQ") or "1").strip().lower() in _TRUE and bool(
-        (os.getenv("GEMINI_API_KEY") or "").strip()
+        gemini_configured()
     )
 
 
@@ -116,8 +116,7 @@ def _parse(text: str, allowed: set[str]) -> Choice:
 
 def choose_faq(audio_bytes: bytes, mime: str = "audio/wav", language: str = "fang") -> Choice:
     """Appel au modèle audio. Lève RuntimeError si le service est indisponible."""
-    key = (os.getenv("GEMINI_API_KEY") or "").strip()
-    if not key:
+    if not gemini_configured():
         raise RuntimeError("GEMINI_API_KEY requis pour le choix direct de FAQ")
     cands = candidates(language)
     if not cands:
@@ -133,42 +132,10 @@ def choose_faq(audio_bytes: bytes, mime: str = "audio/wav", language: str = "fan
         ],
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
-    data: dict = {}
-    last_error = "aucun modèle"
-    for model in candidate_models("GEMINI_AUDIO_FAQ_MODEL", "GEMINI_AUDIO_FAQ_MODELS", "gemini-2.5-flash"):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        switched = False
-        for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
-            if pause:
-                time.sleep(pause)
-            try:
-                with httpx.Client(**httpx_client_kwargs(timeout=40.0)) as client:
-                    res = client.post(url, params={"key": key}, json=payload)
-            except httpx.HTTPError as exc:
-                # Modèle trop lent ou injoignable : le suivant, sans attendre trois fois.
-                last_error = f"{model}: {type(exc).__name__}"
-                switched = True
-                break
-            try:
-                body = res.json() if isinstance(res.json(), dict) else {}
-            except Exception:  # noqa: BLE001  (corps non JSON, ou réponse simulée)
-                body = {}
-            if should_switch_model(res.status_code, body):
-                last_error = f"{model}: HTTP {res.status_code} (quota journalier ou modèle retiré)"
-                switched = True
-                break
-            if res.status_code in (429, 503) and attempt < 3:
-                continue  # quota par minute ou service surchargé : réessayer après une pause
-            if res.status_code >= 400:
-                raise RuntimeError(f"Gemini audio FAQ HTTP {res.status_code}")  # jamais l'URL (clé)
-            data = body
-            break
-        if data:
-            break
-        if not switched:
-            raise RuntimeError(f"Gemini audio FAQ indisponible ({model})")
-    if not data:
-        raise RuntimeError(f"Gemini audio FAQ indisponible : {last_error}")
+    data, _model, _key = post_generate(
+        candidate_models("GEMINI_AUDIO_FAQ_MODEL", "GEMINI_AUDIO_FAQ_MODELS", "gemini-2.5-flash"),
+        payload, timeout=40.0, label="Gemini audio FAQ",
+    )
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     text = " ".join(str(p.get("text") or "") for p in parts)
     return _parse(text, {c["faq_id"] for c in cands})
