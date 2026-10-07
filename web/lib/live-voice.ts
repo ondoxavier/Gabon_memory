@@ -8,6 +8,8 @@ export type LiveVoiceHandlers = {
   onTranscript?: (role: LiveTranscriptRole, text: string) => void;
   /** Langue natale reconnue dans la parole du client (fang, punu, bakota, myene). */
   onLanguage?: (lang: string, label: string) => void;
+  /** Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU) ; null = Ayem. */
+  onPersona?: (persona: Record<string, unknown> | null) => void;
   onTurnComplete?: () => void;
   onSpeaking?: (speaking: boolean) => void;
   onInterrupted?: () => void;
@@ -327,6 +329,11 @@ export class LiveVoiceSession {
           const lang = typeof msg.lang === "string" ? msg.lang : "";
           const label = typeof msg.label === "string" ? msg.label : lang;
           if (lang) handlers.onLanguage?.(lang, label);
+          return;
+        }
+        if (type === "persona") {
+          const persona = msg.persona;
+          handlers.onPersona?.(persona && typeof persona === "object" ? (persona as Record<string, unknown>) : null);
           return;
         }
         if (type === "pending_action") {

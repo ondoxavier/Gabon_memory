@@ -1,6 +1,6 @@
 /* Moov Assist — service worker : cache applicatif, repli hors-ligne, push web. */
 
-const VERSION = "moov-assist-v3";
+const VERSION = "moov-assist-v4";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline.html";
@@ -35,8 +35,16 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** En développement (`next dev`), les chunks gardent le même nom d'un build à
+ *  l'autre : les servir depuis le cache fige une version périmée de l'application
+ *  (constaté le 7 oct. 2026 : le personnage OBIANG n'apparaissait pas alors que
+ *  le code était bon). Sur localhost, le service worker laisse donc tout passer. */
+const DEV_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const IS_DEV = DEV_HOSTS.has(self.location.hostname);
+
 /** Ressources versionnées par le build : immuables, donc servies depuis le cache. */
 function isImmutableAsset(url) {
+  if (IS_DEV) return false;
   return url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/");
 }
 
@@ -75,6 +83,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate" || request.destination === "document") {
+    if (IS_DEV) return;
     event.respondWith(networkFirstDocument(request));
     return;
   }

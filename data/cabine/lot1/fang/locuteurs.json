@@ -4,7 +4,7 @@
   "langue": "fang",
   "variete": "fang_ntumu",
   "source_csv": "data/cabine/lot1/fang/locuteurs.csv",
-  "genere_le": "2026-09-28",
+  "genere_le": "2026-10-01",
   "colonnes": [
     "speaker_id",
     "role",
@@ -38,9 +38,9 @@
       "sexe": "",
       "tranche_age": "",
       "condition": "cabine",
-      "consentement_date": "",
-      "consentement_ref": "",
-      "notes": ""
+      "consentement_date": "2026-10-01",
+      "consentement_ref": "voix du responsable du projet (déclaration en séance du 2026-10-01)",
+      "notes": "clone TTS autorisé par le locuteur lui-même"
     },
     {
       "speaker_id": "f01",

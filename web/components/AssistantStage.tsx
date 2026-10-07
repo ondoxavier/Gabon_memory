@@ -14,7 +14,6 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
-  Volume2,
   X,
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
@@ -27,7 +26,8 @@ import {
 } from "../lib/speech-repair";
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
 import { contextualSuggestions } from "../lib/chat-suggestions";
-import AhyemeAvatar from "./AhyemeAvatar";
+import PersonaAvatar from "./PersonaAvatar";
+import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -57,6 +57,8 @@ type Msg = {
   quickReplies?: string[];
   escalate?: boolean;
   escalateReason?: string;
+  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu). */
+  persona?: Persona | null;
 };
 
 type HistoryItem = {
@@ -159,6 +161,8 @@ const TICKET_STATUS_FR: Record<string, string> = {
 
 type Props = {
   notify: (s: string) => void;
+  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU) ou null pour Ayem. */
+  onPersona?: (persona: Persona | null) => void;
 };
 
 type Recognition = {
@@ -177,7 +181,7 @@ type Recognition = {
 type VoiceMode = "live" | "turn";
 
 /** Expérience assistant Moov — Live bidirectionnel par défaut ; tour Whisper seulement si l’API force turn. */
-export default function AssistantStage({ notify }: Props) {
+export default function AssistantStage({ notify, onPersona }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [message, setMessage] = useState("");
   const [conversationId, setConversationId] = useState<string>();
@@ -193,10 +197,15 @@ export default function AssistantStage({ notify }: Props) {
   const [status, setStatus] = useState("Touchez la bulle pour démarrer le Live");
   /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
-  /** D'où vient la voix réellement entendue. Sans ça, une prise de cabine et
-   *  une synthèse se ressemblent assez pour qu'on doute — et le repli navigateur
-   *  est muet. */
-  const [voiceSource, setVoiceSource] = useState("");
+  /** D'où vient la voix réellement entendue (prise de cabine, synthèse, repli
+   *  navigateur). Information de diagnostic : elle va dans la console, pas à l'écran. */
+  const noteVoiceSource = (source: string) => {
+    console.info(`[voix] ${source}`);
+  };
+  /** Personnage de la dernière réponse en langue natale : son visage prend l'orbe. */
+  const [activePersona, setActivePersona] = useState<Persona | null>(null);
+  /** Miroir de `activePersona` pour les rappels Live, qui ne voient pas l'état courant. */
+  const activePersonaRef = useRef<Persona | null>(null);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -221,6 +230,8 @@ export default function AssistantStage({ notify }: Props) {
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
+  /** Personnage annoncé par l'API pour le tour Live en cours (réponse enregistrée). */
+  const livePersonaRef = useRef<Persona | null>(null);
   /** Langue parlée telle que l'API l'a reconnue, pour la prise vocale suivante.
    *  Whisper n'a qu'une amorce fang si on la lui demande : envoyer « fr » par
    *  défaut condamnait toute reconnaissance du fang au micro. */
@@ -250,6 +261,13 @@ export default function AssistantStage({ notify }: Props) {
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
+
+  // Le personnage remonte à l'app (barre d'en-tête) et retombe sur Ayem quand la scène se ferme.
+  useEffect(() => {
+    activePersonaRef.current = activePersona;
+    onPersona?.(activePersona);
+    return () => onPersona?.(null);
+  }, [activePersona, onPersona]);
 
   useEffect(() => {
     let cancelled = false;
@@ -417,12 +435,25 @@ export default function AssistantStage({ notify }: Props) {
               liveAssistantPartial.current,
               text,
             );
-            setStatus(`Ayem : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            setStatus(`${personaName(activePersonaRef.current)} : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
         onLanguage: (lang: string, label: string) => {
-          setDetectedLang(label);
+          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu,
+          // Ayem dès que le client repasse au français ou à l'anglais.
+          const persona = personaForLanguage(lang);
+          livePersonaRef.current = persona;
+          setActivePersona(persona);
+          setDetectedLang(VERNACULAR_LABELS[lang] ? label : "");
           rememberSpokenLang(lang);
+        },
+        onPersona: (raw) => {
+          // Réponse enregistrée servie par l'API pendant le Live : le personnage prend l'orbe
+          // et signera la bulle du tour ; null quand Ayem reprend en français.
+          const persona = asPersona(raw);
+          livePersonaRef.current = persona;
+          setActivePersona(persona);
+          if (!persona) setDetectedLang("");
         },
         onNotice: (msg: string) => {
           notify(msg);
@@ -452,10 +483,12 @@ export default function AssistantStage({ notify }: Props) {
           liveAssistantPartial.current = "";
           const takeCharge = looksLikeHandoff(user) || skipAssistantRefusalRef.current;
           const hideRefusal = takeCharge && looksLikeCapabilityRefusal(assistant);
+          const persona = livePersonaRef.current;
+          livePersonaRef.current = null;
           setMessages((old) => {
             const next = [...old];
             if (user) next.push({ role: "user", text: user, mode: "live" });
-            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live" });
+            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live", persona });
             return next;
           });
           if (takeCharge) {
@@ -588,13 +621,16 @@ export default function AssistantStage({ notify }: Props) {
     ttsEngine?: string,
   ) => {
     if (!b64) {
-      setVoiceSource("voix du navigateur — l’API n’a renvoyé aucun son");
+      noteVoiceSource("voix du navigateur — l’API n’a renvoyé aucun son");
       speakBrowser(fallbackText);
       return;
     }
-    setVoiceSource(
-      ttsEngine === "cabine-wav"
-        ? "prise de cabine (voix enregistrée)"
+    // Prises humaines : cabine du corpus de démonstration (`*cabine-wav`) et lot 1
+    // (`fang-recorded`, avec ou sans valeur recollée). Tout le reste est synthétisé.
+    const recorded = /cabine-wav|fang-recorded/.test(ttsEngine || "");
+    noteVoiceSource(
+      recorded
+        ? `prise de cabine (voix enregistrée${ttsEngine?.includes("+valeur") ? ", valeur recollée" : ""})`
         : `voix de synthèse (${ttsEngine || "inconnue"})`,
     );
     stopAudio();
@@ -612,11 +648,11 @@ export default function AssistantStage({ notify }: Props) {
     };
     audio.onerror = () => {
       audioRef.current = null;
-      setVoiceSource("voix du navigateur — le son de l’API n’a pas pu être lu");
+      noteVoiceSource("voix du navigateur — le son de l’API n’a pas pu être lu");
       speakBrowser(fallbackText);
     };
     void audio.play().catch(() => {
-      setVoiceSource("voix du navigateur — lecture refusée par le navigateur");
+      noteVoiceSource("voix du navigateur — lecture refusée par le navigateur");
       speakBrowser(fallbackText);
     });
   };
@@ -653,10 +689,14 @@ export default function AssistantStage({ notify }: Props) {
     detectedLanguage?: string;
     tts_engine?: string;
     pendingAction?: PendingMoneyAction | null;
+    persona?: unknown;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
-    if (vern) setDetectedLang(vern);
+    // Le badge suit la réponse courante : il disparaît quand on repasse au français.
+    setDetectedLang(vern || "");
+    const persona = resolvePersona(payload.persona, payload.detectedLanguage);
+    setActivePersona(persona);
     rememberSpokenLang(payload.detectedLanguage);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
@@ -687,6 +727,7 @@ export default function AssistantStage({ notify }: Props) {
         quickReplies: payload.quickReplies || [],
         escalate: Boolean(payload.escalate) && !payload.escalateAuto,
         escalateReason: payload.escalateReason,
+        persona,
       },
     ]);
     if (payload.escalateAuto) {
@@ -1243,10 +1284,10 @@ export default function AssistantStage({ notify }: Props) {
                     ? "Arrêter l’audio"
                     : listening
                       ? "Envoyer la dictée"
-                      : "Parler à Ayem"
+                      : `Parler à ${personaName(activePersona)}`
               }
             >
-              <AhyemeAvatar size={210} className="assist-orb-face" priority />
+              <PersonaAvatar persona={activePersona} size={210} className="assist-orb-face" priority />
               <span className="assist-orb-veil" aria-hidden />
               <span className="assist-eq" aria-hidden>
                 <i />
@@ -1262,21 +1303,19 @@ export default function AssistantStage({ notify }: Props) {
 
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
-              <span className="ahyeme-name">Ayem</span>
-              <span className="ahyeme-tag">Assistante virtuelle · Moov Money</span>
+              <span className="ahyeme-name" key={activePersona?.id || "ayem"}>{personaName(activePersona)}</span>
+              <span className="ahyeme-tag">
+                {activePersona ? `Vous répond en ${activePersona.label} · Moov Money` : "Assistante virtuelle · Moov Money"}
+              </span>
             </p>
             <p className="assist-status" key={status}>
               {status}
             </p>
-            {detectedLang && (
+            {/* Le personnage dit déjà la langue ; le badge ne reste que pour les
+                langues reconnues sans personnage (ikota, myènè). */}
+            {detectedLang && !activePersona && (
               <p className="assist-lang-badge" key={detectedLang}>
-                <Languages size={13} aria-hidden /> {detectedLang} reconnu
-                {detectedLang === "fang" ? " · réponse en fang" : " · réponse en français"}
-              </p>
-            )}
-            {voiceSource && (
-              <p className="assist-lang-badge" key={voiceSource}>
-                <Volume2 size={13} aria-hidden /> {voiceSource}
+                <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
               </p>
             )}
             {liveActive && (
@@ -1452,7 +1491,7 @@ export default function AssistantStage({ notify }: Props) {
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="assist-row assistant">
-            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble">
               Bonjour. Je suis Ayem, l’assistante Moov Money.
               Je vous aide sur votre identité et Moov Money : solde, envois, retraits
@@ -1465,7 +1504,7 @@ export default function AssistantStage({ notify }: Props) {
           const absoluteIndex = chatStart + offset;
           return (
             <div key={`${m.role}-${absoluteIndex}`} className={`assist-row ${m.role}`}>
-              {m.role === "assistant" && <AhyemeAvatar size={30} className="assist-row-avatar" />}
+              {m.role === "assistant" && <PersonaAvatar persona={m.persona} size={30} className="assist-row-avatar" />}
               <div className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
               <p className="assist-bubble-text">{m.text}</p>
               {!!m.cards?.length && (
@@ -1536,12 +1575,12 @@ export default function AssistantStage({ notify }: Props) {
         })}
         {loading && (
           <div className="assist-row assistant">
-            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble typing">
               <i />
               <i />
               <i />
-              <span>Ayem réfléchit…</span>
+              <span>{personaName(activePersona)} réfléchit…</span>
             </div>
           </div>
         )}
@@ -1583,7 +1622,7 @@ export default function AssistantStage({ notify }: Props) {
                   void send();
                 }
               }}
-              placeholder="Écrivez à Ayem…"
+              placeholder={`Écrivez à ${personaName(activePersona)}…`}
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

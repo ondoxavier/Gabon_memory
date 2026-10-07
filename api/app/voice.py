@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import json
 import re
+import time
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -263,12 +265,92 @@ def stt_request_config(language: str) -> dict[str, str | None]:
     }
 
 
+def _expected_questions_block() -> str:
+    """Questions fang attendues (lot 1 et corpus de démonstration) : amorce du STT de repli."""
+    forms: list[str] = []
+    root = Path(__file__).resolve().parents[2]
+    try:
+        data = json.loads((root / "data" / "cabine" / "lot1" / "fang" / "reponses.json").read_text(encoding="utf-8"))
+        for item in data.get("items") or []:
+            q = str(item.get("question_natif_ref") or "").strip()
+            if q:
+                forms.append(q)
+    except (OSError, ValueError):
+        pass
+    try:
+        from app import fang_demo
+
+        forms.extend(e.question for e in fang_demo.entries() if e.language == "fang")
+    except Exception:  # noqa: BLE001
+        pass
+    if not forms:
+        return ""
+    return "Questions fréquentes attendues (l'audio en est souvent une variante) :\n- " + "\n- ".join(forms[:60]) + "\n"
+
+
+def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: str) -> tuple[str, str]:
+    """Transcription Gemini (generateContent, audio en ligne). Moteur « gemini_stt ».
+
+    Repli quand aucune clé Whisper (Groq / OpenAI) n'est posée : la clé Gemini
+    sert déjà au choix direct de FAQ et à la synthèse, elle suffit donc à un
+    poste de démonstration. Jamais l'URL (elle porte la clé) dans une erreur.
+    """
+    if language == "fang":
+        instruction = (
+            "Transcris fidèlement cet audio, tel qu'il est prononcé, sans traduire ni commenter. "
+            "Langue : fang du Gabon, avec des mots français (marques, codes USSD, montants). "
+            "Écris les mots fang en orthographe pratique à la française. "
+            f"Vocabulaire attendu : {lexicon}\n"
+            f"{_expected_questions_block()}"
+            "Renvoie uniquement la transcription, sans horodatage."
+        )
+    elif language == "en":
+        instruction = "Transcribe this audio verbatim in English. Return only the transcription."
+    else:
+        instruction = (
+            "Transcris fidèlement cet audio, sans commentaire ni horodatage. Il est en français, ou en fang du Gabon "
+            "(écris alors les mots fang en orthographe pratique à la française, sans traduire). "
+            f"Vocabulaire attendu : {lexicon}\n"
+            "N'écris que ce qui est réellement dit : aucune phrase ajoutée, aucune salutation absente de l'audio. "
+            "Renvoie uniquement la transcription."
+        )
+    payload = {
+        "contents": [{"parts": [
+            {"text": instruction},
+            {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio_bytes).decode("ascii")}},
+        ]}],
+        "generationConfig": {"temperature": 0},
+    }
+    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
+    data, _model, _key = post_generate(
+        candidate_models("GEMINI_STT_MODEL", "GEMINI_STT_MODELS", "gemini-2.5-flash"),
+        payload, timeout=max(timeout, 45.0), label="Gemini STT",
+    )
+    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    text = " ".join(str(p.get("text") or "") for p in parts).strip()
+    text = re.sub(r"\b\d{1,2}:\d{2}(?::\d{2})?\b", " ", text)  # horodatages que certains modèles ajoutent
+    return re.sub(r"\s+", " ", text).strip().strip('"'), "gemini_stt"
+
+
+def stt_engine_available() -> str:
+    """Moteur de transcription que la configuration permet, ou « » si aucun."""
+    if _env("FANG_STT_URL"):
+        return "fang_stt"
+    if _env("GROQ_API_KEY"):
+        return "groq_whisper"
+    if _env("OPENAI_API_KEY"):
+        return "openai_whisper"
+    if gemini_configured():
+        return "gemini_stt"
+    return ""
+
+
 def transcribe_audio(
     audio_bytes: bytes,
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
-    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang)."""
+    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang), sinon Gemini."""
     assert_audio_size(audio_bytes)
     cfg = stt_request_config(language)
     groq_key = _env("GROQ_API_KEY")
@@ -295,8 +377,11 @@ def transcribe_audio(
             "OPENAI_STT_MODEL", "whisper-1"
         )
         engine = "openai_whisper"
+    elif gemini_configured():
+        # Repli : transcription par Gemini (audio en entrée), sans Whisper.
+        return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
     else:
-        raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
+        raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
 
     data: dict[str, str] = {
         "model": model or "whisper-large-v3-turbo",
@@ -383,7 +468,8 @@ def _synthesize_custom_voice(
             params={"key": key},
             json=payload,
         )
-        res.raise_for_status()
+        if res.status_code >= 400:
+            raise RuntimeError(f"Gemini TTS voix conçue HTTP {res.status_code}")
         data = res.json()
     blocks: list[dict] = []
     for step in data.get("steps") or []:
@@ -401,8 +487,7 @@ def _synthesize_custom_voice(
 
 def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine)."""
-    key = _env("GEMINI_API_KEY")
-    if not key:
+    if not gemini_configured():
         raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
 
     spoken = for_tts(text, language)
@@ -412,7 +497,15 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
     # l'API Interactions (gemini-3.8-flash-tts). Sans identifiant : voix préconstruite.
     custom_voice = _env("GEMINI_TTS_VOICE_ID_EN" if language == "en" else "GEMINI_TTS_VOICE_ID")
     if custom_voice.startswith("voice"):
-        return _synthesize_custom_voice(spoken, language, custom_voice, key)
+        # Une voix conçue appartient au projet Google de la clé principale : avec une
+        # autre clé elle répond 404. On essaie chaque clé, puis on retombe sur la voix
+        # préconstruite plutôt que de laisser le navigateur lire le fang.
+        for key in candidate_keys():
+            try:
+                return _synthesize_custom_voice(spoken, language, custom_voice, key)
+            except (httpx.HTTPError, RuntimeError) as exc:
+                logger.info("TTS voix conçue indisponible avec cette clé (%s), suivante", safe(exc))
+        logger.warning("TTS voix conçue indisponible sur toutes les clés : voix préconstruite")
 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire).
@@ -434,10 +527,10 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
             },
         },
     }
-    with httpx.Client(**httpx_client_kwargs(timeout=25.0)) as client:
-        res = client.post(url, params={"key": key}, json=payload)
-        res.raise_for_status()
-        data = res.json()
+    data, _model, _key = post_generate(
+        candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS),
+        payload, timeout=25.0, label="Gemini TTS",
+    )
 
     parts = (
         ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
@@ -492,5 +585,5 @@ def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
             "tts_engine": engine,
         }
     except Exception as exc:  # noqa: BLE001
-        logger.warning("TTS indisponible: %s", exc)
+        logger.warning("TTS indisponible: %s", safe(exc))
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "client_tts_fallback"}
