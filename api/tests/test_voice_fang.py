@@ -87,3 +87,34 @@ def test_prepare_whisper_and_clone_refuse_without_wavs():
         text=True,
     )
     assert adapt.returncode == 2, adapt.stderr
+
+
+# --- Noms propres annoncés au moteur de transcription ----------------------
+
+def test_trigger_names_reach_every_stt_prompt():
+    """Whisper n'écrit un nom que s'il l'a vu passer.
+
+    Sans « Obiang » dans l'amorce, la transcription donnait « O bien » et le
+    personnage ne répondait jamais à la voix. Les termes viennent du corpus,
+    donc une fiche ajoutée est annoncée au moteur sans qu'on y pense.
+    """
+    from app import voice
+    from app.fang_demo import trigger_terms
+
+    termes = trigger_terms()
+    assert "Obiang" in termes
+    assert "Mbolo Obiang" in termes, "la phrase entière compte autant que le mot"
+    for amorce in (voice._STT_PROMPT_FR, voice._STT_PROMPT_EN, voice._STT_PROMPT_FANG):
+        assert "obiang" in amorce.lower()
+
+
+def test_the_fang_prompt_keeps_its_full_lexicon():
+    """Mesuré : raccourcie, l'amorce fang fait boucler Whisper.
+
+    À 418 et 282 caractères, la transcription de vrai audio humain dégénère en
+    « Mbolo, Mbolo, Mbolo… ». C'est le lexique au complet qui tient le moteur.
+    Ce test empêche de la rogner pour gagner de la place.
+    """
+    from app import voice
+
+    assert len(voice._STT_PROMPT_FANG) >= 500, len(voice._STT_PROMPT_FANG)

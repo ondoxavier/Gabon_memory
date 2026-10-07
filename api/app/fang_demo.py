@@ -378,6 +378,33 @@ def ambiguous() -> tuple[str, ...]:
     return _ambiguous_cache
 
 
+def trigger_terms() -> tuple[str, ...]:
+    """Noms propres des déclencheurs, pour l'amorce du moteur de transcription.
+
+    Whisper n'écrit un nom correctement que s'il l'a vu passer : sans « Obiang »
+    dans l'amorce, il transcrit « O bien » ou « au bien », et le déclencheur du
+    personnage rate à la voix. Les termes sont tirés du corpus plutôt qu'écrits
+    en dur, pour qu'une fiche ajoutée soit annoncée au moteur sans y penser.
+
+    Retenu : les mots capitalisés ailleurs qu'en tête de question, d'au moins
+    trois lettres, hors marques déjà connues de l'amorce.
+    """
+    vus: dict[str, None] = {}
+    for entry in entries():
+        mots = entry.question.split()
+        # Une question courte est un déclencheur : la donner entière apprend au
+        # moteur la suite de sons, pas seulement le mot. Sans « Mbolo Obiang »,
+        # Whisper écrit « Mbolo OBIA » — il tronque le nom qu'il ne connaît
+        # qu'isolé.
+        if 2 <= len(mots) <= 3 and len(entry.question) <= 32:
+            vus.setdefault(entry.question.strip(" ?!."), None)
+        for mot in mots[1:]:
+            nu = re.sub(r"[^\w'-]", "", mot)
+            if len(nu) >= 3 and nu[:1].isupper() and nu.lower() not in _SHARED:
+                vus.setdefault(nu, None)
+    return tuple(vus)
+
+
 def match_entry(text: str) -> FangEntry | None:
     """Fiche du corpus reconnue dans `text`, ou None si aucune ne ressort."""
     tokens = _tokens(text)
