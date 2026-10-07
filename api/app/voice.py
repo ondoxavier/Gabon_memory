@@ -59,7 +59,15 @@ def _with_triggers(prompt: str) -> str:
 
 _STT_PROMPT_FR = _with_triggers(_STT_PROMPT_FR)
 _STT_PROMPT_EN = _with_triggers(_STT_PROMPT_EN)
-_STT_PROMPT_FANG = _with_triggers(_STT_PROMPT_FANG)
+# L'amorce fang reste INTACTE. Y ajouter les déclencheurs l'a fait dépasser son
+# plafond, et la queue tronquée a suffi à faire boucler Whisper : la question du
+# plafond de compte se transcrivait « Mbolo, Akiba, Mbolo, Akiba… » au lieu de
+# « Nso lani yè konte yue ». Cette amorce est calibrée sur le lexique et ne
+# supporte pas qu'on la bouscule.
+#
+# Ce n'est pas une perte : le premier tour vocal part en français, le front ne
+# connaissant pas encore la langue, et c'est donc l'amorce FR qui porte le
+# déclencheur « Mbolo Obiang ».
 
 
 def _env(name: str, default: str = "") -> str:
