@@ -1,6 +1,16 @@
+# Audio de cabine. Versionnés depuis le 7 oct. 2026 (lot 1) : réponses d'Ayem
+# (ayem_*), prises des clients (clients_*) et leurs sources m4a (speaker_a, reppnse_a).
+# Jamais versionnés : synthèses (synth_*) et aperçus (preview) — pas une source.
 *
 !.gitignore
 !speaker_a/
 !reppnse_a/
 !speaker_a/.gitkeep
 !reppnse_a/.gitkeep
+!speaker_a/*.m4a
+!reppnse_a/*.m4a
+!ayem_*/
+!ayem_*/*.wav
+!clients_*/
+!clients_*/*/
+!clients_*/*/*.wav

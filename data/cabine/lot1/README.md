@@ -35,12 +35,13 @@ python3 scripts/lot1_build.py                    # complète les CSV (fusion : r
 python3 scripts/lot1_import_json.py --langue fang   # seulement si une équipe a saisi dans le JSON : reprise + normalisation vers le CSV
 python3 scripts/lot1_convert_audio.py --langue fang # sources m4a/mp3 → WAV 16 kHz mono : questions sous wav/clients_fang/, réponses sous wav/ayem_fang/
 python3 scripts/lot1_csv_to_json.py --check      # CSV → JSON + contrôle des statuts et du périmètre
+python3 scripts/lot1_bundle_api.py               # copie réponses.json + wav/ayem_* sous api/data/cabine/ (image de production)
 python3 scripts/voice_fang/measure_recognition.py --langue fang [--stt]   # prises de questions.csv → FAQ → audio ?
 python3 scripts/lot1_synth_reponses.py --langue fang [--dry-run]          # réponses manquantes en synthèse (jamais pour le STT)
 python3 scripts/lot1_decoupage.py --langue fang --faq FQ-036 --profile    # plage d'une variable dans un WAV
 ```
 
-Ordre : import (si besoin) → build → convert → check. Les audios ne sont pas versionnés (`data/cabine/wav/.gitignore`) ; `lien_audio` pointe vers le fichier source, `wav_relpath` vers la version cabine dérivée.
+Ordre : import (si besoin) → build → convert → check → bundle. Depuis le 7 octobre 2026, les audios du lot 1 sont versionnés (`data/cabine/wav/.gitignore` : réponses `ayem_*`, prises `clients_*`, sources m4a) ; seules les synthèses et aperçus restent hors git. `lien_audio` pointe vers le fichier source, `wav_relpath` vers la version cabine dérivée. L'API de production lit la copie `api/data/cabine/` faite par `lot1_bundle_api.py`.
 
 ## Conventions
 
