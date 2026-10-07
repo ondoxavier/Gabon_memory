@@ -10,6 +10,15 @@
 # Les fichiers produits ne doivent JAMAIS servir à entraîner quoi que ce soit :
 # PROTOCOL.md exige de l'audio humain. D'où le dossier séparé — et sous api/,
 # pour que le Dockerfile les embarque (COPY data ./data).
+#
+# ATTENTION — ce script ÉCRASE la destination. Deux fichiers y ont été refaits
+# à la main en 44,1 kHz, hors de cette chaîne :
+#
+#   fq_fang_031_a.wav        obiang_presentation.wav
+#
+# Les prises de cabine dont on part étant en 16 kHz, une régénération les
+# ramènerait à cette fréquence et ferait perdre les versions retenues. Les
+# sauvegarder avant, ou exclure ces deux noms.
 set -euo pipefail
 
 SRC="${1:-data/cabine/wav}"
