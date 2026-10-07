@@ -305,6 +305,12 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         return
 
     live_user_id = str(start_msg.get("userId") or "").strip() or None
+    # Solde connu du front (socle) : l'API ne connaît pas les comptes de production ;
+    # sert à recoller la valeur dans la réponse enregistrée sur le solde.
+    try:
+        live_balance: float | None = float(start_msg["balance"]) if start_msg.get("balance") not in (None, "") else None
+    except (TypeError, ValueError):
+        live_balance = None
 
     async def knowledge_for(*queries: str, limit: int = 2, out_lang: str | None = None) -> str:
         out = out_lang or lang
@@ -392,7 +398,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         nonlocal canned_turn
         try:
             plan = await asyncio.to_thread(
-                live_canned.plan_for_audio, live_canned.pcm_to_wav(pcm, 16000), live_user_id
+                live_canned.plan_for_audio, live_canned.pcm_to_wav(pcm, 16000), live_user_id, live_balance
             )
         except Exception:  # noqa: BLE001
             logger.debug("Live audio plan failed", exc_info=True)
@@ -413,7 +419,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             return
         try:
             plan = await asyncio.to_thread(
-                live_canned.plan_for, repair_spoken_text(snapshot.strip()), live_user_id
+                live_canned.plan_for, repair_spoken_text(snapshot.strip()), live_user_id, None, live_balance
             )
         except Exception:  # noqa: BLE001
             logger.debug("Live canned plan failed", exc_info=True)
@@ -533,7 +539,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     elif mtype == "text" and msg.get("text"):
                         user_text = str(msg["text"]).strip()
                         try:
-                            plan = await asyncio.to_thread(live_canned.plan_for, user_text, live_user_id)
+                            plan = await asyncio.to_thread(live_canned.plan_for, user_text, live_user_id, None, live_balance)
                         except Exception:  # noqa: BLE001
                             logger.debug("Live canned plan (texte) failed", exc_info=True)
                             plan = None

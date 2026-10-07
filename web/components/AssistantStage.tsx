@@ -247,6 +247,8 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const liveTokenRef = useRef<string>("");
   const liveStartingRef = useRef(false);
   const liveUserIdRef = useRef("");
+  /** Solde du socle au moment du statut, transmis au Live. */
+  const liveBalanceRef = useRef<number | undefined>(undefined);
   /** true seulement si le health FastAPI impose le mode tour. */
   const forceTurnRef = useRef(false);
   const ticketSigRef = useRef<string | null>(null);
@@ -384,6 +386,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       apiBaseRef.current,
       liveTokenRef.current || undefined,
       liveUserIdRef.current || undefined,
+      liveBalanceRef.current,
     );
     liveRef.current = session;
     setLiveActive(true);
@@ -575,11 +578,13 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           api_url?: string;
           live_token?: string;
           userId?: string;
+          balance?: number;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
         if (data.live_token) liveTokenRef.current = data.live_token;
         if (data.userId) liveUserIdRef.current = data.userId;
+        liveBalanceRef.current = typeof data.balance === "number" ? data.balance : undefined;
         setBackendOnline(Boolean(data.online));
         // Live par défaut dès que l’API est joignable ; turn seulement si forcé.
         const forcedTurn = data.online === true && data.voice_mode === "turn";

@@ -208,11 +208,14 @@ export class LiveVoiceSession {
   private readonly apiBase?: string;
   private readonly accessToken?: string;
   private readonly userId?: string;
+  /** Solde connu du socle, transmis à l'API au démarrage (réponses enregistrées à variable). */
+  private readonly balance?: number;
 
-  constructor(apiBase?: string, accessToken?: string, userId?: string) {
+  constructor(apiBase?: string, accessToken?: string, userId?: string, balance?: number) {
     this.apiBase = apiBase?.replace(/\/$/, "") || undefined;
     this.accessToken = accessToken || undefined;
     this.userId = userId || undefined;
+    this.balance = typeof balance === "number" ? balance : undefined;
   }
 
   get isActive() {
@@ -276,7 +279,7 @@ export class LiveVoiceSession {
 
       ws.onopen = () => {
         if (gen !== this.generation) return;
-        ws.send(JSON.stringify({ type: "start", language, userId: this.userId || "" }));
+        ws.send(JSON.stringify({ type: "start", language, userId: this.userId || "", balance: this.balance ?? "" }));
       };
       ws.onmessage = (ev) => {
         if (gen !== this.generation) return;

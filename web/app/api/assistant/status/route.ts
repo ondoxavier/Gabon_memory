@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBalance } from "../../../../lib/server/moov-money";
 import { moovApiBase } from "../../../../lib/server/moov-api";
 import { authenticatedUser, authenticationStatus } from "../../../../lib/server/auth";
 import { createLiveToken } from "../../../../lib/server/session";
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest) {
       service: data.service,
       live_token: liveToken,
       userId,
+      // Solde du socle : transmis au Live pour les réponses enregistrées à variable.
+      balance: await knownBalance(userId),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "API indisponible";
@@ -57,5 +60,15 @@ export async function GET(request: NextRequest) {
       },
       { status: 502 },
     );
+  }
+}
+
+async function knownBalance(userId?: string | null): Promise<number | undefined> {
+  if (!userId) return undefined;
+  try {
+    const bal = await getBalance(userId);
+    return typeof bal.available === "number" ? bal.available : undefined;
+  } catch {
+    return undefined;
   }
 }

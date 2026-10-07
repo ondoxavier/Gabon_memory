@@ -15,6 +15,8 @@ from pathlib import Path
 import httpx
 
 from app.deps import httpx_client_kwargs
+from app.gemini_models import FALLBACK_TTS_MODELS, candidate_keys, candidate_models, gemini_configured, post_generate
+from app.logsafe import safe
 from app.fang_demo import trigger_terms
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
 from app.language import fang_stt_configured
