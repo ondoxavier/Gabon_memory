@@ -85,8 +85,7 @@ def test_describe_call_masks_number():
 
 
 def test_fallback_plan_from_keys(monkeypatch):
-    for k in ("OPENAI_API_KEY", "GROQ_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY",
-              "ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID"):
+    for k in ("OPENAI_API_KEY", "GROQ_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     plan = telephony.fallback_plan()
     assert plan["realtime"] == []
@@ -94,10 +93,11 @@ def test_fallback_plan_from_keys(monkeypatch):
     assert plan["llm"] == ["livekit"]  # dernier recours sans clé tierce
     assert telephony.pipeline_available(plan)
     monkeypatch.setenv("GROQ_API_KEY", "x")
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "x")
-    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "v")
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
     plan = telephony.fallback_plan()
-    assert plan["stt"][0] == "groq" and plan["llm"][:1] == ["groq"] and plan["tts"][0] == "elevenlabs"
+    assert plan["stt"][0] == "groq" and plan["llm"][:1] == ["groq"]
+    # La synthèse ne passe plus par une voix clonée : OpenAI puis LiveKit.
+    assert plan["tts"] == ["openai", "livekit"]
     assert telephony.pipeline_available(plan)
     monkeypatch.setenv("OPENAI_API_KEY", "x")
     assert telephony.fallback_plan()["realtime"] == ["openai"]

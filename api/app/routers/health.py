@@ -7,11 +7,11 @@ import os
 from fastapi import APIRouter
 
 from app import socle
-from app.language import SUPPORTED_LANGS, fang_stt_configured, fang_tts_configured
-from app.live_ws import live_use_elevenlabs, resolve_voice_mode
+from app.fang_demo import cabine_status
+from app.language import SUPPORTED_LANGS, fang_stt_configured
+from app.live_ws import resolve_voice_mode
 from app.llm_router import available_providers
 from app.security import max_audio_bytes
-from app.voice import elevenlabs_configured, elevenlabs_model
 
 router = APIRouter(tags=["health"])
 
@@ -31,19 +31,17 @@ def health():
         "stt_model": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
         "fang_stt": fang_stt_configured(),
         "fang_stt_model": (os.getenv("FANG_STT_MODEL") or "").strip(),
-        "fang_tts": fang_tts_configured(),
+        # Prises de cabine réellement trouvées : 0 = Ayem répondra en synthèse.
+        "cabine": cabine_status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
-        "tts_voice": "elevenlabs-cloned" if elevenlabs_configured() else "gemini-native",
         # Exposé pour diagnostiquer une voix « plate » : flash = rapide mais peu
         # expressif, turbo/multilingual = intonation plus humaine.
-        "tts_cloned_model": elevenlabs_model() if elevenlabs_configured() else "",
         "languages": sorted(SUPPORTED_LANGS),
         "live_model": os.getenv(
             "GEMINI_LIVE_MODEL",
             "gemini-2.5-flash-native-audio-preview-12-2025",
         ),
         # Voix effectivement entendue en Live : native Gemini par défaut.
-        "live_voice": "elevenlabs-cloned" if live_use_elevenlabs() else "gemini-native",
         "llm_providers": available_providers(),
         "max_audio_bytes": max_audio_bytes(),
         "auth": {
