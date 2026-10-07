@@ -39,6 +39,11 @@ def main() -> int:
             copied += sync(rep, dst)
             kept.add(dst)
     for wav in sorted((SRC / "wav").glob("ayem_*/*.wav")):
+        if wav.read_bytes()[:4] != b"RIFF":
+            # Un m4a renommé en .wav ne serait pas lisible par l'API : convertir d'abord
+            # (scripts/lot1_convert_audio.py) plutôt que l'embarquer.
+            print(f"IGNORÉ (pas un WAV) : {wav.relative_to(ROOT)}")
+            continue
         dst = DST / "wav" / wav.parent.name / wav.name
         copied += sync(wav, dst)
         kept.add(dst)
