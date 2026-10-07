@@ -9,6 +9,8 @@
 !reppnse_a/.gitkeep
 !speaker_a/*.m4a
 !reppnse_a/*.m4a
+!reppnse_a/*.mp3
+!speaker_a/*.mp3
 !ayem_*/
 !ayem_*/*.wav
 !clients_*/
