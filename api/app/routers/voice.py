@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, W
 from pydantic import BaseModel
 
 from app import audio_faq, phonetic_match, text_faq
-from app.language import french_share
+from app.language import french_lexicon_ready, french_share
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
 from app.language import tts_language
@@ -249,7 +249,11 @@ async def voice_turn(
     native = bool(
         (transcript and _looks_vernacular(transcript))
         or (free_transcript and _looks_vernacular(free_transcript))
-        or (transcript and free_transcript and french_share(transcript) < 0.34 and french_share(free_transcript) < 0.34)
+        or (
+            french_lexicon_ready()  # sans lexique du domaine, cette règle prendrait tout pour du fang
+            and transcript and free_transcript
+            and french_share(transcript) < 0.34 and french_share(free_transcript) < 0.34
+        )
     )
     if lang == "fr" and native and free_transcript:
         transcript = free_transcript  # la transcription libre dit mieux le fang que celle forcée en français

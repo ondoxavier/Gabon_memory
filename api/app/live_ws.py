@@ -44,6 +44,9 @@ logger = logging.getLogger(__name__)
 # Silence de transcription avant de chercher une réponse native (le temps que la
 # phrase soit complète, sans laisser le modèle parler longtemps à sa place).
 _CANNED_DEBOUNCE = float(os.getenv("LIVE_CANNED_DEBOUNCE_SECONDS") or "0.7")
+# Durée maximale pendant laquelle la sortie Gemini reste coupée après une réponse
+# enregistrée, si Gemini ne clôt jamais le tour (filet contre « Ayem ne parle plus »).
+LIVE_CANNED_RELEASE_SECONDS = float(os.getenv("LIVE_CANNED_RELEASE_SECONDS") or "20")
 
 
 # Point d'entrée Gemini Live (BidiGenerateContent). Perdu lors de la fusion du 7 oct. 2026 :
@@ -370,6 +373,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     model_turn_open = False
     vad = live_canned.EnergyVad(16000)
     recognize_task: asyncio.Task | None = None
+    # Tours Gemini terminés : une réponse enregistrée qui arrive après la fin du tour
+    # Gemini ne doit pas rendre muet le tour suivant (symptôme « Ayem ne parle plus »).
+    gemini_turns_done = 0
 
     async def serve_canned(plan: live_canned.LivePlan) -> None:
         nonlocal canned_turn, shown_lang
@@ -393,7 +399,15 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         )
         await _send(websocket, {"type": "persona", "persona": None})
 
-    async def recognize_and_serve(pcm: bytes) -> None:
+    async def release_canned_after(seconds: float, turns_seen: int) -> None:
+        """Filet : si Gemini ne clôt jamais ce tour, ne pas rester muet sur le suivant."""
+        nonlocal canned_turn
+        await asyncio.sleep(seconds)
+        if canned_turn and gemini_turns_done == turns_seen:
+            canned_turn = False
+            logger.info("Live : coupure du modèle levée après %.0f s sans fin de tour", seconds)
+
+    async def recognize_and_serve(pcm: bytes, turns_at_utterance: int) -> None:
         """Phrase parlée terminée : la reconnaître et, si elle est native, la servir."""
         nonlocal canned_turn
         try:
@@ -406,10 +420,12 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         if plan is None:
             return
         await serve_canned(plan)
-        if not model_turn_open:
-            # Gemini n'a pas (encore) commencé : rien à couper ; s'il répond
-            # ensuite sur ce tour, son audio sera ignoré jusqu'à son turnComplete.
-            pass
+        if gemini_turns_done > turns_at_utterance:
+            # Gemini a déjà clos sa réponse à cette phrase : plus rien à couper,
+            # et surtout pas son prochain tour (le client qui revient au français).
+            canned_turn = False
+            return
+        asyncio.create_task(release_canned_after(LIVE_CANNED_RELEASE_SECONDS, gemini_turns_done))
 
     async def maybe_canned_after_silence(snapshot: str) -> None:
         """Après un court silence de transcription, chercher une réponse native au tour."""
@@ -519,10 +535,14 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             utterance_pcm = vad.feed(base64.b64decode(msg["data"]))
                         except Exception:  # noqa: BLE001
                             utterance_pcm = None
-                        if utterance_pcm and not canned_turn:
+                        if utterance_pcm:
+                            # Nouvelle phrase du client : la coupure du tour précédent est levée.
+                            canned_turn = False
                             if recognize_task is not None and not recognize_task.done():
                                 recognize_task.cancel()
-                            recognize_task = asyncio.create_task(recognize_and_serve(utterance_pcm))
+                            recognize_task = asyncio.create_task(
+                                recognize_and_serve(utterance_pcm, gemini_turns_done)
+                            )
                         await gemini.send(
                             json.dumps(
                                 {
@@ -622,7 +642,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
 
             async def gemini_to_client() -> None:
                 nonlocal last_rag_query, turn_tx, turn_lang, last_interrupt, shown_lang
-                nonlocal canned_turn, canned_served_tx, canned_task, model_turn_open
+                nonlocal canned_turn, canned_served_tx, canned_task, model_turn_open, gemini_turns_done
                 async for raw in gemini:
                     try:
                         data = json.loads(raw)
@@ -771,6 +791,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
 
                     if sc.get("turnComplete"):
                         model_turn_open = False
+                        gemini_turns_done += 1
                     if sc.get("turnComplete") and canned_turn:
                         canned_turn = False
                         canned_served_tx = ""
