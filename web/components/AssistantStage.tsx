@@ -227,6 +227,8 @@ export default function AssistantStage({ notify }: Props) {
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
+  /** Personnage annoncé par l'API pour le tour Live en cours (réponse enregistrée). */
+  const livePersonaRef = useRef<Persona | null>(null);
   /** Langue parlée telle que l'API l'a reconnue, pour la prise vocale suivante.
    *  Whisper n'a qu'une amorce fang si on la lui demande : envoyer « fr » par
    *  défaut condamnait toute reconnaissance du fang au micro. */
@@ -430,6 +432,14 @@ export default function AssistantStage({ notify }: Props) {
           setDetectedLang(label);
           rememberSpokenLang(lang);
         },
+        onPersona: (raw) => {
+          // Réponse enregistrée servie par l'API pendant le Live : le personnage prend l'orbe
+          // et signera la bulle du tour ; null quand Ayem reprend en français.
+          const persona = asPersona(raw);
+          livePersonaRef.current = persona;
+          setActivePersona(persona);
+          if (!persona) setDetectedLang("");
+        },
         onNotice: (msg: string) => {
           notify(msg);
         },
@@ -458,10 +468,12 @@ export default function AssistantStage({ notify }: Props) {
           liveAssistantPartial.current = "";
           const takeCharge = looksLikeHandoff(user) || skipAssistantRefusalRef.current;
           const hideRefusal = takeCharge && looksLikeCapabilityRefusal(assistant);
+          const persona = livePersonaRef.current;
+          livePersonaRef.current = null;
           setMessages((old) => {
             const next = [...old];
             if (user) next.push({ role: "user", text: user, mode: "live" });
-            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live" });
+            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live", persona });
             return next;
           });
           if (takeCharge) {

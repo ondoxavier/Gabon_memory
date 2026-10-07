@@ -51,6 +51,8 @@ Ordre de résolution dans `compose_chat` (`api/app/assistant.py`) :
 
 Personnages (`personas.py`) : OBIANG = fang, MOUSSAVOU = yipunu ; `persona` dans la réponse, avatar côté web (`PersonaAvatar.tsx`). Deux corpus fang coexistent volontairement, ne pas les réconcilier (voir `data/cabine/lot1/README.md`).
 
+Mode Live (`live_ws.py`, défaut `VOICE_MODE=live`) : l'API découpe les phrases du micro (`live_canned.EnergyVad`), les reconnaît comme en mode tour (`live_canned.plan_for_audio` : modèle audio → Whisper libre → LLM) et, si elles sont natives, sert elle-même texte + audio enregistré + `persona` en coupant la réponse de Gemini (`canned_turn`). Texte tapé pendant le Live : `plan_for`. Whisper (mode tour) = secours quand le Live ne répond pas. `/ws/live` exige un jeton signé par `SESSION_SECRET` partagé front/API.
+
 ## Hors POC
 
 STT/TTS Fang/Myene complets — suite CDC **si le POC est retenu**.

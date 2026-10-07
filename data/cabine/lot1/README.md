@@ -87,6 +87,8 @@ Ordre de résolution d'un tour, texte ou voix (`api/app/assistant.py`) :
 3. **Lot 1** : en fang, la FAQ linguiste retrouvée sert son texte natif (`fang-canned`) et, si la ligne a un WAV sous `wav/ayem_fang/`, cet audio (`fang-recorded`, valeurs recollées). Sinon synthèse.
 4. **Yipunu, ikota, myènè** : salutation native puis français cadré, tant que le corpus n'est pas traduit.
 
+En **mode Live** (défaut), la même chaîne s'applique : l'API découpe les phrases du micro, les reconnaît (modèle audio, puis Whisper libre, puis LLM de rotation) et sert elle-même la réponse enregistrée en coupant celle de Gemini, qui ne sait pas prononcer le fang (`api/app/live_canned.py`). Le mode tour Whisper reste le secours quand le Live ne répond pas.
+
 Une fiche du lot 1 validée, texte et audio, remplace l'entrée correspondante du corpus de démonstration : le lot 1 fait foi à terme.
 
 ## Personnages : OBIANG et MOUSSAVOU
