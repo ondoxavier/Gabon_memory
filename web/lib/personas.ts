@@ -61,8 +61,3 @@ export function resolvePersona(raw: unknown, language?: string): Persona | null 
 export function personaName(p?: Persona | null): string {
   return p?.name || "Ayem";
 }
-
-/** Texte du badge sous l'orbe : « OBIANG parle fang ». */
-export function personaBadge(p: Persona): string {
-  return `${p.name} parle ${p.label}`;
-}

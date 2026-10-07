@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asPersona, personaBadge, personaForLanguage, personaName, resolvePersona } from "../lib/personas";
+import { asPersona, personaForLanguage, personaName, resolvePersona } from "../lib/personas";
 
 describe("personnages par langue natale", () => {
   it("reconnaît OBIANG et MOUSSAVOU tels que l'API les annonce", () => {
@@ -23,10 +23,6 @@ describe("personnages par langue natale", () => {
     expect(personaForLanguage("fang")?.name).toBe("OBIANG");
     expect(personaForLanguage("punu")?.name).toBe("MOUSSAVOU");
     expect(personaForLanguage("fr")).toBeNull();
-  });
-
-  it("écrit le badge affiché sous l'orbe", () => {
-    expect(personaBadge(personaForLanguage("fang")!)).toBe("OBIANG parle fang");
   });
 
   it("suit la langue détectée quand l'API n'annonce pas de personnage, et revient à Ayem", () => {

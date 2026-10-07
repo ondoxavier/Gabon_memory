@@ -14,7 +14,6 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
-  Volume2,
   X,
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
@@ -28,7 +27,7 @@ import {
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
 import { contextualSuggestions } from "../lib/chat-suggestions";
 import PersonaAvatar from "./PersonaAvatar";
-import { asPersona, personaBadge, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
+import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -198,10 +197,11 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const [status, setStatus] = useState("Touchez la bulle pour démarrer le Live");
   /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
-  /** D'où vient la voix réellement entendue. Sans ça, une prise de cabine et
-   *  une synthèse se ressemblent assez pour qu'on doute — et le repli navigateur
-   *  est muet. */
-  const [voiceSource, setVoiceSource] = useState("");
+  /** D'où vient la voix réellement entendue (prise de cabine, synthèse, repli
+   *  navigateur). Information de diagnostic : elle va dans la console, pas à l'écran. */
+  const noteVoiceSource = (source: string) => {
+    console.info(`[voix] ${source}`);
+  };
   /** Personnage de la dernière réponse en langue natale : son visage prend l'orbe. */
   const [activePersona, setActivePersona] = useState<Persona | null>(null);
   /** Miroir de `activePersona` pour les rappels Live, qui ne voient pas l'état courant. */
@@ -621,14 +621,14 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     ttsEngine?: string,
   ) => {
     if (!b64) {
-      setVoiceSource("voix du navigateur — l’API n’a renvoyé aucun son");
+      noteVoiceSource("voix du navigateur — l’API n’a renvoyé aucun son");
       speakBrowser(fallbackText);
       return;
     }
     // Prises humaines : cabine du corpus de démonstration (`*cabine-wav`) et lot 1
     // (`fang-recorded`, avec ou sans valeur recollée). Tout le reste est synthétisé.
     const recorded = /cabine-wav|fang-recorded/.test(ttsEngine || "");
-    setVoiceSource(
+    noteVoiceSource(
       recorded
         ? `prise de cabine (voix enregistrée${ttsEngine?.includes("+valeur") ? ", valeur recollée" : ""})`
         : `voix de synthèse (${ttsEngine || "inconnue"})`,
@@ -648,11 +648,11 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     };
     audio.onerror = () => {
       audioRef.current = null;
-      setVoiceSource("voix du navigateur — le son de l’API n’a pas pu être lu");
+      noteVoiceSource("voix du navigateur — le son de l’API n’a pas pu être lu");
       speakBrowser(fallbackText);
     };
     void audio.play().catch(() => {
-      setVoiceSource("voix du navigateur — lecture refusée par le navigateur");
+      noteVoiceSource("voix du navigateur — lecture refusée par le navigateur");
       speakBrowser(fallbackText);
     });
   };
@@ -1305,26 +1305,17 @@ export default function AssistantStage({ notify, onPersona }: Props) {
             <p className="ahyeme-brand">
               <span className="ahyeme-name" key={activePersona?.id || "ayem"}>{personaName(activePersona)}</span>
               <span className="ahyeme-tag">
-                {activePersona ? `Parle ${activePersona.label} pour Ayem · Moov Money` : "Assistante virtuelle · Moov Money"}
+                {activePersona ? `Vous répond en ${activePersona.label} · Moov Money` : "Assistante virtuelle · Moov Money"}
               </span>
             </p>
             <p className="assist-status" key={status}>
               {status}
             </p>
-            {activePersona && (
-              <p className="assist-lang-badge assist-persona-badge" key={activePersona.id}>
-                <PersonaAvatar persona={activePersona} size={18} /> {personaBadge(activePersona)}
-              </p>
-            )}
-            {detectedLang && (
+            {/* Le personnage dit déjà la langue ; le badge ne reste que pour les
+                langues reconnues sans personnage (ikota, myènè). */}
+            {detectedLang && !activePersona && (
               <p className="assist-lang-badge" key={detectedLang}>
-                <Languages size={13} aria-hidden /> {detectedLang} reconnu
-                {detectedLang === "fang" ? " · réponse en fang" : " · réponse en français"}
-              </p>
-            )}
-            {voiceSource && (
-              <p className="assist-lang-badge" key={voiceSource}>
-                <Volume2 size={13} aria-hidden /> {voiceSource}
+                <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
               </p>
             )}
             {liveActive && (
