@@ -315,11 +315,22 @@ def decode_audio(data: bytes, mime: str) -> tuple[array.array, int]:
     raise ValueError(f"format audio non décodable sans ffmpeg : {mime}")
 
 
+_SPOKEN_CACHE: dict[str, tuple[bytes, str]] = {}
+_SPOKEN_CACHE_MAX = 64
+
+
 def _default_speak(text: str) -> tuple[bytes, str]:
-    """Valeur prononcée par la voix d'Ayem (synthèse Gemini, voix personnalisée si configurée)."""
+    """Valeur prononcée (synthèse Gemini, voix préconstruite directe), mise en cache :
+    le même solde redit plusieurs fois ne coûte qu'un appel."""
+    cached = _SPOKEN_CACHE.get(text)
+    if cached is not None:
+        return cached
     from app.voice import synthesize_speech
 
-    audio, mime, _engine = synthesize_speech(text, "fr")
+    audio, mime, _engine = synthesize_speech(text, "fr", prefer_prebuilt=True)
+    if len(_SPOKEN_CACHE) >= _SPOKEN_CACHE_MAX:
+        _SPOKEN_CACHE.pop(next(iter(_SPOKEN_CACHE)))
+    _SPOKEN_CACHE[text] = (audio, mime)
     return audio, mime
 
 

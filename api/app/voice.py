@@ -489,8 +489,13 @@ def _synthesize_custom_voice(
     raise RuntimeError("Gemini Interactions TTS: pas d'audio dans la réponse")
 
 
-def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]:
-    """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine)."""
+def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool = False) -> tuple[bytes, str, str]:
+    """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine).
+
+    `prefer_prebuilt` : voix préconstruite directement, sans tenter la voix conçue
+    (un montant recollé dans un enregistrement n'a pas besoin de la voix d'Ayem,
+    et la voix conçue répond 404 ou 429 avec la clé de bascule, à 10 s près).
+    """
     if not gemini_configured():
         raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
 
@@ -499,7 +504,7 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
 
     # Voix conçue (Voice Design) ou répliquée : identifiant `voice_…` servi par
     # l'API Interactions (gemini-3.8-flash-tts). Sans identifiant : voix préconstruite.
-    custom_voice = _env("GEMINI_TTS_VOICE_ID_EN" if language == "en" else "GEMINI_TTS_VOICE_ID")
+    custom_voice = "" if prefer_prebuilt else _env("GEMINI_TTS_VOICE_ID_EN" if language == "en" else "GEMINI_TTS_VOICE_ID")
     if custom_voice.startswith("voice"):
         # Une voix conçue appartient au projet Google de la clé principale : avec une
         # autre clé elle répond 404. On essaie chaque clé, puis on retombe sur la voix

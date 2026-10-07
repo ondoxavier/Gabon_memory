@@ -223,18 +223,37 @@ def pcm_to_wav(pcm: bytes, rate: int = 16000) -> bytes:
 
 
 def plan_for_audio(wav: bytes, user_id: str | None = None, balance: float | None = None) -> LivePlan | None:
-    """Reconnaissance d'une phrase parlée, même chaîne que le tour vocal automatique.
+    """Reconnaissance d'une phrase parlée.
 
-    1. choix direct de FAQ par le modèle audio (sûr dès 0,6) ;
-    2. sinon Whisper sans langue imposée : si la transcription ressemble à une
-       langue native, le corpus de démonstration puis le LLM de rotation relient
-       la phrase à une fiche ;
-    3. sinon None : le tour reste à Gemini.
+    1. Whisper sans langue imposée puis correspondance phonétique avec les
+       questions natives connues : une seconde, aucun quota ;
+    2. sinon, si la transcription ressemble à une langue native : choix direct de
+       FAQ par le modèle audio Gemini, puis le LLM de rotation ;
+    3. sinon None : le tour reste à Gemini (français, anglais).
     """
-    from app import audio_faq, text_faq
+    from app import audio_faq, phonetic_match, text_faq
     from app.routers.voice import _looks_vernacular
     from app.voice import transcribe_audio
 
+    transcript = ""
+    try:
+        transcript, engine = transcribe_audio(wav, "live.wav", "fang")
+        logger.info("Live audio : %s → %r", engine, transcript[:80])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Live : transcription indisponible (%s)", exc)
+    if transcript:
+        pm = phonetic_match.match(transcript)
+        if pm is not None:
+            logger.info("Live audio : phonétique → %s (%.2f) %r", pm.faq_id, pm.ratio, pm.text[:50])
+            plan = (plan_for_faq(pm.faq_id, user_id, pm.language, balance) if pm.faq_id.startswith("FQ-") else None) or plan_for(pm.text, user_id, pm.language, balance)
+            if plan is not None:
+                return plan
+        if not _looks_vernacular(transcript):
+            logger.info("Live audio : pas une langue native, le tour reste au modèle")
+            return None
+        plan = plan_for(transcript, user_id, balance=balance)
+        if plan is not None:
+            return plan
     if audio_faq.enabled():
         try:
             choice = audio_faq.choose_faq(wav, "audio/wav", "fang")
@@ -243,11 +262,15 @@ def plan_for_audio(wav: bytes, user_id: str | None = None, balance: float | None
                 return plan_for_faq(choice.faq_id, user_id, balance=balance) or plan_for(audio_faq.question_for(choice.faq_id, "fang"), user_id, "fang", balance)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Live : choix direct de FAQ indisponible (%s)", exc)
-    try:
-        transcript, engine = transcribe_audio(wav, "live.wav", "fang")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Live : transcription de secours indisponible (%s)", exc)
-        return None
+    if transcript and text_faq.enabled():
+        try:
+            tchoice = text_faq.choose_faq([transcript], "fang")
+            logger.info("Live audio : LLM → %s (%.2f)", tchoice.faq_id or "aucune", tchoice.confidence)
+            if tchoice.faq_id and tchoice.confidence >= text_faq.min_confidence():
+                return plan_for_faq(tchoice.faq_id, user_id, balance=balance) or plan_for(audio_faq.question_for(tchoice.faq_id, "fang"), user_id, "fang", balance)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Live : choix de FAQ par le LLM indisponible (%s)", exc)
+    return None
     logger.info("Live audio : %s → %r", engine, transcript[:80])
     if not transcript or not _looks_vernacular(transcript):
         logger.info("Live audio : pas une langue native, le tour reste au modèle")

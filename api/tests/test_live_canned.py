@@ -99,14 +99,29 @@ def test_energy_vad_ignores_short_noise():
         assert vad.feed(_silence(100)) is None
 
 
-def test_plan_for_audio_uses_the_audio_model_first(monkeypatch):
-    from app import audio_faq
+def test_plan_for_audio_prefers_whisper_and_phonetics_over_the_audio_model(monkeypatch):
+    """La phonétique répond en une seconde sans quota : le modèle audio n'est consulté qu'à défaut."""
+    from app import audio_faq, voice
 
+    calls: list[str] = []
     monkeypatch.setattr(audio_faq, "enabled", lambda: True)
-    monkeypatch.setattr(audio_faq, "choose_faq", lambda wav, mime, lang: audio_faq.Choice("FQ-004", 0.95, "…"))
+    monkeypatch.setattr(audio_faq, "choose_faq", lambda wav, mime, lang: calls.append("audio_faq") or audio_faq.Choice("FQ-004", 0.95, "…"))
+    monkeypatch.setattr(voice, "transcribe_audio", lambda wav, name, language: ("Balom mwaan ai agent, O Gabon.", "groq_whisper"))
     monkeypatch.setattr(live_canned, "_tts_pcm", lambda text, language: (b"\0\0" * 10, 16000, "fang-synth"))
     plan = live_canned.plan_for_audio(live_canned.pcm_to_wav(_tone(500)), None)
     assert plan is not None and plan.language == "fang" and plan.persona["id"] == "obiang"
+    assert calls == []
+
+
+def test_plan_for_audio_asks_the_audio_model_when_phonetics_cannot_decide(monkeypatch):
+    from app import audio_faq, voice
+
+    monkeypatch.setattr(audio_faq, "enabled", lambda: True)
+    monkeypatch.setattr(audio_faq, "choose_faq", lambda wav, mime, lang: audio_faq.Choice("FQ-004", 0.95, "…"))
+    monkeypatch.setattr(voice, "transcribe_audio", lambda wav, name, language: ("Mbolo mbolo zama", "groq_whisper"))
+    monkeypatch.setattr(live_canned, "_tts_pcm", lambda text, language: (b"\0\0" * 10, 16000, "fang-synth"))
+    plan = live_canned.plan_for_audio(live_canned.pcm_to_wav(_tone(500)), None)
+    assert plan is not None and plan.persona["id"] == "obiang"
 
 
 def test_plan_for_audio_falls_back_to_whisper_then_leaves_french_alone(monkeypatch):
