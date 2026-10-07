@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 
 from app.deps import httpx_client_kwargs
+from app.gemini_models import candidate_models, should_switch_model
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
 from app.language import fang_stt_configured
 
@@ -263,7 +264,6 @@ def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: st
     poste de démonstration. Jamais l'URL (elle porte la clé) dans une erreur.
     """
     key = _env("GEMINI_API_KEY")
-    model = _env("GEMINI_STT_MODEL", "gemini-2.5-flash")
     if language == "fang":
         instruction = (
             "Transcris fidèlement cet audio, tel qu'il est prononcé, sans traduire ni commenter. "
@@ -271,17 +271,18 @@ def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: st
             "Écris les mots fang en orthographe pratique à la française. "
             f"Vocabulaire attendu : {lexicon}\n"
             f"{_expected_questions_block()}"
-            "Renvoie uniquement la transcription."
+            "Renvoie uniquement la transcription, sans horodatage."
         )
     elif language == "en":
         instruction = "Transcribe this audio verbatim in English. Return only the transcription."
     else:
         instruction = (
-            "Transcris fidèlement cet audio, sans commentaire. Il est en français, ou en fang du Gabon "
+            "Transcris fidèlement cet audio, sans commentaire ni horodatage. Il est en français, ou en fang du Gabon "
             "(écris alors les mots fang en orthographe pratique à la française, sans traduire). "
-            f"Vocabulaire attendu : {lexicon}\n{_expected_questions_block()}Renvoie uniquement la transcription."
+            f"Vocabulaire attendu : {lexicon}\n"
+            "N'écris que ce qui est réellement dit : aucune phrase ajoutée, aucune salutation absente de l'audio. "
+            "Renvoie uniquement la transcription."
         )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
         "contents": [{"parts": [
             {"text": instruction},
@@ -291,20 +292,44 @@ def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: st
     }
     timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
     data: dict = {}
-    for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
-        if pause:
-            time.sleep(pause)
-        with httpx.Client(**httpx_client_kwargs(timeout=max(timeout, 45.0))) as client:
-            res = client.post(url, params={"key": key}, json=payload)
-        if res.status_code in (429, 503) and attempt < 3:
-            continue  # quota par minute ou service surchargé : réessayer après une pause
-        if res.status_code >= 400:
-            raise RuntimeError(f"Gemini STT HTTP {res.status_code}")
-        data = res.json()
-        break
+    last_error = "aucun modèle"
+    for model in candidate_models("GEMINI_STT_MODEL", "GEMINI_STT_MODELS", "gemini-2.5-flash"):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        switched = False
+        for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
+            if pause:
+                time.sleep(pause)
+            try:
+                with httpx.Client(**httpx_client_kwargs(timeout=max(timeout, 45.0))) as client:
+                    res = client.post(url, params={"key": key}, json=payload)
+            except httpx.HTTPError as exc:
+                last_error = f"{model}: {type(exc).__name__}"
+                switched = True
+                break
+            try:
+                body = res.json() if isinstance(res.json(), dict) else {}
+            except Exception:  # noqa: BLE001  (corps non JSON, ou réponse simulée)
+                body = {}
+            if should_switch_model(res.status_code, body):
+                last_error = f"{model}: HTTP {res.status_code} (quota journalier ou modèle retiré)"
+                switched = True
+                break
+            if res.status_code in (429, 503) and attempt < 3:
+                continue  # quota par minute ou service surchargé : réessayer après une pause
+            if res.status_code >= 400:
+                raise RuntimeError(f"Gemini STT HTTP {res.status_code}")
+            data = body
+            break
+        if data:
+            break
+        if not switched:
+            raise RuntimeError(f"Gemini STT indisponible ({model})")
+    if not data:
+        raise RuntimeError(f"Gemini STT indisponible : {last_error}")
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     text = " ".join(str(p.get("text") or "") for p in parts).strip()
-    return text.strip().strip('"'), "gemini_stt"
+    text = re.sub(r"\b\d{1,2}:\d{2}(?::\d{2})?\b", " ", text)  # horodatages que certains modèles ajoutent
+    return re.sub(r"\s+", " ", text).strip().strip('"'), "gemini_stt"
 
 
 def stt_engine_available() -> str:
