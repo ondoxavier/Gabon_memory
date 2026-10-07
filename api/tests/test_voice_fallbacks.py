@@ -170,3 +170,39 @@ def test_balance_from_the_front_feeds_the_recorded_answer_values():
     assert canned_values(None, 382750.0) == {"solde": "382 750"}
     assert canned_values("inconnu", None) == {}
     assert ChatIn(message="x", balance=12500).balance == 12500.0
+
+
+# --- Lexique français du domaine : présent, et règle désactivée sans lui ----------
+
+def test_french_domain_lexicon_is_found_in_both_layouts():
+    from app.language import french_domain_lexicon, french_lexicon_ready
+
+    lex = french_domain_lexicon()
+    assert french_lexicon_ready()
+    assert {"retrait", "compte", "transfert", "combien"} <= lex
+
+
+def test_french_voice_turn_stays_french_even_if_the_llm_would_map_it(monkeypatch):
+    """« Combien coûte un retrait ? » parlé en français : jamais la fiche fang du retrait."""
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    monkeypatch.setattr(voice_router, "transcribe_audio", _dual_stt("Combien coûte un retrait ?", "Combien coûte un retrait ?"))
+    monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    monkeypatch.setattr(text_faq, "choose_faq", lambda texts, language="fang": audio_faq.Choice("FQ-008", 1.0, texts[0], engine="llm"))
+    r = _post_turn(TestClient(app), "fr")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["detectedLanguage"] == "fr" and body.get("persona") is None
+    assert not any(s.startswith("text_faq") for s in body["steps"])
+
+
+def test_without_the_lexicon_the_no_french_rule_is_off(monkeypatch):
+    """Image sans le jeu de données : la règle « aucun français des deux côtés » ne doit pas
+    prendre une phrase française pour du fang (cause du « AYEM ne parle plus » en production)."""
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    monkeypatch.setattr(voice_router, "french_lexicon_ready", lambda: False)
+    monkeypatch.setattr(voice_router, "french_share", lambda text: 0.0)
+    monkeypatch.setattr(voice_router, "transcribe_audio", _dual_stt("Combien coûte un retrait ?", "Combien coûte un retrait ?"))
+    monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    monkeypatch.setattr(text_faq, "choose_faq", lambda texts, language="fang": audio_faq.Choice("FQ-008", 1.0, texts[0], engine="llm"))
+    r = _post_turn(TestClient(app), "fr")
+    assert r.json()["detectedLanguage"] == "fr"

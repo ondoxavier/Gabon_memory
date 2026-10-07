@@ -313,19 +313,29 @@ def french_domain_lexicon() -> set[str]:
     global _FRENCH_DOMAIN
     if _FRENCH_DOMAIN is not None:
         return _FRENCH_DOMAIN
-    root = Path(__file__).resolve().parents[2]
+    here = Path(__file__).resolve()
     words: set[str] = set(_FR_STOP)
-    for path in (
-        root / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_faq_2026-07-21.csv",
-        root / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_intents_2026-07-21.csv",
-        Path(__file__).resolve().parents[1] / "knowledge" / "seed_faq.json",
-    ):
+    dataset = "moov_money_chatbot_dataset_complete_2026-07-21"
+    # Racine du dépôt en développement ; `api/data/` dans l'image de production (COPY data ./data).
+    candidates = []
+    for base in (here.parents[2], here.parents[1]):
+        candidates += [
+            base / "data" / dataset / "moov_money_faq_2026-07-21.csv",
+            base / "data" / dataset / "moov_money_intents_2026-07-21.csv",
+        ]
+    candidates.append(here.parents[1] / "knowledge" / "seed_faq.json")
+    for path in candidates:
         try:
             words.update(_strip_accents(t.lower()) for t in _TOKEN_RE.findall(path.read_text(encoding="utf-8")))
         except OSError:
             continue
     _FRENCH_DOMAIN = words
     return words
+
+
+def french_lexicon_ready() -> bool:
+    """Faux si le lexique du domaine n'a pas été trouvé : la part de français n'est alors pas fiable."""
+    return len(french_domain_lexicon()) >= 500
 
 
 def french_share(text: str) -> float:
@@ -368,15 +378,17 @@ def _corpus_markers() -> tuple[str, ...]:
     # Lexique français du domaine (FAQ Moov Money, seed) : un emprunt français
     # dans une question fang (« crédit », « activé », « conseillé ») n'est pas un
     # marqueur, même si sa forme exacte manque dans le français des deux corpus.
-    for path in (
-        root / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_faq_2026-07-21.csv",
-        root / "data" / "moov_money_chatbot_dataset_complete_2026-07-21" / "moov_money_intents_2026-07-21.csv",
-        Path(__file__).resolve().parents[1] / "knowledge" / "seed_faq.json",
-    ):
-        try:
-            french.update(t.lower() for t in _TOKEN_RE.findall(path.read_text(encoding="utf-8")))
-        except OSError:
-            continue
+    dataset = "moov_money_chatbot_dataset_complete_2026-07-21"
+    for base in (root, api_dir):  # racine du dépôt, puis copie api/data (image)
+        for name in ("moov_money_faq_2026-07-21.csv", "moov_money_intents_2026-07-21.csv"):
+            try:
+                french.update(t.lower() for t in _TOKEN_RE.findall((base / "data" / dataset / name).read_text(encoding="utf-8")))
+            except OSError:
+                continue
+    try:
+        french.update(t.lower() for t in _TOKEN_RE.findall((api_dir / "knowledge" / "seed_faq.json").read_text(encoding="utf-8")))
+    except OSError:
+        pass
     french_plain = {_strip_accents(w) for w in french}
 
     def looks_french(plain: str) -> bool:
