@@ -27,9 +27,8 @@ import {
 } from "../lib/speech-repair";
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
 import { contextualSuggestions } from "../lib/chat-suggestions";
-import AhyemeAvatar from "./AhyemeAvatar";
 import PersonaAvatar from "./PersonaAvatar";
-import { asPersona, personaBadge, type Persona } from "../lib/personas";
+import { asPersona, personaBadge, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -163,6 +162,8 @@ const TICKET_STATUS_FR: Record<string, string> = {
 
 type Props = {
   notify: (s: string) => void;
+  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU) ou null pour Ayem. */
+  onPersona?: (persona: Persona | null) => void;
 };
 
 type Recognition = {
@@ -181,7 +182,7 @@ type Recognition = {
 type VoiceMode = "live" | "turn";
 
 /** Expérience assistant Moov — Live bidirectionnel par défaut ; tour Whisper seulement si l’API force turn. */
-export default function AssistantStage({ notify }: Props) {
+export default function AssistantStage({ notify, onPersona }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [message, setMessage] = useState("");
   const [conversationId, setConversationId] = useState<string>();
@@ -203,6 +204,8 @@ export default function AssistantStage({ notify }: Props) {
   const [voiceSource, setVoiceSource] = useState("");
   /** Personnage de la dernière réponse en langue natale : son visage prend l'orbe. */
   const [activePersona, setActivePersona] = useState<Persona | null>(null);
+  /** Miroir de `activePersona` pour les rappels Live, qui ne voient pas l'état courant. */
+  const activePersonaRef = useRef<Persona | null>(null);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -258,6 +261,13 @@ export default function AssistantStage({ notify }: Props) {
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
+
+  // Le personnage remonte à l'app (barre d'en-tête) et retombe sur Ayem quand la scène se ferme.
+  useEffect(() => {
+    activePersonaRef.current = activePersona;
+    onPersona?.(activePersona);
+    return () => onPersona?.(null);
+  }, [activePersona, onPersona]);
 
   useEffect(() => {
     let cancelled = false;
@@ -425,11 +435,16 @@ export default function AssistantStage({ notify }: Props) {
               liveAssistantPartial.current,
               text,
             );
-            setStatus(`Ayem : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            setStatus(`${personaName(activePersonaRef.current)} : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
         onLanguage: (lang: string, label: string) => {
-          setDetectedLang(label);
+          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu,
+          // Ayem dès que le client repasse au français ou à l'anglais.
+          const persona = personaForLanguage(lang);
+          livePersonaRef.current = persona;
+          setActivePersona(persona);
+          setDetectedLang(VERNACULAR_LABELS[lang] ? label : "");
           rememberSpokenLang(lang);
         },
         onPersona: (raw) => {
@@ -680,7 +695,7 @@ export default function AssistantStage({ notify }: Props) {
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
     // Le badge suit la réponse courante : il disparaît quand on repasse au français.
     setDetectedLang(vern || "");
-    const persona = asPersona(payload.persona);
+    const persona = resolvePersona(payload.persona, payload.detectedLanguage);
     setActivePersona(persona);
     rememberSpokenLang(payload.detectedLanguage);
     const reply = (payload.message || "").trim();
@@ -1269,7 +1284,7 @@ export default function AssistantStage({ notify }: Props) {
                     ? "Arrêter l’audio"
                     : listening
                       ? "Envoyer la dictée"
-                      : "Parler à Ayem"
+                      : `Parler à ${personaName(activePersona)}`
               }
             >
               <PersonaAvatar persona={activePersona} size={210} className="assist-orb-face" priority />
@@ -1288,8 +1303,10 @@ export default function AssistantStage({ notify }: Props) {
 
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
-              <span className="ahyeme-name">Ayem</span>
-              <span className="ahyeme-tag">Assistante virtuelle · Moov Money</span>
+              <span className="ahyeme-name" key={activePersona?.id || "ayem"}>{personaName(activePersona)}</span>
+              <span className="ahyeme-tag">
+                {activePersona ? `Parle ${activePersona.label} pour Ayem · Moov Money` : "Assistante virtuelle · Moov Money"}
+              </span>
             </p>
             <p className="assist-status" key={status}>
               {status}
@@ -1483,7 +1500,7 @@ export default function AssistantStage({ notify }: Props) {
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="assist-row assistant">
-            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble">
               Bonjour. Je suis Ayem, l’assistante Moov Money.
               Je vous aide sur votre identité et Moov Money : solde, envois, retraits
@@ -1567,12 +1584,12 @@ export default function AssistantStage({ notify }: Props) {
         })}
         {loading && (
           <div className="assist-row assistant">
-            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble typing">
               <i />
               <i />
               <i />
-              <span>Ayem réfléchit…</span>
+              <span>{personaName(activePersona)} réfléchit…</span>
             </div>
           </div>
         )}
@@ -1614,7 +1631,7 @@ export default function AssistantStage({ notify }: Props) {
                   void send();
                 }
               }}
-              placeholder="Écrivez à Ayem…"
+              placeholder={`Écrivez à ${personaName(activePersona)}…`}
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

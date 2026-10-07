@@ -12,7 +12,8 @@ import ComingSoonBarrier from "./ComingSoonBarrier";
 import AssistantStage from "./AssistantStage";
 import PwaRegister from "./PwaRegister";
 import MoovLogo from "./MoovLogo";
-import AhyemeAvatar from "./AhyemeAvatar";
+import PersonaAvatar from "./PersonaAvatar";
+import { personaName, type Persona } from "../lib/personas";
 import InstallPrompt from "./InstallPrompt";
 import HomeModule from "./modules/HomeModule";
 import PaymentsModule from "./modules/PaymentsModule";
@@ -59,6 +60,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [unread, setUnread] = useState(0);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  /** Personnage annoncé par la scène assistant : son visage et son nom prennent la barre d'en-tête. */
+  const [persona, setPersona] = useState<Persona | null>(null);
 
   const notify = useCallback((text: string) => {
     setToast(text);
@@ -307,10 +310,10 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <Menu />
             </button>
             <div className="assist-topbar-id">
-              <AhyemeAvatar size={40} ring />
+              <PersonaAvatar persona={persona} size={40} ring />
               <div>
                 <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
-                <h1 className="ahyeme-title">Ayem</h1>
+                <h1 className="ahyeme-title">{personaName(persona)}</h1>
               </div>
             </div>
             <div className="header-actions">
@@ -327,7 +330,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           </header>
         )}
         <div className={`content ${assistFocus ? "assist-focus" : ""}`}>
-          {wrapScreen(initialScreen, renderScreen(initialScreen, notify, user, setUnread))}
+          {wrapScreen(initialScreen, renderScreen(initialScreen, notify, user, setUnread, setPersona))}
         </div>
       </main>
       {showShell && (
@@ -367,12 +370,18 @@ function wrapScreen(screen: string, node: ReactNode) {
   );
 }
 
-function renderScreen(screen: string, notify: (message: string) => void, user: SessionUser, setUnread: (count: number) => void) {
+function renderScreen(
+  screen: string,
+  notify: (message: string) => void,
+  user: SessionUser,
+  setUnread: (count: number) => void,
+  onPersona: (persona: Persona | null) => void,
+) {
   switch (screen) {
     case "auth":
       return <AuthWorkflow notify={notify} />;
     case "assistant":
-      return <AssistantStage notify={notify} />;
+      return <AssistantStage notify={notify} onPersona={onPersona} />;
     case "payments":
       return <PaymentsModule notify={notify} />;
     case "support":
