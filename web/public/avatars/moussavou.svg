@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="t">
+  <title id="t">MOUSSAVOU, personnage yipunu d’Ayem</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1F4E9E"/><stop offset="1" stop-color="#0E2D63"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="62" fill="url(#g)"/>
+  <circle cx="64" cy="64" r="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="64" cy="50" r="19" fill="#3B2314"/>
+  <path d="M28 108c4-22 18-32 36-32s32 10 36 32" fill="#3B2314"/>
+  <path d="M43 52c-2-18 8-30 21-30s23 12 21 30c-3-10-9-14-21-14s-18 4-21 14z" fill="#1C110A"/>
+  <text x="64" y="121" text-anchor="middle" font-family="Manrope, system-ui, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF" letter-spacing="1.2">MOUSSAVOU</text>
+</svg>

@@ -53,6 +53,11 @@ _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
             "sôpe", "sope", "wôme", "wome", "fùlassi", "fulassi",
             "otah", "otahkeille", "calarte", "zeuzeux", "abbouigne",
             "a-gnon", "agnon",
+            # Formes attestées dans les questions du lot 1 (FAQ linguiste) et du corpus
+            # de démonstration : « solde wué » (ton solde), « tant yè » (combien),
+            # « ma yièn a bô ya » (comment faire pour). Elles reviennent dans la
+            # moitié des questions et aucune n'existe en français.
+            "wué", "wue", "tant yè", "tant ye", "yièn", "yien", "a bô ya", "a bo ya",
         ),
         # Mots grammaticaux fang qui ne collisionnent pas avec le français.
         1: (

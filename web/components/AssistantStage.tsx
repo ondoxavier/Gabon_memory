@@ -28,6 +28,8 @@ import {
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
 import { contextualSuggestions } from "../lib/chat-suggestions";
 import AhyemeAvatar from "./AhyemeAvatar";
+import PersonaAvatar from "./PersonaAvatar";
+import { asPersona, personaBadge, type Persona } from "../lib/personas";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -57,6 +59,8 @@ type Msg = {
   quickReplies?: string[];
   escalate?: boolean;
   escalateReason?: string;
+  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu). */
+  persona?: Persona | null;
 };
 
 type HistoryItem = {
@@ -197,6 +201,8 @@ export default function AssistantStage({ notify }: Props) {
    *  une synthèse se ressemblent assez pour qu'on doute — et le repli navigateur
    *  est muet. */
   const [voiceSource, setVoiceSource] = useState("");
+  /** Personnage de la dernière réponse en langue natale : son visage prend l'orbe. */
+  const [activePersona, setActivePersona] = useState<Persona | null>(null);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -653,10 +659,13 @@ export default function AssistantStage({ notify }: Props) {
     detectedLanguage?: string;
     tts_engine?: string;
     pendingAction?: PendingMoneyAction | null;
+    persona?: unknown;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
     if (vern) setDetectedLang(vern);
+    const persona = asPersona(payload.persona);
+    setActivePersona(persona);
     rememberSpokenLang(payload.detectedLanguage);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
@@ -687,6 +696,7 @@ export default function AssistantStage({ notify }: Props) {
         quickReplies: payload.quickReplies || [],
         escalate: Boolean(payload.escalate) && !payload.escalateAuto,
         escalateReason: payload.escalateReason,
+        persona,
       },
     ]);
     if (payload.escalateAuto) {
@@ -1246,7 +1256,7 @@ export default function AssistantStage({ notify }: Props) {
                       : "Parler à Ayem"
               }
             >
-              <AhyemeAvatar size={210} className="assist-orb-face" priority />
+              <PersonaAvatar persona={activePersona} size={210} className="assist-orb-face" priority />
               <span className="assist-orb-veil" aria-hidden />
               <span className="assist-eq" aria-hidden>
                 <i />
@@ -1268,6 +1278,11 @@ export default function AssistantStage({ notify }: Props) {
             <p className="assist-status" key={status}>
               {status}
             </p>
+            {activePersona && (
+              <p className="assist-lang-badge assist-persona-badge" key={activePersona.id}>
+                <PersonaAvatar persona={activePersona} size={18} /> {personaBadge(activePersona)}
+              </p>
+            )}
             {detectedLang && (
               <p className="assist-lang-badge" key={detectedLang}>
                 <Languages size={13} aria-hidden /> {detectedLang} reconnu
@@ -1465,7 +1480,7 @@ export default function AssistantStage({ notify }: Props) {
           const absoluteIndex = chatStart + offset;
           return (
             <div key={`${m.role}-${absoluteIndex}`} className={`assist-row ${m.role}`}>
-              {m.role === "assistant" && <AhyemeAvatar size={30} className="assist-row-avatar" />}
+              {m.role === "assistant" && <PersonaAvatar persona={m.persona} size={30} className="assist-row-avatar" />}
               <div className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
               <p className="assist-bubble-text">{m.text}</p>
               {!!m.cards?.length && (

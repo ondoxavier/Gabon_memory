@@ -40,6 +40,17 @@ description: >-
 4. Client pointe le **même** port que le backend
 5. Micro autorisé (macOS Info.plist + entitlements)
 
+## Chaîne fang / yipunu (standard depuis le 7 octobre 2026)
+
+Ordre de résolution dans `compose_chat` (`api/app/assistant.py`) :
+
+1. corpus de démonstration (`fang_demo.py`, `knowledge/test_fang.json` + `test_punu.json`, audios `api/data/ayem_voix/`) : réponse et audio mot pour mot ;
+2. détection automatique de la langue (`language.py`) ; au micro, `_looks_vernacular` (`routers/voice.py`) relance le choix direct de FAQ (`audio_faq.py`) sans indice du client ;
+3. lot 1 (`data/cabine/lot1/`) : `fang_search.py` (phonétique + BM25) → texte natif `fang-canned` → WAV cabine via `canned_audio.py` (`fang-recorded`, variables recollées) ;
+4. autres langues natales : salutation puis français cadré.
+
+Personnages (`personas.py`) : OBIANG = fang, MOUSSAVOU = yipunu ; `persona` dans la réponse, avatar côté web (`PersonaAvatar.tsx`). Deux corpus fang coexistent volontairement, ne pas les réconcilier (voir `data/cabine/lot1/README.md`).
+
 ## Hors POC
 
 STT/TTS Fang/Myene complets — suite CDC **si le POC est retenu**.

@@ -7,6 +7,7 @@ import os
 from fastapi import APIRouter
 
 from app import socle
+from app import canned_audio, personas
 from app.fang_demo import cabine_status
 from app.language import SUPPORTED_LANGS, fang_stt_configured
 from app.live_ws import resolve_voice_mode
@@ -33,6 +34,10 @@ def health():
         "fang_stt_model": (os.getenv("FANG_STT_MODEL") or "").strip(),
         # Prises de cabine réellement trouvées : 0 = Ayem répondra en synthèse.
         "cabine": cabine_status(),
+        # Lot 1 : réponses de cabine lisibles (data/cabine/lot1/fang/reponses.json + WAV présents).
+        "lot1_recorded": len(canned_audio.index("fang")),
+        # Personnages par langue natale et disponibilité de leur présentation.
+        "personas": personas.status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
         # Exposé pour diagnostiquer une voix « plate » : flash = rapide mais peu
         # expressif, turbo/multilingual = intonation plus humaine.
