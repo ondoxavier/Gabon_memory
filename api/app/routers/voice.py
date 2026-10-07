@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import base64
 import logging
 import uuid
 
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from pydantic import BaseModel
 
@@ -23,6 +25,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["voice"])
 
 MAX_TTS_CHARS = 900
+
+
+# Au-dessus de cette confiance, le choix direct de FAQ n'attend la transcription
+# qu'un court instant (`AUDIO_FAQ_GRACE_SECONDS`, 5 s par défaut).
+_FAST_ACCEPT_CONFIDENCE = 0.9
+
+
+def _fast_accept_grace() -> float:
+    try:
+        return float(os.getenv("AUDIO_FAQ_GRACE_SECONDS") or "5")
+    except ValueError:
+        return 5.0
 
 
 def _voice_lang(raw: str) -> str:
@@ -166,39 +180,80 @@ async def voice_turn(
             ]
             return payload
 
-    transcript, stt_engine = await _transcribe(raw, file.filename or "audio.webm", lang)
+    # Chemin automatique (client sans indice ou « fr ») : la transcription et le
+    # choix direct de FAQ par le modèle audio partent en même temps. Le second ne
+    # coûte donc aucune latence aux tours français ; il prend la main seulement
+    # si la transcription échoue, ou si ce qu'elle rend ressemble à une langue
+    # natale. Un tour français ne peut pas être détourné : la FAQ choisie n'est
+    # servie qu'avec un transcript lui-même reconnu comme natif, ou absent.
+    choice = None
+    choice_task = None
+    if lang == "fr" and audio_faq.enabled():
+        choice_task = asyncio.create_task(
+            asyncio.to_thread(audio_faq.choose_faq, raw, _guess_mime(file.filename or "audio.webm"), "fang")
+        )
+    stt_task = asyncio.create_task(_transcribe(raw, file.filename or "audio.webm", lang))
+    stt_error: Exception | None = None
+    transcript, stt_engine = "", ""
 
-    # Langue automatique : le client n'a rien annoncé (ou « fr »), mais ce qui est
-    # dit ressemble à une langue natale. On redonne alors sa chance au choix
-    # direct de FAQ par le modèle audio, bien plus sûr qu'un transcript Whisper
-    # du fang écrit à la française.
-    if lang == "fr" and transcript and audio_faq.enabled() and _looks_vernacular(transcript):
+    async def _settle_stt() -> None:
+        nonlocal transcript, stt_engine, stt_error
         try:
-            choice = await asyncio.to_thread(
-                audio_faq.choose_faq, raw, _guess_mime(file.filename or "audio.webm"), "fang"
-            )
+            transcript, stt_engine = await stt_task
+        except Exception as exc:  # noqa: BLE001
+            stt_error = exc
+            logger.warning("Transcription indisponible: %s", exc)
+
+    if choice_task is not None:
+        try:
+            choice = await choice_task
         except Exception as exc:  # noqa: BLE001
             choice = None
             logger.warning("Choix direct de FAQ (auto) indisponible: %s", exc)
-        if choice and choice.confident:
-            utterance = audio_faq.question_for(choice.faq_id, "fang")
-            result = await asyncio.to_thread(
-                compose_chat,
-                utterance,
-                conversation_id=cid,
-                user_id=userId,
-                language_hint="fang",
-                include_audio=includeAudio,
-            )
-            payload = result.model_dump()
-            payload["transcript"] = choice.heard or transcript
-            payload["stt_engine"] = f"{stt_engine}+{choice.engine}"
-            payload["steps"] = [
-                "stt",
-                f"audio_faq_auto:{choice.faq_id}({choice.confidence:.2f})",
-                *(payload.get("steps") or []),
-            ]
-            return payload
+        # Choix très sûr : on n'attend la transcription qu'un court instant. Un
+        # modèle de transcription surchargé ne doit pas tenir la voix 45 s.
+        if choice and choice.confident and choice.confidence >= _FAST_ACCEPT_CONFIDENCE:
+            try:
+                await asyncio.wait_for(asyncio.shield(stt_task), timeout=_fast_accept_grace())
+            except (asyncio.TimeoutError, Exception):  # noqa: BLE001
+                pass
+            if stt_task.done():
+                await _settle_stt()
+            else:
+                stt_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+                stt_error = TimeoutError("transcription trop lente, choix direct de FAQ retenu")
+        else:
+            await _settle_stt()
+    else:
+        await _settle_stt()
+
+    if choice and choice.confident and (stt_error is not None or not transcript or _looks_vernacular(transcript)):
+        utterance = audio_faq.question_for(choice.faq_id, "fang")
+        result = await asyncio.to_thread(
+            compose_chat, utterance, conversation_id=cid, user_id=userId,
+            language_hint="fang", include_audio=includeAudio,
+        )
+        payload = result.model_dump()
+        payload["transcript"] = choice.heard or transcript or utterance
+        payload["stt_engine"] = f"{stt_engine}+{choice.engine}" if stt_engine else choice.engine
+        tag = "audio_faq_sans_stt" if stt_error is not None else "audio_faq_auto"
+        payload["steps"] = ["stt" if stt_engine else "stt_failed", f"{tag}:{choice.faq_id}({choice.confidence:.2f})", *(payload.get("steps") or [])]
+        return payload
+
+    if stt_error is not None:
+        unavailable = (
+            "La prise vocale est indisponible pour le moment : la transcription n'a pas répondu. "
+            "Écrivez votre question, ou réessayez dans un instant."
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "conversationId": cid, "language": lang, "transcript": "", "message": unavailable,
+                "spoken": unavailable, "engine": "stt_unavailable", "stt_engine": "",
+                "sources": [], "approved": True, "steps": ["stt_failed"], "providers_used": [],
+                "error": "stt_unavailable",
+            },
+        )
 
     if not transcript:
         empty = (

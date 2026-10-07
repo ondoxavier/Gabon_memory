@@ -140,8 +140,8 @@ def choose_faq(audio_bytes: bytes, mime: str = "audio/wav", language: str = "fan
             time.sleep(pause)
         with httpx.Client(**httpx_client_kwargs(timeout=40.0)) as client:
             res = client.post(url, params={"key": key}, json=payload)
-        if res.status_code == 429 and attempt < 3:
-            continue
+        if res.status_code in (429, 503) and attempt < 3:
+            continue  # quota par minute ou service surchargé : réessayer après une pause
         if res.status_code >= 400:
             raise RuntimeError(f"Gemini audio FAQ HTTP {res.status_code}")  # jamais l'URL (clé)
         data = res.json()

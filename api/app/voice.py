@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import json
 import re
+import time
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -230,12 +232,100 @@ def stt_request_config(language: str) -> dict[str, str | None]:
     }
 
 
+def _expected_questions_block() -> str:
+    """Questions fang attendues (lot 1 et corpus de démonstration) : amorce du STT de repli."""
+    forms: list[str] = []
+    root = Path(__file__).resolve().parents[2]
+    try:
+        data = json.loads((root / "data" / "cabine" / "lot1" / "fang" / "reponses.json").read_text(encoding="utf-8"))
+        for item in data.get("items") or []:
+            q = str(item.get("question_natif_ref") or "").strip()
+            if q:
+                forms.append(q)
+    except (OSError, ValueError):
+        pass
+    try:
+        from app import fang_demo
+
+        forms.extend(e.question for e in fang_demo.entries() if e.language == "fang")
+    except Exception:  # noqa: BLE001
+        pass
+    if not forms:
+        return ""
+    return "Questions fréquentes attendues (l'audio en est souvent une variante) :\n- " + "\n- ".join(forms[:60]) + "\n"
+
+
+def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: str) -> tuple[str, str]:
+    """Transcription Gemini (generateContent, audio en ligne). Moteur « gemini_stt ».
+
+    Repli quand aucune clé Whisper (Groq / OpenAI) n'est posée : la clé Gemini
+    sert déjà au choix direct de FAQ et à la synthèse, elle suffit donc à un
+    poste de démonstration. Jamais l'URL (elle porte la clé) dans une erreur.
+    """
+    key = _env("GEMINI_API_KEY")
+    model = _env("GEMINI_STT_MODEL", "gemini-2.5-flash")
+    if language == "fang":
+        instruction = (
+            "Transcris fidèlement cet audio, tel qu'il est prononcé, sans traduire ni commenter. "
+            "Langue : fang du Gabon, avec des mots français (marques, codes USSD, montants). "
+            "Écris les mots fang en orthographe pratique à la française. "
+            f"Vocabulaire attendu : {lexicon}\n"
+            f"{_expected_questions_block()}"
+            "Renvoie uniquement la transcription."
+        )
+    elif language == "en":
+        instruction = "Transcribe this audio verbatim in English. Return only the transcription."
+    else:
+        instruction = (
+            "Transcris fidèlement cet audio, sans commentaire. Il est en français, ou en fang du Gabon "
+            "(écris alors les mots fang en orthographe pratique à la française, sans traduire). "
+            f"Vocabulaire attendu : {lexicon}\n{_expected_questions_block()}Renvoie uniquement la transcription."
+        )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = {
+        "contents": [{"parts": [
+            {"text": instruction},
+            {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio_bytes).decode("ascii")}},
+        ]}],
+        "generationConfig": {"temperature": 0},
+    }
+    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
+    data: dict = {}
+    for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
+        if pause:
+            time.sleep(pause)
+        with httpx.Client(**httpx_client_kwargs(timeout=max(timeout, 45.0))) as client:
+            res = client.post(url, params={"key": key}, json=payload)
+        if res.status_code in (429, 503) and attempt < 3:
+            continue  # quota par minute ou service surchargé : réessayer après une pause
+        if res.status_code >= 400:
+            raise RuntimeError(f"Gemini STT HTTP {res.status_code}")
+        data = res.json()
+        break
+    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    text = " ".join(str(p.get("text") or "") for p in parts).strip()
+    return text.strip().strip('"'), "gemini_stt"
+
+
+def stt_engine_available() -> str:
+    """Moteur de transcription que la configuration permet, ou « » si aucun."""
+    if _env("FANG_STT_URL"):
+        return "fang_stt"
+    if _env("GROQ_API_KEY"):
+        return "groq_whisper"
+    if _env("OPENAI_API_KEY"):
+        return "openai_whisper"
+    if _env("GEMINI_API_KEY"):
+        return "gemini_stt"
+    return ""
+
+
 def transcribe_audio(
     audio_bytes: bytes,
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
-    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang)."""
+    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang), sinon Gemini."""
     assert_audio_size(audio_bytes)
     cfg = stt_request_config(language)
     groq_key = _env("GROQ_API_KEY")
@@ -262,8 +352,11 @@ def transcribe_audio(
             "OPENAI_STT_MODEL", "whisper-1"
         )
         engine = "openai_whisper"
+    elif _env("GEMINI_API_KEY"):
+        # Repli : transcription par Gemini (audio en entrée), sans Whisper.
+        return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
     else:
-        raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
+        raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
 
     data: dict[str, str] = {
         "model": model or "whisper-large-v3-turbo",
