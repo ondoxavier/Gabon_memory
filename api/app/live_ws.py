@@ -35,7 +35,7 @@ from app import intents as account_intents
 from app import mock_accounts as accounts
 from app.security import authorize_websocket
 from app.stt_repair import repair_spoken_text
-from app.voice import for_tts
+from app.voice import ayem_voice_fr, for_tts
 from app.nlu import classify_request, protocol_prompt, steer_prefix
 
 logger = logging.getLogger(__name__)
@@ -193,7 +193,13 @@ def _system_instruction(language: str, knowledge_snippet: str = "", wallet_snipp
         )
     # Pilotage optionnel de l'accent / du style vocal (test : pas de voix
     # africaine préconstruite côté Gemini Live, seule l'instruction agit).
+    # Par défaut en français : la voix d'Ayem, femme d'Afrique centrale
+    # (« none » pour désactiver la consigne).
     voice_style = (os.getenv("GEMINI_LIVE_VOICE_STYLE") or "").strip()
+    if not voice_style and language == "fr":
+        voice_style = f"{ayem_voice_fr()}."
+    if voice_style.lower() in {"none", "off", "0"}:
+        voice_style = ""
     if voice_style and language != "fang":
         label = "VOICE" if language == "en" else "VOIX"
         base = f"{base}\n{label} : {voice_style}"
