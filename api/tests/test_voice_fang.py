@@ -1,4 +1,4 @@
-"""Hooks TTS/STT fang : repli FR tant qu’il n’y a pas de clone ; pas de « lis en français »."""
+"""Hooks TTS/STT fang : respellisation avant synthèse, pas de « lis en français »."""
 
 from __future__ import annotations
 
@@ -10,24 +10,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.language import fang_stt_configured, fang_tts_configured, tts_language  # noqa: E402
-from app.live_ws import _system_instruction, live_use_elevenlabs  # noqa: E402
+from app.language import fang_stt_configured, tts_language  # noqa: E402
+from app.live_ws import _system_instruction  # noqa: E402
 from app.voice import _STT_PROMPT_FANG, for_tts, gemini_speak_prompt, stt_request_config  # noqa: E402
 
 
-def test_tts_language_fang_defaults_to_fr(monkeypatch):
-    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
-    assert tts_language("fang") == "fr"
-    assert tts_language("en") == "en"
-    assert not fang_tts_configured()
-
-
-def test_tts_language_fang_when_clone_configured(monkeypatch):
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
-    monkeypatch.setenv("ELEVENLABS_FANG_VOICE_ID", "fang-voice")
-    assert fang_tts_configured()
+def test_tts_language_keeps_fang_for_respelling():
+    """« fang » ne désigne pas une locale de moteur : il déclenche la
+    respellisation de `for_tts()` avant la synthèse Gemini."""
     assert tts_language("fang") == "fang"
+    assert tts_language("en") == "en"
+    assert tts_language("punu") == "fr"
 
 
 def test_for_tts_fang_keeps_french_ussd():
@@ -58,30 +51,6 @@ def test_stt_fang_uses_checkpoint_env(monkeypatch):
     cfg = stt_request_config("fang")
     assert cfg["model"] == "whisper-fang-ntumu-lora"
     assert cfg["url"] == "http://127.0.0.1:8080/v1/audio/transcriptions"
-
-
-def test_live_fang_tts_bridge_only_when_clone(monkeypatch):
-    monkeypatch.delenv("LIVE_ELEVENLABS", raising=False)
-    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
-    assert live_use_elevenlabs("fang") is False
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
-    monkeypatch.setenv("ELEVENLABS_FANG_VOICE_ID", "fang-voice")
-    assert live_use_elevenlabs("fang") is True
-    assert live_use_elevenlabs("fr") is False
-    monkeypatch.setenv("LIVE_FANG_TTS", "0")
-    assert live_use_elevenlabs("fang") is False
-
-
-def test_live_system_native_voice_when_configured(monkeypatch):
-    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
-    text = _system_instruction("fang", "")
-    assert "lis à voix haute en français" not in text.lower()
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
-    monkeypatch.setenv("ELEVENLABS_FANG_VOICE_ID", "fang-voice")
-    text2 = _system_instruction("fang", "")
-    assert "voix native ntumu" in text2.lower()
 
 
 def test_prepare_whisper_and_clone_refuse_without_wavs():

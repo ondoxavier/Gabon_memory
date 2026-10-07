@@ -87,7 +87,7 @@ def main() -> int:
         print(
             "Campagne d’enregistrement incomplète : aucun WAV.\n"
             "Protocole : data/cabine/PROTOCOL.md\n"
-            "Déposer speaker_a/{audio_id}.wav et reppnse_a/{audio_id}.wav "
+            "Déposer speaker_a/{audio_id}.wav et speaker_b/{audio_id}.wav "
             f"(PCM {SAMPLE_RATE} Hz mono 16-bit). Locuteurs cibles : {', '.join(SPEAKERS)}.",
             file=sys.stderr,
         )

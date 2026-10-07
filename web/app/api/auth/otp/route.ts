@@ -14,7 +14,10 @@ import {
 } from "../../../../lib/provisional-users";
 
 function hash(code: string) {
-  const secret = process.env.OTP_SECRET || process.env.SESSION_SECRET || "development-only-secret-moov-assist-32chars!";
+  const secret = process.env.OTP_SECRET || process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error("OTP_SECRET ou SESSION_SECRET doit être défini avec au moins 32 caractères.");
+  }
   return createHmac("sha256", secret).update(code).digest("hex");
 }
 
@@ -38,9 +41,6 @@ function requireAccessPassword(body: { password?: unknown }): NextResponse | nul
 }
 
 async function provisionalSession(userId: string, request: NextRequest, extra: Record<string, unknown>) {
-  if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
-    process.env.SESSION_SECRET = "development-only-secret-moov-assist-32chars!";
-  }
   const accessToken = await createSessionToken(userId);
   const mobile = request.headers.get("x-client-type") === "mobile";
   const response = NextResponse.json({

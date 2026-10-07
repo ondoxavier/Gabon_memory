@@ -11,7 +11,7 @@ CABINE = ROOT / "data" / "cabine"
 MANIFEST_CSV = CABINE / "manifest.csv"
 MANIFEST_JSON = CABINE / "manifest.json"
 WAV_ROOT = CABINE / "wav"
-SPEAKERS = ("speaker_a", "reppnse_a")  # speaker_a = questions clients, reppnse_a = réponses d’Ayem (sources m4a)
+SPEAKERS = ("speaker_a", "speaker_b")
 SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2
 CHANNELS = 1
@@ -52,12 +52,8 @@ def speaker_dirs() -> list[Path]:
         return []
     found = []
     for child in sorted(WAV_ROOT.iterdir()):
-        if not child.is_dir() or child.name.startswith("."):
-            continue
-        # Dossiers du lot 1 (ayem_*, clients_*, synth_*, preview) : suivis par lot1_*.py, pas par le manifeste.
-        if child.name.startswith(("ayem_", "clients_", "synth_", "preview")):
-            continue
-        found.append(child)
+        if child.is_dir() and not child.name.startswith("."):
+            found.append(child)
     return found
 
 

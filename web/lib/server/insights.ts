@@ -1,3 +1,4 @@
+import type { Prisma, TransactionType } from "@prisma/client";
 import { db, hasDatabase } from "./db";
 import { listMovements } from "./sandbox/ledger";
 import { isSimulated } from "./providers";
@@ -57,6 +58,9 @@ export async function financialInsights(userId: string, customerId?: string): Pr
     where: { userId, direction: "DEBIT", createdAt: { gte: since }, status: { in: ["PROCESSING", "COMPLETED"] } },
     _sum: { amount: true },
   });
-  const categories = groups.map((group) => ({ type: group.type, amount: Number(group._sum.amount || 0) }));
+  const categories = groups.map((group: { type: TransactionType; _sum: { amount: Prisma.Decimal | null } }) => ({
+    type: group.type,
+    amount: Number(group._sum.amount || 0),
+  }));
   return summarize(categories, since, isSimulated("money"));
 }

@@ -22,7 +22,6 @@ from app.language import (
     LANGUAGE_LABEL,
     VERNACULAR_LANGS,
     detect_language,
-    fang_tts_configured,
     phrasebook_prompt,
 )
 from app import money_tools
@@ -31,20 +30,14 @@ from app import intents as account_intents
 from app import mock_accounts as accounts
 from app.security import authorize_websocket
 from app.stt_repair import repair_spoken_text
-from app.voice import (
-    elevenlabs_configured,
-    elevenlabs_model,
-    elevenlabs_voice_id,
-    elevenlabs_voice_settings,
-    for_tts,
-)
+from app.voice import for_tts
 from app.nlu import classify_request, protocol_prompt, steer_prefix
 
 logger = logging.getLogger(__name__)
 
 
 def _ws_proxy_kw() -> dict[str, Any]:
-    """Proxy pour les WSS sortants (Gemini Live, ElevenLabs).
+    """Proxy pour les WSS sortants (Gemini Live).
 
     Par défaut : connexion directe (`proxy=None`). Les variables ALL_PROXY /
     SOCKS_PROXY (VPN locaux) font planter websockets avec
@@ -55,38 +48,6 @@ def _ws_proxy_kw() -> dict[str, Any]:
     if flag in {"1", "true", "yes", "on"}:
         return {}
     return {"proxy": None}
-
-
-def live_use_elevenlabs(language: str = "fr") -> bool:
-    """Le mode Live doit-il passer par la voix clonée ElevenLabs ?
-
-    Non par défaut en FR/EN. Le pont texte → ElevenLabs impose une synthèse en
-    aval de la transcription de Gemini. Les retours de démonstration sont
-    restés insatisfaisants ; la voix native Gemini se coupe plus proprement.
-
-    Exception fang : si `ELEVENLABS_FANG_VOICE_ID` est posé (clone ntumu après
-    cabine), on l’utilise — sinon Gemini lit le fang comme du français.
-    Désactiver avec `LIVE_FANG_TTS=0`. Le pont FR reste derrière `LIVE_ELEVENLABS=1`.
-    """
-    lang = (language or "fr").strip().lower()
-    if lang == "fang" and fang_tts_configured():
-        disabled = (os.getenv("LIVE_FANG_TTS") or "1").strip().lower() in {
-            "0",
-            "false",
-            "off",
-            "no",
-        }
-        if not disabled:
-            return True
-    flag = (os.getenv("LIVE_ELEVENLABS") or "").strip().lower()
-    if flag not in {"1", "true", "yes", "on"}:
-        return False
-    return elevenlabs_configured()
-
-GEMINI_LIVE_WS = (
-    "wss://generativelanguage.googleapis.com/ws/"
-    "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-)
 
 
 def resolve_voice_mode() -> str:
@@ -169,11 +130,6 @@ def _system_instruction(language: str, knowledge_snippet: str = "", wallet_snipp
                 " PRONONCIATION : respecte les syllabes indiquées (forme = prononciation), "
                 "voyelles ouvertes, sans accent français : " + guide + ". "
                 "Les blocs [Prononciation] du contexte complètent ce guide."
-            )
-        if fang_tts_configured():
-            base += (
-                " Voix native ntumu : articule le fang tel quel, "
-                "sans le reformuler en français."
             )
     elif language == "en":
         base = (
@@ -285,249 +241,6 @@ _INTERRUPT_DEBOUNCE = 0.8
 _GROUP_CHARS = 110
 
 
-class ElevenLabsBridge:
-    """Pont texte (transcription Gemini) → audio streaming ElevenLabs.
-
-    Anti-coupures : la transcription Gemini arrive au rythme de sa propre voix
-    (débit parole), plus lentement qu'ElevenLabs ne parle. Envoyer les deltas
-    bruts vide le tampon ElevenLabs qui s'arrête puis repart → réponse hachée
-    et prosodie changeante. On bufferise donc en PHRASES COMPLÈTES : chaque
-    phrase est synthétisée d'un bloc, avec des réglages voix fixes.
-
-    Trois garde-fous appris des coupures observées en démo :
-
-    1. Chien de garde d'inactivité — si la transcription s'arrête sans
-       ponctuation forte (réponse courte, énumération), le buffer serait resté
-       muet jusqu'à la fin du tour. On synthétise après un court silence.
-    2. Reconnexion PARESSEUSE — sur interruption on ferme la socket, mais on
-       n'en rouvre une que lorsque du texte arrive. L'ancienne implémentation
-       reconnectait aussitôt et laissait une fenêtre où `self._ws is None` :
-       le texte du tour suivant était alors silencieusement jeté (« pas de
-       réponse »). Tout passe désormais par un verrou et rien n'est perdu.
-    3. Époque de tour — l'audio d'une socket périmée est ignoré au lieu d'être
-       relayé, ElevenLabs ne fournissant aucun identifiant de corrélation.
-    """
-
-    def __init__(
-        self,
-        client_ws: WebSocket,
-        voice_id: str,
-        api_key: str,
-        model_id: str,
-        language: str = "fr",
-        on_fatal: Any = None,
-    ):
-        self._client_ws = client_ws
-        self._voice_id = voice_id
-        self._api_key = api_key
-        self._model_id = model_id
-        if language == "en":
-            self._language = "en"
-        elif language == "fang":
-            self._language = "fang"
-        else:
-            self._language = "fr"
-        self._ws: Any = None
-        self._reader_task: asyncio.Task[None] | None = None
-        self._buf = ""
-        self._pending = ""
-        self._spoke_once = False
-        self._lock = asyncio.Lock()
-        self._epoch = 0
-        self._idle_task: asyncio.Task[None] | None = None
-        self._connect_failures = 0
-        self._on_fatal = on_fatal
-        self.fatal = False
-
-    async def connect(self) -> None:
-        async with self._lock:
-            await self._connect_locked()
-
-    async def _connect_locked(self) -> None:
-        import websockets
-
-        uri = (
-            f"wss://api.elevenlabs.io/v1/text-to-speech/{self._voice_id}/stream-input"
-            f"?model_id={self._model_id}&output_format=pcm_24000"
-        )
-        if self._language in {"en", "fr"}:
-            uri += f"&language_code={self._language}"
-        ws = await websockets.connect(
-            uri,
-            additional_headers={"xi-api-key": self._api_key},
-            max_size=8 * 1024 * 1024,
-            **_ws_proxy_kw(),
-        )
-        await ws.send(
-            json.dumps(
-                {
-                    "text": " ",
-                    "voice_settings": elevenlabs_voice_settings(),
-                    # Schedule haut : la génération part sur nos flush de phrase,
-                    # pas sur des fragments arbitraires.
-                    "generation_config": {"chunk_length_schedule": [120, 160, 250, 290]},
-                }
-            )
-        )
-        self._ws = ws
-        self._connect_failures = 0
-        self._reader_task = asyncio.create_task(self._read_loop(ws, self._epoch))
-
-    async def _ensure_locked(self) -> bool:
-        """Ouvre la socket à la demande. False si ElevenLabs est hors service."""
-        if self.fatal:
-            return False
-        if self._ws is not None:
-            return True
-        try:
-            await self._connect_locked()
-            return True
-        except Exception as exc:  # noqa: BLE001
-            self._connect_failures += 1
-            logger.warning(
-                "ElevenLabs reconnexion impossible (%s/3) : %s", self._connect_failures, exc
-            )
-            if self._connect_failures >= 3:
-                # Bascule assumée et unique : mieux vaut la voix Gemini pour
-                # tout le reste de la session qu'un timbre qui change sans cesse.
-                self.fatal = True
-                if self._on_fatal:
-                    await self._on_fatal()
-            return False
-
-    async def _read_loop(self, ws: Any, epoch: int) -> None:
-        try:
-            async for raw in ws:
-                if epoch != self._epoch:
-                    continue  # audio d'un tour déjà interrompu
-                try:
-                    data = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
-                b64 = data.get("audio")
-                if b64:
-                    await _send(
-                        self._client_ws,
-                        {"type": "audio", "data": b64, "mime": "audio/pcm;rate=24000"},
-                    )
-        except Exception:  # noqa: BLE001
-            logger.debug("ElevenLabs read loop terminé", exc_info=True)
-
-    async def _synthesize_locked(self, sentence: str) -> None:
-        if not sentence.strip():
-            return
-        if not await self._ensure_locked():
-            return
-        spoken = for_tts(sentence.strip(), self._language)
-        try:
-            await self._ws.send(json.dumps({"text": spoken + " ", "flush": True}))
-        except Exception:  # noqa: BLE001
-            logger.debug("ElevenLabs send a échoué, socket rejetée", exc_info=True)
-            # Socket morte : on la jette pour que le prochain envoi reconnecte.
-            self._ws = None
-
-    def _arm_idle_flush(self) -> None:
-        if self._idle_task and not self._idle_task.done():
-            self._idle_task.cancel()
-        self._idle_task = asyncio.create_task(self._idle_flush())
-
-    async def _idle_flush(self) -> None:
-        """Silence de transcription : on ne laisse pas le buffer muet."""
-        try:
-            await asyncio.sleep(_IDLE_FLUSH_SECONDS)
-        except asyncio.CancelledError:
-            return
-        async with self._lock:
-            await self._drain_locked()
-
-    async def _emit_locked(self, sentence: str) -> None:
-        """Première phrase tout de suite, puis par groupes.
-
-        Une phrase synthétisée seule s'intonne comme une phrase isolée : la voix
-        redémarre à plat à chaque fois. On lance donc la première immédiatement
-        (temps de réponse), puis on regroupe les suivantes pour que l'intonation
-        porte sur un énoncé complet — c'est ce qui fait la différence entre une
-        lecture machinale et une voix humaine.
-        """
-        sentence = sentence.strip()
-        if not sentence:
-            return
-        if not self._spoke_once:
-            self._spoke_once = True
-            await self._synthesize_locked(sentence)
-            return
-        self._pending = f"{self._pending} {sentence}".strip()
-        if len(self._pending) >= _GROUP_CHARS:
-            group, self._pending = self._pending, ""
-            await self._synthesize_locked(group)
-
-    async def _drain_locked(self) -> None:
-        parts = [p for p in (self._pending.strip(), self._buf.strip()) if p]
-        self._pending = ""
-        self._buf = ""
-        if parts:
-            await self._synthesize_locked(" ".join(parts))
-
-    async def send_text(self, text: str) -> None:
-        """Accumule les deltas de transcription et émet phrase par phrase."""
-        if not text:
-            return
-        async with self._lock:
-            self._buf += text
-            while True:
-                m = _SENTENCE_RE.match(self._buf)
-                if not m:
-                    break
-                sentence = m.group(1)
-                self._buf = self._buf[m.end():]
-                await self._emit_locked(sentence)
-            # Flot long sans ponctuation : on découpe au dernier mot avant la
-            # limite, pas au caractère, pour ne pas hacher un mot en deux.
-            while len(self._buf) >= _MAX_BUFFER_CHARS:
-                cut = self._buf.rfind(" ", 0, _MAX_BUFFER_CHARS)
-                if cut < 40:
-                    cut = _MAX_BUFFER_CHARS
-                head, self._buf = self._buf[:cut], self._buf[cut:]
-                await self._emit_locked(head)
-        self._arm_idle_flush()
-
-    async def flush(self) -> None:
-        """Fin de tour : synthétise le reliquat et réarme le démarrage rapide."""
-        if self._idle_task and not self._idle_task.done():
-            self._idle_task.cancel()
-        async with self._lock:
-            await self._drain_locked()
-            self._spoke_once = False
-
-    async def _teardown_locked(self) -> None:
-        self._buf = ""
-        self._pending = ""
-        self._spoke_once = False
-        if self._idle_task and not self._idle_task.done():
-            self._idle_task.cancel()
-        self._idle_task = None
-        if self._reader_task:
-            self._reader_task.cancel()
-            self._reader_task = None
-        if self._ws:
-            try:
-                await self._ws.close()
-            except Exception:  # noqa: BLE001
-                pass
-            self._ws = None
-
-    async def interrupt(self) -> None:
-        """Abandonne le tour en cours. La socket sera rouverte au prochain texte."""
-        async with self._lock:
-            self._epoch += 1
-            await self._teardown_locked()
-
-    async def close(self) -> None:
-        async with self._lock:
-            self._epoch += 1
-            await self._teardown_locked()
-
-
 async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None:
     """Session Live : PCM client ↔ proxy ↔ Gemini BidiGenerateContent."""
     await websocket.accept()
@@ -622,52 +335,10 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     turn_lang = ""
     last_interrupt = 0.0
 
-    use_elevenlabs = live_use_elevenlabs(lang)
-    eleven_bridge: ElevenLabsBridge | None = None
-    skip_native_until_next_turn = False
-
-    async def _eleven_fatal() -> None:
-        """ElevenLabs injoignable : ne pas mixer sa voix restante avec Gemini."""
-        nonlocal use_elevenlabs, skip_native_until_next_turn
-        if eleven_bridge:
-            try:
-                await eleven_bridge.interrupt()
-            except Exception:  # noqa: BLE001
-                pass
-        use_elevenlabs = False
-        skip_native_until_next_turn = True
-        await _send(
-            websocket,
-            {
-                "type": "notice",
-                "message": "Voix Ayem indisponible — voix de secours au prochain tour",
-            },
-        )
-
-    if use_elevenlabs:
-        eleven_bridge = ElevenLabsBridge(
-            websocket,
-            elevenlabs_voice_id(lang),
-            (os.getenv("ELEVENLABS_API_KEY") or "").strip(),
-            elevenlabs_model(),
-            language=lang,
-            on_fatal=_eleven_fatal,
-        )
-        try:
-            await eleven_bridge.connect()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "ElevenLabs indisponible au démarrage, repli voix Gemini native: %s", exc
-            )
-            eleven_bridge = None
-            use_elevenlabs = False
-
     # Les modèles Live disponibles (native audio ou non) n'acceptent que
     # responseModalities=["AUDIO"] en bidiGenerateContent (TEXT n'est plus supporté,
     # cf. essais infructueux avec gemini-2.0-flash-live-001 / gemini-3.1-flash-live-preview).
-    # Cette voix native est celle que l'utilisateur entend, sauf si le pont
-    # ElevenLabs est explicitement activé : dans ce cas seule la transcription
-    # texte est exploitée et l'audio natif est ignoré côté client (cf. plus bas).
+    # Cette voix native est celle que l'utilisateur entend.
     voice_name = (os.getenv("GEMINI_LIVE_VOICE") or "").strip() or (
         "Aoede" if lang != "en" else (os.getenv("GEMINI_LIVE_VOICE_EN") or "Kore").strip() or "Kore"
     )
@@ -773,8 +444,6 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                     f"« {FANG_UNKNOWN} », fond en français, ferme par "
                                     f"« {FANG_CLOSE} »."
                                 )
-                                if fang_tts_configured():
-                                    guide += " Voix native : ne reformule pas en français."
                                 guide += "]"
                             else:
                                 guide = (
@@ -822,7 +491,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         break
 
             async def gemini_to_client() -> None:
-                nonlocal last_rag_query, turn_tx, turn_lang, last_interrupt, skip_native_until_next_turn
+                nonlocal last_rag_query, turn_tx, turn_lang, last_interrupt
                 async for raw in gemini:
                     try:
                         data = json.loads(raw)
@@ -843,10 +512,6 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         else:
                             last_interrupt = now
                             await _send(websocket, {"type": "interrupted"})
-                            if eleven_bridge:
-                                # Attendu, pas en tâche détachée : garantit l'ordre
-                                # avec les envois de texte du tour suivant.
-                                await eleven_bridge.interrupt()
 
                     input_tx = sc.get("inputTranscription") or {}
                     if input_tx.get("text") is not None:
@@ -936,19 +601,11 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                     "text": asst_raw,
                                 },
                             )
-                            if use_elevenlabs and eleven_bridge:
-                                await eleven_bridge.send_text(asst_raw)
 
                     model_turn = sc.get("modelTurn") or {}
                     for part in model_turn.get("parts") or []:
                         inline = part.get("inlineData") or part.get("inline_data")
                         if not inline:
-                            continue
-                        if use_elevenlabs or skip_native_until_next_turn:
-                            # Audio natif Gemini ignoré : ElevenLabs fournit l'audio
-                            # à partir du texte transcrit (bloc outputTranscription ci-dessus).
-                            # Après un fatal ElevenLabs, on attend la fin du tour pour
-                            # ne pas superposer les deux voix.
                             continue
                         b64 = inline.get("data")
                         if not b64:
@@ -965,9 +622,6 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         )
 
                     if sc.get("turnComplete"):
-                        skip_native_until_next_turn = False
-                        if use_elevenlabs and eleven_bridge:
-                            await eleven_bridge.flush()
                         utterance = repair_spoken_text(turn_tx.strip())
                         turn_tx = ""
                         turn_lang = ""
@@ -1090,6 +744,4 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             await websocket.close(code=1011)
         except Exception:  # noqa: BLE001
             pass
-    finally:
-        if eleven_bridge:
-            await eleven_bridge.close()
+

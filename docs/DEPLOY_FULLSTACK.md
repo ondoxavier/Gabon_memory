@@ -57,7 +57,7 @@ Service dédié du même projet Railway, construit depuis `api/` avec `Dockerfil
 | `TELEPHONY_LANGUAGE`, `TELEPHONY_DEMO_USER_ID` | Langue de décroché, compte démo pour un appelant hors sandbox |
 | `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL` | Session vocale |
 | `SOCLE_API_URL`, `SOCLE_SERVICE_KEY` | Références `${{api.…}}` vers le service `api` pour ouvrir les réclamations |
-| `GROQ_*`, `CEREBRAS_*`, `MISTRAL_*`, `ELEVENLABS_*` | Références `${{api.…}}` : fournisseurs du pipeline de repli |
+| `GROQ_*`, `CEREBRAS_*`, `MISTRAL_*` | Références `${{api.…}}` : fournisseurs du pipeline de repli |
 | `OPENAI_API_KEY` | Optionnel : active le palier temps réel OpenAI |
 | `TELEPHONY_THINKING_SOUND`, `TELEPHONY_STALL_SECONDS` | Son de réflexion et délai de bascule (voir `api/.env.example`) |
 
@@ -71,6 +71,42 @@ railway logs --service telephony --lines 50   # attendu : "registered worker" av
 ```
 
 Un worker local (`scripts/run_telephony_agent.sh dev`) enregistré sous le même nom partage les appels avec le service Railway : l'arrêter avant une démonstration.
+
+### Voix fang d'Ayem (audios de cabine)
+
+Les réponses fang ne sont pas synthétisées : Ayem rejoue un enregistrement. Ces
+fichiers voyagent **dans l'image Docker**, pas par un volume — Railway construit
+depuis le dépôt, il n'y a pas de chemin de téléversement vers un volume.
+
+| | |
+|---|---|
+| Versionné | `api/data/ayem_voix/speaker_a/*.wav` — 11 fichiers, 2,7 Mo |
+| Embarqué par | `COPY data ./data` du `Dockerfile`, déjà présent |
+| Trouvé en | `/app/data/ayem_voix` — premier chemin que cherche `fang_demo.voice_root()` |
+| Variable à poser | **aucune** |
+
+Rien à configurer sur Railway : si les fichiers sont dans le dépôt, ils sont dans
+l'image, et le code les trouve. Pour pointer un autre emplacement (volume monté,
+dossier synchronisé), `AYEM_VOICE_DIR` prend le dessus ; `CABINE_WAV_DIR` fait de
+même pour les prises humaines, qui ne sont **pas** embarquées.
+
+Vérifier après déploiement :
+
+```bash
+curl -s https://<api>.up.railway.app/api/health | jq .cabine
+# attendu : voix_lecture.wav == 11
+```
+
+`voix_lecture.wav` à `0` signifie que les audios manquent : Ayem répondra en voix
+de synthèse, sans autre signe.
+
+Deux points à connaître pour une démonstration :
+
+- `VOICE_MODE=turn` est **nécessaire** pour entendre les enregistrements. En mode
+  `live` (défaut), la conversation passe par la voix Gemini en flux et ne joue
+  aucun fichier.
+- Régénérer la voix retouchée depuis les prises humaines :
+  `scripts/ayem_voix_retouche.sh` (nécessite ffmpeg avec `rubberband`).
 
 ### Vercel (`web`)
 

@@ -41,11 +41,18 @@ export function normalizeOtp(raw: string): string {
   return String(raw || "").replace(/\D/g, "");
 }
 
+/** Seule forme locale valide (ex. 06123456) : toute autre variante doit passer par `normalizeGabonPhone`. */
+export const GABON_LOCAL_PHONE = /^0[1-7]\d{6,7}$/;
+
 export function normalizeGabonPhone(raw: string): string {
   let digits = (raw || "").replace(/\D/g, "");
   if (digits.startsWith("241") && digits.length >= 11) digits = digits.slice(3);
   if (digits.length === 8 && "1234567".includes(digits[0])) digits = `0${digits}`;
   return digits;
+}
+
+export function isValidGabonPhone(raw: string): boolean {
+  return GABON_LOCAL_PHONE.test(normalizeGabonPhone(raw));
 }
 
 export function lookupProvisional(phone: string): ProvisionalUser | undefined {

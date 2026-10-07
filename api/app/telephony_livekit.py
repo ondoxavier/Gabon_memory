@@ -11,7 +11,7 @@ Paliers de voix, dans l'ordre, sur la même ligne et avec l'historique conservé
 1. Gemini Live (natif audio) ;
 2. modèle temps réel OpenAI, si `OPENAI_API_KEY` ;
 3. pipeline découpé : Whisper (Groq / OpenAI / LiveKit) → LLM (Groq, Cerebras,
-   Mistral, OpenAI, avec repli automatique) → ElevenLabs ou OpenAI.
+   Mistral, OpenAI, avec repli automatique) → OpenAI ou LiveKit.
 
 La bascule se déclenche sur une erreur non récupérable du modèle ou sur un
 silence prolongé en état « réflexion » (`TELEPHONY_STALL_SECONDS`). Un son
@@ -66,7 +66,6 @@ from livekit.plugins import google  # noqa: E402
 from app import telephony  # noqa: E402
 from app.knowledge import reload_docs  # noqa: E402
 from app.language import LANGUAGE_LABEL, VERNACULAR_LANGS, detect_language  # noqa: E402
-from app.voice import elevenlabs_model, elevenlabs_voice_id  # noqa: E402
 
 logger = logging.getLogger("moov.telephony")
 
@@ -239,19 +238,7 @@ def _build_tts(names: list[str], language: str) -> lk_tts.TTS | None:
     parts: list[lk_tts.TTS] = []
     for name in names:
         try:
-            if name == "elevenlabs":
-                from livekit.plugins import elevenlabs
-
-                parts.append(
-                    elevenlabs.TTS(
-                        voice_id=elevenlabs_voice_id(language),
-                        model=elevenlabs_model(),
-                        language=_stt_lang(language),
-                        # Le greffon lit ELEVEN_API_KEY ; notre variable est ELEVENLABS_API_KEY.
-                        api_key=os.getenv("ELEVENLABS_API_KEY"),
-                    )
-                )
-            elif name == "openai":
+            if name == "openai":
                 from livekit.plugins import openai
 
                 parts.append(openai.TTS(voice="alloy"))

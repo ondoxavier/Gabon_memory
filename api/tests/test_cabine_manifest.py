@@ -68,12 +68,27 @@ def test_written_manifest_matches_builder():
     assert "Pas d’audio" in data["note"] or "Pas d'audio" in data["note"]
 
 
-def test_validate_wavs_exit_2_without_recordings():
+def test_validate_wavs_reports_the_campaign_state():
+    """Le validateur dit où en est la campagne, quel que soit son avancement.
+
+    2 = aucune prise déposée, 1 = des prises mais des erreurs, 0 = conforme.
+    Le test suit l'état réel du dossier `wav/` plutôt que de figer la phase de
+    départ : les premières prises déposées ne doivent pas le faire échouer.
+    """
     r = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "voice_fang" / "validate_wavs.py"), "--split", "gold"],
         cwd=ROOT,
         capture_output=True,
         text=True,
     )
-    assert r.returncode == 2, r.stderr
-    assert "incomplète" in r.stderr.lower() or "aucun wav" in r.stderr.lower()
+    recorded = sorted((CABINE / "wav").glob("*/*.wav"))
+
+    if not recorded:
+        assert r.returncode == 2, r.stderr
+        assert "incomplète" in r.stderr.lower() or "aucun wav" in r.stderr.lower()
+        return
+
+    assert r.returncode in (0, 1), r.stderr
+    if r.returncode == 1:
+        # Une erreur se nomme : sans cela le rapport n'aide personne.
+        assert r.stderr.strip(), "sortie 1 sans explication"

@@ -6,16 +6,15 @@ import base64
 import logging
 import os
 import re
-from functools import lru_cache
-import time
 import wave
 from io import BytesIO
+from pathlib import Path
 
 import httpx
 
 from app.deps import httpx_client_kwargs
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
-from app.language import fang_stt_configured, fang_tts_configured
+from app.language import fang_stt_configured
 
 logger = logging.getLogger(__name__)
 
@@ -231,78 +230,6 @@ def stt_request_config(language: str) -> dict[str, str | None]:
     }
 
 
-@lru_cache(maxsize=1)
-def _expected_questions_block(limit: int = 80) -> str:
-    """Questions fang du corpus : l'audio en est souvent une variante (amorce du STT)."""
-    try:
-        from app import fang_search
-        from app.knowledge import DOCS
-
-        forms: list[str] = []
-        for faq_id, surfaces in fang_search.index_for(DOCS).surfaces.items():
-            for f in surfaces[:3]:
-                if f not in forms:
-                    forms.append(f)
-            if len(forms) >= limit:
-                break
-    except Exception:  # noqa: BLE001
-        return ""
-    if not forms:
-        return ""
-    return "Questions fréquentes attendues (l'audio en est souvent une variante) :\n- " + "\n- ".join(forms) + "\n"
-
-
-def _transcribe_gemini(audio_bytes: bytes, mime: str, language: str, lexicon: str) -> tuple[str, str]:
-    """Transcription Gemini (generateContent, audio en ligne). Moteur « gemini_stt »."""
-    key = _env("GEMINI_API_KEY")
-    model = _env("GEMINI_STT_MODEL", "gemini-2.5-flash")
-    if language == "fang":
-        instruction = (
-            "Transcris fidèlement cet audio, tel qu'il est prononcé, sans traduire ni commenter. "
-            "Langue : fang du Gabon, avec des mots français (marques, codes USSD, montants). "
-            "Écris les mots fang en orthographe pratique à la française. "
-            f"Vocabulaire attendu : {lexicon}\n"
-            f"{_expected_questions_block()}"
-            "Renvoie uniquement la transcription."
-        )
-    elif language == "en":
-        instruction = "Transcribe this audio verbatim in English. Return only the transcription."
-    else:
-        instruction = (
-            "Transcris fidèlement cet audio en français, sans commentaire. "
-            f"Vocabulaire attendu : {lexicon}\nRenvoie uniquement la transcription."
-        )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": instruction},
-                    {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio_bytes).decode("ascii")}},
-                ]
-            }
-        ],
-        "generationConfig": {"temperature": 0},
-    }
-    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
-    data: dict = {}
-    for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
-        if pause:
-            time.sleep(pause)
-        with httpx.Client(**httpx_client_kwargs(timeout=max(timeout, 30.0))) as client:
-            res = client.post(url, params={"key": key}, json=payload)
-        if res.status_code == 429 and attempt < 3:
-            continue  # quota par minute : réessayer après une pause
-        if res.status_code >= 400:
-            # Jamais l'URL (elle porte la clé) dans le message d'erreur.
-            raise RuntimeError(f"Gemini STT HTTP {res.status_code}")
-        data = res.json()
-        break
-    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
-    text = " ".join(str(p.get("text") or "") for p in parts).strip()
-    return text.strip().strip('"'), "gemini_stt"
-
-
 def transcribe_audio(
     audio_bytes: bytes,
     filename: str = "audio.webm",
@@ -335,11 +262,8 @@ def transcribe_audio(
             "OPENAI_STT_MODEL", "whisper-1"
         )
         engine = "openai_whisper"
-    elif _env("GEMINI_API_KEY"):
-        # Repli : transcription par Gemini (audio en entrée), sans Whisper.
-        return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
     else:
-        raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
+        raise RuntimeError("GROQ_API_KEY ou OPENAI_API_KEY requis pour le STT")
 
     data: dict[str, str] = {
         "model": model or "whisper-large-v3-turbo",
@@ -360,121 +284,6 @@ def transcribe_audio(
         res.raise_for_status()
         text = (res.json().get("text") or "").strip()
     return text, engine
-
-
-def elevenlabs_configured() -> bool:
-    return bool(_env("ELEVENLABS_API_KEY") and _env("ELEVENLABS_VOICE_ID"))
-
-
-def elevenlabs_voice_id(language: str = "fr") -> str:
-    """Voix clonée : ntumu si `ELEVENLABS_FANG_VOICE_ID`, sinon voix FR Ayem."""
-    if language == "fang":
-        return _env("ELEVENLABS_FANG_VOICE_ID") or _env("ELEVENLABS_VOICE_ID")
-    return _env("ELEVENLABS_VOICE_ID")
-
-
-def elevenlabs_voice_settings() -> dict:
-    """Réglages voix UNIQUES (turn + live).
-
-    Compromis assumé : une stabilité proche de 1 supprime la variation de
-    timbre mais rend la diction plate et robotique. Le va-et-vient de voix
-    venait en réalité du repli sur la voix Gemini, corrigé côté Live. On peut
-    donc revenir dans la plage naturelle (stabilité ~0,5) et rendre un peu de
-    style, ce qui donne du souffle et de l'intonation humaine.
-    """
-
-    def _f(name: str, default: str) -> float:
-        try:
-            return float(_env(name, default) or default)
-        except ValueError:
-            return float(default)
-
-    return {
-        "stability": _f("ELEVENLABS_STABILITY", "0.5"),
-        "similarity_boost": _f("ELEVENLABS_SIMILARITY", "0.85"),
-        "style": _f("ELEVENLABS_STYLE", "0.22"),
-        "use_speaker_boost": True,
-    }
-
-
-def elevenlabs_model() -> str:
-    """Modèle de synthèse (turn + live).
-
-    « turbo_v2_5 » plutôt que « flash_v2_5 » : ~200 ms de latence en plus par
-    phrase, mais une intonation nettement plus humaine. Le regroupement des
-    phrases côté Live absorbe ce surcoût.
-    """
-    return (_env("ELEVENLABS_MODEL", "eleven_turbo_v2_5") or "eleven_turbo_v2_5").strip()
-
-
-def _elevenlabs_seed() -> int | None:
-    """Graine fixe par défaut : deux réponses identiques sonnent identiques."""
-    raw = _env("ELEVENLABS_SEED", "20260805")
-    if not raw:
-        return None
-    try:
-        return int(raw)
-    except ValueError:
-        return None
-
-
-_ELEVEN_MIME = {"mp3_44100_128": "audio/mpeg"}
-
-
-def synthesize_elevenlabs(
-    text: str, language: str = "fr", *, output_format: str = "mp3_44100_128"
-) -> tuple[bytes, str, str]:
-    """TTS voix clonée ElevenLabs. Retourne (audio_bytes, mime, engine).
-
-    `output_format="pcm_16000"` renvoie du PCM 16 bit mono brut (`audio/pcm;rate=16000`),
-    utilisé pour recoller une valeur dans une réponse enregistrée (app.canned_audio).
-    """
-    key = _env("ELEVENLABS_API_KEY")
-    voice_id = elevenlabs_voice_id(language)
-    if not key or not voice_id:
-        raise RuntimeError("ELEVENLABS_API_KEY/ELEVENLABS_VOICE_ID manquant pour le TTS")
-
-    model = elevenlabs_model()
-    spoken = for_tts(text, language)
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-    timeout = float(_env("STT_TIMEOUT_SECONDS", "20") or "20")
-    body: dict = {
-        "text": spoken,
-        "model_id": model,
-        "voice_settings": elevenlabs_voice_settings(),
-    }
-    if language == "en":
-        body["language_code"] = "en"
-    elif language != "fang":
-        body["language_code"] = "fr"
-    seed = _elevenlabs_seed()
-    if seed is not None:
-        body["seed"] = seed
-
-    last_exc: Exception | None = None
-    for attempt in range(2):
-        try:
-            with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
-                res = client.post(
-                    url,
-                    params={"output_format": output_format},
-                    headers={"xi-api-key": key, "Accept": "audio/mpeg" if output_format.startswith("mp3") else "*/*"},
-                    json=body,
-                )
-                res.raise_for_status()
-                audio = res.content
-            if not audio:
-                raise RuntimeError("ElevenLabs TTS: réponse audio vide")
-            if output_format.startswith("pcm_"):
-                mime = f"audio/pcm;rate={output_format.split('_', 1)[1]}"
-            else:
-                mime = _ELEVEN_MIME.get(output_format, "audio/mpeg")
-            return audio, mime, "elevenlabs_tts"
-        except Exception as exc:  # noqa: BLE001
-            last_exc = exc
-            if attempt == 0:
-                logger.warning("ElevenLabs TTS tentative 1 échouée, retry: %s", exc)
-    raise RuntimeError(f"ElevenLabs TTS indisponible: {last_exc}")
 
 
 def gemini_speak_prompt(spoken: str, language: str) -> str:
@@ -625,20 +434,22 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
     return _pcm_to_wav(raw, sample_rate=rate), "audio/wav", "gemini_native_tts"
 
 
+def wav_file_b64(path: Path) -> dict:
+    """Prise de cabine servie telle quelle, sans repasser par un TTS.
+
+    Aucun moteur de synthèse ne prononce correctement le fang : quand
+    l'énoncé a été enregistré en cabine, c'est cet audio-là qu'Ayem joue.
+    """
+    return {
+        "audio_base64": base64.b64encode(path.read_bytes()).decode("ascii"),
+        "audio_mime": "audio/wav",
+        "tts_engine": "cabine-wav",
+    }
+
+
 def maybe_tts_b64(text: str, language: str, *, enabled: bool = True) -> dict:
     if not enabled or not text.strip():
         return {"audio_base64": "", "audio_mime": "", "tts_engine": "none"}
-
-    if elevenlabs_configured() or (language == "fang" and fang_tts_configured()):
-        try:
-            audio, mime, engine = synthesize_elevenlabs(text, language)
-            return {
-                "audio_base64": base64.b64encode(audio).decode("ascii"),
-                "audio_mime": mime,
-                "tts_engine": engine,
-            }
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("ElevenLabs TTS indisponible, repli Gemini: %s", exc)
 
     try:
         wav, mime, engine = synthesize_speech(text, language)

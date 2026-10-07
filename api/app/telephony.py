@@ -285,8 +285,6 @@ def fallback_plan() -> dict[str, list[str]]:
             llm.append(name)
     llm.append("livekit")  # dernier recours : passerelle d'inférence LiveKit
     tts: list[str] = []
-    if _has("ELEVENLABS_API_KEY") and _has("ELEVENLABS_VOICE_ID"):
-        tts.append("elevenlabs")
     if _has("OPENAI_API_KEY"):
         tts.append("openai")
     tts.append("livekit")

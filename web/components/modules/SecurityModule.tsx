@@ -35,6 +35,8 @@ export default function SecurityModule({ notify, phone }: { notify: Notify; phon
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string>();
+  const [revokingId, setRevokingId] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,7 +72,11 @@ export default function SecurityModule({ notify, phone }: { notify: Notify; phon
   };
 
   const revoke = async (credentialId: string) => {
+    if (revokingId) return;
+    setRevokingId(credentialId);
     const result = await api.del("/api/security/devices", { credentialId });
+    setRevokingId(undefined);
+    setConfirmingId(undefined);
     if (!result.ok) return notify(result.error);
     notify("Appareil révoqué.");
     void load();
@@ -168,9 +174,36 @@ export default function SecurityModule({ notify, phone }: { notify: Notify; phon
               </div>
               <div className="row-actions">
                 <span className="pill">{device.backedUp ? "Synchronisée" : "Cet appareil"}</span>
-                <button type="button" className="icon-button" aria-label={`Révoquer ${device.label}`} onClick={() => revoke(device.id)}>
-                  <Trash2 size={16} />
-                </button>
+                {confirmingId === device.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={revokingId === device.id}
+                      onClick={() => setConfirmingId(undefined)}
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary danger"
+                      disabled={revokingId === device.id}
+                      onClick={() => revoke(device.id)}
+                    >
+                      {revokingId === device.id ? "Révocation…" : "Confirmer la révocation"}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Révoquer ${device.label}`}
+                    disabled={!!revokingId}
+                    onClick={() => setConfirmingId(device.id)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
               </div>
             </div>
           ))

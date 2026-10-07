@@ -131,7 +131,7 @@ Après l’atelier : corriger les `draft`, figer l’IPA, puis enregistrer.
 Les colonnes `pron_fang_practical` alimentent désormais `api/app/fang_pronunciation.py` :
 
 - guide syllabique dans la consigne du Live (formules `validated` + marques) et ligne `[Prononciation]` sous chaque bloc `[FANG validé]` ;
-- forme parlée envoyée au TTS ElevenLabs (`for_tts`) : seules les formes dont la respellisation diffère réellement de la graphie sont remplacées, jamais les items `keep_fr` ;
+- forme parlée envoyée au TTS (`for_tts`) : seules les formes dont la respellisation diffère réellement de la graphie sont remplacées, jamais les items `keep_fr` ;
 - amorce Whisper fang construite depuis marques, USSD et formes fang (hors catégorie Télécom).
 
 Une respellisation corrigée dans le CSV est donc entendue après régénération du JSON.

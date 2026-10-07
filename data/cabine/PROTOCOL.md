@@ -18,7 +18,7 @@
 
 ## Interdit
 
-- Synthèse Gemini / ElevenLabs FR comme « maître » pour le STT fang
+- Une synthèse FR comme « maître » pour le STT fang
 - Enregistrer deux phrases dans un même WAV
 - Inventer un tarif ou un code secret
 
@@ -27,4 +27,4 @@
 1. `python3 scripts/voice_fang/validate_wavs.py --split gold`
 2. Clone TTS **sur ces WAV** (voix Ayem), hors POC
 3. Adapter Whisper sur **vrai audio + transcripts** ; l’audio TTS cloné n’est qu’une **augmentation**
-4. Poser les checkpoints via `ELEVENLABS_FANG_VOICE_ID` / `FANG_STT_MODEL` (voir `api/.env.example`)
+4. Poser le checkpoint via `FANG_STT_MODEL` (voir `api/.env.example`)

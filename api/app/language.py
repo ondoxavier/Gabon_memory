@@ -423,13 +423,6 @@ def coerce_llm_language(lang: Lang) -> str:
     return "fr"
 
 
-def fang_tts_configured() -> bool:
-    """Voix clonée ntumu (après cabine). Sans ça, le TTS lit le fang en français."""
-    key = (os.getenv("ELEVENLABS_API_KEY") or "").strip()
-    voice = (os.getenv("ELEVENLABS_FANG_VOICE_ID") or "").strip()
-    return bool(key and voice)
-
-
 def fang_stt_configured() -> bool:
     """Checkpoint Whisper fang (LoRA / endpoint). Absent = Whisper FR générique."""
     return bool(
@@ -439,10 +432,14 @@ def fang_stt_configured() -> bool:
 
 
 def tts_language(lang: str) -> str:
-    """Locale TTS : fang seulement si un clone ntumu est branché, sinon FR."""
+    """Locale TTS. Le fang reste « fang » : aucun moteur n'a cette locale, mais
+    `for_tts()` s'en sert pour respeller le texte avant la synthèse, et tout le
+    reste de la chaîne le traite comme du français. Le conditionner à un clone
+    natif n'a plus de sens depuis que la synthèse passe uniquement par Gemini.
+    """
     if lang == "en":
         return "en"
-    if lang == "fang" and fang_tts_configured():
+    if lang == "fang":
         return "fang"
     return "fr"
 

@@ -355,9 +355,16 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   );
 }
 
+const COMING_SOON_COPY: Record<string, { title: string; detail: ReactNode; status: string }> = {};
+
 function wrapScreen(screen: string, node: ReactNode) {
   if (screenAccess(screen) !== "coming_soon") return node;
-  return <ComingSoonBarrier title="Bientôt disponible">{node}</ComingSoonBarrier>;
+  const copy = COMING_SOON_COPY[screen];
+  return (
+    <ComingSoonBarrier title={copy?.title ?? "Bientôt disponible"} detail={copy?.detail} status={copy?.status}>
+      {node}
+    </ComingSoonBarrier>
+  );
 }
 
 function renderScreen(screen: string, notify: (message: string) => void, user: SessionUser, setUnread: (count: number) => void) {
