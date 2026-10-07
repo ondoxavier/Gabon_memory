@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBalance } from "../../../lib/server/moov-money";
 import { IntegrationError } from "../../../lib/server/http";
 import { clientKey, rateLimit } from "../../../lib/server/rate-limit";
 import { moovApiVoiceTurn } from "../../../lib/server/moov-api";
@@ -32,6 +33,14 @@ export async function POST(request: NextRequest) {
     }
     form.append("userId", user.id);
     form.append("includeAudio", String(incoming.get("includeAudio") ?? "true"));
+    // Solde du socle : l'API ne connaît pas les comptes de production, et la réponse
+    // enregistrée sur le solde a besoin du montant à prononcer.
+    try {
+      const bal = await getBalance(user.id);
+      if (typeof bal.available === "number") form.append("balance", String(bal.available));
+    } catch {
+      /* sans solde, l'API répond en synthèse */
+    }
 
     const result = await moovApiVoiceTurn(form);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });

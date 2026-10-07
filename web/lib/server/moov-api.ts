@@ -86,6 +86,8 @@ export async function moovApiChat(input: {
   language?: string;
   userId?: string;
   includeAudio?: boolean;
+  /** Solde connu du socle : l'API ne connaît pas les comptes de production (réponses enregistrées à variable). */
+  balance?: number;
 }): Promise<MoovChatResult> {
   const res = await fetch(`${moovApiBase()}/api/chat`, {
     method: "POST",

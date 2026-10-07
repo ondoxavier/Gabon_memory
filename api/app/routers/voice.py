@@ -147,10 +147,15 @@ async def voice_turn(
     conversationId: str | None = Form(None),
     includeAudio: bool = Form(True),
     userId: str | None = Form(None),
+    balance: str | None = Form(None),
     _auth=Depends(guard_ai),
 ):
     """Tour vocal : Whisper → LangGraph (contrôle) → TTS Gemini."""
     raw = await _read_audio(file)
+    try:
+        balance_value: float | None = float(balance) if balance not in (None, "") else None
+    except ValueError:
+        balance_value = None
     lang = _voice_lang(language)
     cid = conversationId or uuid.uuid4().hex
     native = False
@@ -173,7 +178,7 @@ async def voice_turn(
                 conversation_id=cid,
                 user_id=userId,
                 language_hint="fang",
-                include_audio=includeAudio,
+                include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
             payload["transcript"] = choice.heard or utterance
@@ -253,7 +258,7 @@ async def voice_turn(
         utterance = audio_faq.question_for(choice.faq_id, "fang")
         result = await asyncio.to_thread(
             compose_chat, utterance, conversation_id=cid, user_id=userId,
-            language_hint="fang", include_audio=includeAudio,
+            language_hint="fang", include_audio=includeAudio, balance=balance_value,
         )
         payload = result.model_dump()
         payload["transcript"] = choice.heard or transcript or utterance
@@ -269,7 +274,7 @@ async def voice_turn(
         if pm is not None:
             result = await asyncio.to_thread(
                 compose_chat, pm.text, conversation_id=cid, user_id=userId,
-                language_hint=pm.language if pm.language in ("fang",) else "auto", include_audio=includeAudio,
+                language_hint=pm.language if pm.language in ("fang",) else "auto", include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
             payload["transcript"] = transcript
@@ -289,7 +294,7 @@ async def voice_turn(
             utterance = audio_faq.question_for(tchoice.faq_id, "fang")
             result = await asyncio.to_thread(
                 compose_chat, utterance, conversation_id=cid, user_id=userId,
-                language_hint="fang", include_audio=includeAudio,
+                language_hint="fang", include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
             payload["transcript"] = transcript
@@ -350,7 +355,7 @@ async def voice_turn(
         if pm is not None:
             result = await asyncio.to_thread(
                 compose_chat, pm.text, conversation_id=cid, user_id=userId,
-                language_hint="fang", include_audio=includeAudio,
+                language_hint="fang", include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
             payload["transcript"] = transcript
@@ -369,7 +374,7 @@ async def voice_turn(
         conversation_id=cid,
         user_id=userId,
         language_hint=hint,
-        include_audio=includeAudio,
+        include_audio=includeAudio, balance=balance_value,
     )
     payload = result.model_dump()
     payload["transcript"] = transcript

@@ -210,7 +210,7 @@ def test_render_requires_values_and_decoupage(cabine_variables):
 def test_chat_renders_balance_with_recording(cabine_variables, monkeypatch):
     reload_docs()
     monkeypatch.setattr(canned_audio, "_default_speak", _tone_speaker)
-    monkeypatch.setattr(assistant_mod, "canned_values", lambda _uid: {"solde": "12 500"})
+    monkeypatch.setattr(assistant_mod, "canned_values", lambda _uid, _balance=None: {"solde": "12 500"})
     monkeypatch.setattr(assistant_mod, "maybe_tts_b64", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("TTS inattendu")))
     out = compose_chat(
         "E solde Moov Money me bele a ne tant yè?",

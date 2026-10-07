@@ -160,3 +160,13 @@ def test_fang_hint_does_not_trap_a_french_sentence(monkeypatch):
     body = r.json()
     assert body["detectedLanguage"] == "fr"
     assert body.get("persona") is None
+
+
+# --- Solde fourni par le front ---------------------------------------------
+
+def test_balance_from_the_front_feeds_the_recorded_answer_values():
+    from app.assistant import ChatIn, canned_values
+
+    assert canned_values(None, 382750.0) == {"solde": "382 750"}
+    assert canned_values("inconnu", None) == {}
+    assert ChatIn(message="x", balance=12500).balance == 12500.0

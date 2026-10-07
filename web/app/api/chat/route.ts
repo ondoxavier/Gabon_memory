@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBalance } from "../../../lib/server/moov-money";
 import { IntegrationError } from "../../../lib/server/http";
 import { clientKey, rateLimit } from "../../../lib/server/rate-limit";
 import { authenticatedUser } from "../../../lib/server/auth";
@@ -31,6 +32,7 @@ export async function POST(request: NextRequest) {
       language: body.language || "auto",
       userId: user?.id || provisional?.id || body.userId,
       includeAudio: body.includeAudio !== false,
+      balance: await knownBalance(user?.id),
     });
 
     return NextResponse.json(
@@ -72,5 +74,16 @@ export async function POST(request: NextRequest) {
       },
       { status },
     );
+  }
+}
+
+/** Solde du socle, transmis à l'API pour les réponses enregistrées à variable ; absent = pas de montant prononcé. */
+async function knownBalance(userId?: string): Promise<number | undefined> {
+  if (!userId) return undefined;
+  try {
+    const bal = await getBalance(userId);
+    return typeof bal.available === "number" ? bal.available : undefined;
+  } catch {
+    return undefined;
   }
 }

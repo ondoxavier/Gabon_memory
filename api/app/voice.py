@@ -237,15 +237,17 @@ def stt_request_config(language: str) -> dict[str, str | None]:
 def _expected_questions_block() -> str:
     """Questions fang attendues (lot 1 et corpus de démonstration) : amorce du STT de repli."""
     forms: list[str] = []
-    root = Path(__file__).resolve().parents[2]
-    try:
-        data = json.loads((root / "data" / "cabine" / "lot1" / "fang" / "reponses.json").read_text(encoding="utf-8"))
+    here = Path(__file__).resolve()
+    for base in (here.parents[2], here.parents[1]):  # racine du dépôt, puis copie api/data (image)
+        try:
+            data = json.loads((base / "data" / "cabine" / "lot1" / "fang" / "reponses.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
         for item in data.get("items") or []:
             q = str(item.get("question_natif_ref") or "").strip()
             if q:
                 forms.append(q)
-    except (OSError, ValueError):
-        pass
+        break
     try:
         from app import fang_demo
 

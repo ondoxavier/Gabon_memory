@@ -105,6 +105,9 @@ class ChatIn(BaseModel):
     language: str = "auto"
     userId: str | None = None
     includeAudio: bool = True
+    # Solde connu du front (socle Next) : l'API ne connaît pas les comptes de production.
+    # Sert aux réponses enregistrées à variable ({solde}).
+    balance: float | None = None
 
 
 class ChatOut(BaseModel):
@@ -132,15 +135,22 @@ class ChatOut(BaseModel):
     persona: dict | None = None
 
 
-def canned_values(user_id: str | None) -> dict[str, str]:
-    """Valeurs des variables des réponses enregistrées ({solde}…), depuis le compte."""
+def canned_values(user_id: str | None, balance: float | None = None) -> dict[str, str]:
+    """Valeurs des variables des réponses enregistrées ({solde}…).
+
+    Le solde vient du front quand il le fournit (comptes de production, inconnus
+    de l'API), sinon du compte démo de l'API.
+    """
     values: dict[str, str] = {}
-    try:
-        summary = mock_accounts.account_summary(user_id)
-    except Exception:  # noqa: BLE001
-        summary = None
-    if summary and summary.get("balance") is not None:
-        values["solde"] = f"{int(summary['balance']):,}".replace(",", " ")
+    if balance is None:
+        try:
+            summary = mock_accounts.account_summary(user_id)
+        except Exception:  # noqa: BLE001
+            summary = None
+        if summary and summary.get("balance") is not None:
+            balance = float(summary["balance"])
+    if balance is not None:
+        values["solde"] = f"{int(balance):,}".replace(",", " ")
     return values
 
 
@@ -165,6 +175,7 @@ def compose_chat(
     user_id: str | None,
     language_hint: str,
     include_audio: bool,
+    balance: float | None = None,
 ) -> ChatOut:
     text = repair_spoken_text(text)
 
@@ -375,7 +386,7 @@ def compose_chat(
         # Lot 1 (data/cabine/lot1) : la réponse enregistrée en cabine prime sur la synthèse.
         # Les variables ({solde}…) sont prononcées avec la valeur du compte et recollées.
         audio = render_recorded(
-            str(result.get("canned_doc_id") or ""), canned_values(user_id), "fang"
+            str(result.get("canned_doc_id") or ""), canned_values(user_id, balance), "fang"
         )
         if audio:
             steps.append("speak_" + audio["tts_engine"].replace("-", "_").replace("+", "_"))

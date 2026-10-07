@@ -340,8 +340,12 @@ def french_share(text: str) -> float:
 def _corpus_markers() -> tuple[str, ...]:
     """Mots fang attestés dans les questions des corpus, absents de tout français des corpus."""
     root = Path(__file__).resolve().parents[2]
+    api_dir = Path(__file__).resolve().parents[1]
     sources: list[tuple[Path, tuple[str, ...], tuple[str, ...]]] = [
+        # Racine du dépôt en développement ; copie `api/data/cabine/` dans l'image de production.
         (root / "data" / "cabine" / "lot1" / "fang" / "reponses.json",
+         ("question_natif_ref",), ("question_fr", "reponse_fr")),
+        (api_dir / "data" / "cabine" / "lot1" / "fang" / "reponses.json",
          ("question_natif_ref",), ("question_fr", "reponse_fr")),
         (Path(__file__).resolve().parents[1] / "knowledge" / "test_fang.json",
          ("question_fang",), ("question_fr", "question_en", "content_fr", "content_en")),

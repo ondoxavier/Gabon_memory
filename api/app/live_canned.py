@@ -65,8 +65,31 @@ def _tts_pcm(text: str, language: str) -> tuple[bytes, int, str]:
         return b"", 0, ""
 
 
-def plan_for(utterance: str, user_id: str | None = None) -> LivePlan | None:
-    """Réponse native à servir à la place du modèle, ou None si le tour lui revient."""
+def plan_for_faq(faq_id: str, user_id: str | None = None, language: str = "fang") -> LivePlan | None:
+    """Réponse native d'une FAQ du lot 1 désignée (par la correspondance phonétique ou le modèle audio)."""
+    from app.assistant import canned_values
+    from app.knowledge import DOCS
+
+    doc = next((d for d in DOCS if d.source_type == "faq_lexicon" and d.doc_id == faq_id), None)
+    if doc is None or not doc.content_fang.strip():
+        return None
+    persona = personas.as_payload(personas.for_language(language))
+    rendered = canned_audio.render(doc.doc_id, canned_values(user_id), language)
+    if rendered:
+        try:
+            pcm, rate = _wav_to_pcm(base64.b64decode(rendered["audio_base64"]))
+            return LivePlan(language, (rendered.get("text") or doc.content_fang).strip(), persona, pcm, rate, rendered["tts_engine"])
+        except (ValueError, wave.Error) as exc:
+            logger.warning("Réponse enregistrée illisible (%s) : synthèse", exc)
+    pcm, rate, engine = _tts_pcm(doc.content_fang, language)
+    return LivePlan(language, doc.content_fang.strip(), persona, pcm, rate, engine or f"{language}-synth")
+
+
+def plan_for(utterance: str, user_id: str | None = None, language: str | None = None) -> LivePlan | None:
+    """Réponse native à servir à la place du modèle, ou None si le tour lui revient.
+
+    `language` connue (correspondance phonétique, modèle audio) : on ne redétecte pas.
+    """
     text = (utterance or "").strip()
     if not text:
         return None
@@ -84,7 +107,7 @@ def plan_for(utterance: str, user_id: str | None = None) -> LivePlan | None:
         pcm, rate, engine = _tts_pcm(entry.answer, entry.language)
         return LivePlan(entry.language, entry.answer, persona, pcm, rate, engine or f"{entry.language}-demo-canned")
 
-    if detect_language(text) != "fang":
+    if (language or detect_language(text)) != "fang":
         return None
     from app.assistant import canned_values
     from app.knowledge import search
@@ -215,22 +238,26 @@ def plan_for_audio(wav: bytes, user_id: str | None = None) -> LivePlan | None:
     if audio_faq.enabled():
         try:
             choice = audio_faq.choose_faq(wav, "audio/wav", "fang")
+            logger.info("Live audio : modèle audio → %s (%.2f)", choice.faq_id or "aucune", choice.confidence)
             if choice.confident:
-                return plan_for(audio_faq.question_for(choice.faq_id, "fang"), user_id)
+                return plan_for_faq(choice.faq_id, user_id) or plan_for(audio_faq.question_for(choice.faq_id, "fang"), user_id, "fang")
         except Exception as exc:  # noqa: BLE001
             logger.warning("Live : choix direct de FAQ indisponible (%s)", exc)
     try:
-        transcript, _engine = transcribe_audio(wav, "live.wav", "fang")
+        transcript, engine = transcribe_audio(wav, "live.wav", "fang")
     except Exception as exc:  # noqa: BLE001
         logger.warning("Live : transcription de secours indisponible (%s)", exc)
         return None
+    logger.info("Live audio : %s → %r", engine, transcript[:80])
     if not transcript or not _looks_vernacular(transcript):
+        logger.info("Live audio : pas une langue native, le tour reste au modèle")
         return None
     from app import phonetic_match
 
     pm = phonetic_match.match(transcript)
     if pm is not None:
-        plan = plan_for(pm.text, user_id)
+        logger.info("Live audio : phonétique → %s (%.2f) %r", pm.faq_id, pm.ratio, pm.text[:50])
+        plan = (plan_for_faq(pm.faq_id, user_id, pm.language) if pm.faq_id.startswith("FQ-") else None) or plan_for(pm.text, user_id, pm.language)
         if plan is not None:
             return plan
     plan = plan_for(transcript, user_id)
@@ -239,8 +266,9 @@ def plan_for_audio(wav: bytes, user_id: str | None = None) -> LivePlan | None:
     if text_faq.enabled():
         try:
             tchoice = text_faq.choose_faq([transcript], "fang")
+            logger.info("Live audio : LLM → %s (%.2f)", tchoice.faq_id or "aucune", tchoice.confidence)
             if tchoice.faq_id and tchoice.confidence >= text_faq.min_confidence():
-                return plan_for(audio_faq.question_for(tchoice.faq_id, "fang"), user_id)
+                return plan_for_faq(tchoice.faq_id, user_id) or plan_for(audio_faq.question_for(tchoice.faq_id, "fang"), user_id, "fang")
         except Exception as exc:  # noqa: BLE001
             logger.warning("Live : choix de FAQ par le LLM indisponible (%s)", exc)
     return None

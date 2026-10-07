@@ -33,11 +33,12 @@ def main() -> int:
     copied = 0
     kept: set[Path] = set()
     for lang_dir in sorted((SRC / "lot1").glob("*/")):
-        rep = lang_dir / "reponses.json"
-        if rep.is_file():
-            dst = DST / "lot1" / lang_dir.name / "reponses.json"
-            copied += sync(rep, dst)
-            kept.add(dst)
+        for name in ("reponses.json", "questions.csv"):  # réponses servies ; prises = formes connues (phonetic_match)
+            src = lang_dir / name
+            if src.is_file():
+                dst = DST / "lot1" / lang_dir.name / name
+                copied += sync(src, dst)
+                kept.add(dst)
     for wav in sorted((SRC / "wav").glob("ayem_*/*.wav")):
         if wav.read_bytes()[:4] != b"RIFF":
             # Un m4a renommé en .wav ne serait pas lisible par l'API : convertir d'abord
