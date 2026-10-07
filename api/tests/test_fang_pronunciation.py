@@ -75,7 +75,12 @@ def test_for_tts_fang_uses_spoken_form_and_spells_ussd():
 
 
 def test_stt_prompt_is_built_from_moov_money_lexicon():
-    assert _STT_PROMPT_FANG.startswith("Moov Money")
+    # L'amorce s'ouvre désormais sur les noms propres des déclencheurs, le
+    # lexique Moov Money venant juste après. L'ordre compte : l'amorce est à son
+    # plafond de longueur, donc ce qui est en queue est tronqué, et un nom de
+    # personnage que le moteur n'a jamais vu pèse plus qu'un lemme supplémentaire.
+    assert "Moov Money" in _STT_PROMPT_FANG
+    assert _STT_PROMPT_FANG.index("Moov Money") < 120
     assert "*555#" in _STT_PROMPT_FANG
     assert "Mbolo" in _STT_PROMPT_FANG
     assert "Heures Liberté" not in _STT_PROMPT_FANG

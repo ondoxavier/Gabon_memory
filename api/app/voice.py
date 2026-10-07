@@ -15,8 +15,7 @@ from pathlib import Path
 import httpx
 
 from app.deps import httpx_client_kwargs
-from app.gemini_models import FALLBACK_TTS_MODELS, candidate_keys, candidate_models, gemini_configured, post_generate
-from app.logsafe import safe
+from app.fang_demo import trigger_terms
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
 from app.language import fang_stt_configured
 
@@ -39,6 +38,38 @@ _STT_PROMPT_FANG_FALLBACK = (
     "allouaie, a-gnon mwann, zeuzeux, abbouigne."
 )
 _STT_PROMPT_FANG = _lexicon_stt_prompt() or _STT_PROMPT_FANG_FALLBACK
+
+# Longueur retenue pour une amorce : au-delà, les moteurs tronquent eux-mêmes,
+# et c'est la queue — la moins utile — qui tombe.
+_PROMPT_MAX = 600
+
+
+def _with_triggers(prompt: str) -> str:
+    """Annonce les noms propres des déclencheurs, en tête d'amorce.
+
+    Un moteur n'écrit un nom correctement que s'il l'a vu passer : sans
+    « Obiang », Whisper transcrit « O bien » et le personnage ne répond jamais
+    à la voix. En tête parce que l'amorce fang frôle déjà sa limite : ce qui
+    déborde est coupé, et un nom de déclencheur pèse plus qu'un lemme de queue.
+    """
+    bas = prompt.lower()
+    manquants = [t for t in trigger_terms() if t.lower() not in bas]
+    if not manquants:
+        return prompt
+    return (", ".join(manquants) + ", " + prompt)[:_PROMPT_MAX]
+
+
+_STT_PROMPT_FR = _with_triggers(_STT_PROMPT_FR)
+_STT_PROMPT_EN = _with_triggers(_STT_PROMPT_EN)
+# L'amorce fang reste INTACTE. Y ajouter les déclencheurs l'a fait dépasser son
+# plafond, et la queue tronquée a suffi à faire boucler Whisper : la question du
+# plafond de compte se transcrivait « Mbolo, Akiba, Mbolo, Akiba… » au lieu de
+# « Nso lani yè konte yue ». Cette amorce est calibrée sur le lexique et ne
+# supporte pas qu'on la bouscule.
+#
+# Ce n'est pas une perte : le premier tour vocal part en français, le front ne
+# connaissant pas encore la langue, et c'est donc l'amorce FR qui porte le
+# déclencheur « Mbolo Obiang ».
 
 
 def _env(name: str, default: str = "") -> str:
