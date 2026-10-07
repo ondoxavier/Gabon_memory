@@ -5,6 +5,8 @@ Assemblage seul : chaque domaine vit dans `app/routers/`.
 
 from __future__ import annotations
 
+import logging
+
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -51,3 +53,10 @@ app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(voice.router)
 app.include_router(knowledge.router)
+
+
+# Les traces métier (réponses enregistrées, reconnaissance fang) sont en INFO.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+for _noisy in ("httpx", "httpcore", "watchfiles", "websockets"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
+logging.getLogger("app").setLevel(logging.INFO)

@@ -1,5 +1,5 @@
 speaker_id,role,langue,variete,sexe,tranche_age,condition,consentement_date,consentement_ref,notes
-ayem_fang_01,ayem,fang,fang_ntumu,,,cabine,,,
+ayem_fang_01,ayem,fang,fang_ntumu,,,cabine,2026-10-01,voix du responsable du projet (déclaration en séance du 2026-10-01),clone TTS autorisé par le locuteur lui-même
 f01,client,fang,fang_ntumu,,,cabine|telephone,,,
 f02,client,fang,fang_ntumu,,,cabine|telephone,,,
 f03,client,fang,fang_ntumu,,,cabine|telephone,,,

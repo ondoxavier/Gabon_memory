@@ -3,29 +3,78 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import base64
+import logging
 import uuid
 
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from pydantic import BaseModel
 
+from app import audio_faq, phonetic_match, text_faq
+from app.language import french_share
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
 from app.language import tts_language
 from app.live_ws import live_voice_session
 from app.security import max_audio_bytes
-from app.voice import maybe_tts_b64, synthesize_speech, transcribe_audio
+from app.voice import _guess_mime, maybe_tts_b64, synthesize_speech, transcribe_audio
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["voice"])
 
 MAX_TTS_CHARS = 900
 
 
+# Au-dessus de cette confiance, le choix direct de FAQ n'attend la transcription
+# qu'un court instant (`AUDIO_FAQ_GRACE_SECONDS`, 5 s par défaut).
+_FAST_ACCEPT_CONFIDENCE = 0.9
+
+
+def _fast_accept_grace() -> float:
+    try:
+        return float(os.getenv("AUDIO_FAQ_GRACE_SECONDS") or "5")
+    except ValueError:
+        return 5.0
+
+
 def _voice_lang(raw: str) -> str:
+    """Indice de langue envoyé par le client. « auto » (ou rien) = français avec
+    détection automatique du fang / yipunu dans ce qui est dit."""
     lang = (raw or "fr").strip().lower()
     if lang in {"en", "fang"}:
         return lang
     return "fr"
+
+
+def _looks_vernacular(transcript: str) -> bool:
+    """Le transcript a l'air d'une langue natale, même sans indice du client.
+
+    Trois signaux, du plus sûr au plus large : une fiche du corpus de
+    démonstration reconnue phonétiquement ; le détecteur lexical, dont les
+    marqueurs couvrent les formes attestées des deux corpus ; une majorité de
+    mots qui ne ressemblent ni au français ni à l'anglais, avec une attaque
+    bantu. La recherche phonétique du lot 1 n'entre pas ici : ses preuves sont
+    souvent des emprunts français (« solde », « retrait ») qui ne distinguent rien. Le dernier rattrape les transcriptions Whisper qui écrivent le fang
+    « à la française » sans qu'aucun marqueur du dictionnaire n'y survive.
+    """
+    from app import fang_demo
+    from app.language import VERNACULAR_LANGS, explain_language
+
+    if not transcript.strip():
+        return False
+    if fang_demo.match_entry(transcript) is not None:
+        return True
+    if phonetic_match.match(transcript) is not None:
+        return True
+    profile = explain_language(transcript)
+    if profile.get("verdict") in VERNACULAR_LANGS:
+        return True
+    return bool(
+        float(profile.get("foreign_ratio") or 0) >= 0.5 and int(profile.get("bantu") or 0) >= 1
+    )
 
 
 class TtsIn(BaseModel):
@@ -98,13 +147,177 @@ async def voice_turn(
     conversationId: str | None = Form(None),
     includeAudio: bool = Form(True),
     userId: str | None = Form(None),
+    balance: str | None = Form(None),
     _auth=Depends(guard_ai),
 ):
     """Tour vocal : Whisper → LangGraph (contrôle) → TTS Gemini."""
     raw = await _read_audio(file)
+    try:
+        balance_value: float | None = float(balance) if balance not in (None, "") else None
+    except ValueError:
+        balance_value = None
     lang = _voice_lang(language)
     cid = conversationId or uuid.uuid4().hex
-    transcript, stt_engine = await _transcribe(raw, file.filename or "audio.webm", lang)
+    native = False
+
+    # Fang : le modèle audio choisit directement la FAQ (speech-to-speech), la réponse
+    # validée est rejouée (texte natif + WAV cabine). Sans choix confiant : transcription.
+    if lang == "fang" and audio_faq.enabled():
+        try:
+            choice = await asyncio.to_thread(
+                audio_faq.choose_faq, raw, _guess_mime(file.filename or "audio.webm"), lang
+            )
+        except Exception as exc:  # noqa: BLE001
+            choice = None
+            logger.warning("Choix direct de FAQ indisponible, repli transcription: %s", exc)
+        if choice and choice.confident:
+            utterance = audio_faq.question_for(choice.faq_id, lang)
+            result = await asyncio.to_thread(
+                compose_chat,
+                utterance,
+                conversation_id=cid,
+                user_id=userId,
+                language_hint="fang",
+                include_audio=includeAudio, balance=balance_value,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = choice.heard or utterance
+            payload["stt_engine"] = choice.engine
+            payload["steps"] = [
+                f"audio_faq:{choice.faq_id}({choice.confidence:.2f})",
+                *(payload.get("steps") or []),
+            ]
+            return payload
+
+    # Chemin automatique (client sans indice ou « fr »). Trois appels partent en
+    # même temps : la transcription forcée en français, une transcription libre
+    # amorcée fang (Whisper sans langue imposée), et le choix direct de FAQ par le
+    # modèle audio. La décision vient ensuite, sans latence ajoutée pour un tour
+    # français : un tour est natif si l'une des transcriptions ressemble à une
+    # langue du Gabon, ou si aucune des deux ne contient de français du domaine.
+    # Un tour français ne peut pas être détourné : ses deux transcriptions sont
+    # du français reconnaissable.
+    choice = None
+    choice_task = None
+    if lang == "fr" and audio_faq.enabled():
+        choice_task = asyncio.create_task(
+            asyncio.to_thread(audio_faq.choose_faq, raw, _guess_mime(file.filename or "audio.webm"), "fang")
+        )
+    stt_task = asyncio.create_task(_transcribe(raw, file.filename or "audio.webm", lang))
+    free_task = asyncio.create_task(_transcribe(raw, file.filename or "audio.webm", "fang")) if lang == "fr" else None
+    stt_error: Exception | None = None
+    transcript, stt_engine, free_transcript = "", "", ""
+    text_faq_note = ""
+
+    async def _settle_stt() -> None:
+        nonlocal transcript, stt_engine, stt_error, free_transcript
+        try:
+            transcript, stt_engine = await stt_task
+        except Exception as exc:  # noqa: BLE001
+            stt_error = exc
+            logger.warning("Transcription indisponible: %s", exc)
+        if free_task is not None:
+            try:
+                free_transcript, _engine = await free_task
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Transcription libre indisponible: %s", exc)
+
+    if choice_task is not None:
+        try:
+            choice = await choice_task
+        except Exception as exc:  # noqa: BLE001
+            choice = None
+            logger.warning("Choix direct de FAQ (auto) indisponible: %s", exc)
+        # Choix très sûr : on n'attend les transcriptions qu'un court instant.
+        if choice and choice.confident and choice.confidence >= _FAST_ACCEPT_CONFIDENCE:
+            pending = [t for t in (stt_task, free_task) if t is not None]
+            try:
+                await asyncio.wait_for(asyncio.shield(asyncio.gather(*pending, return_exceptions=True)), timeout=_fast_accept_grace())
+            except (asyncio.TimeoutError, Exception):  # noqa: BLE001
+                pass
+            if all(t.done() for t in pending):
+                await _settle_stt()
+            else:
+                for t in pending:
+                    t.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+                stt_error = TimeoutError("transcription trop lente, choix direct de FAQ retenu")
+        else:
+            await _settle_stt()
+    else:
+        await _settle_stt()
+
+    native = bool(
+        (transcript and _looks_vernacular(transcript))
+        or (free_transcript and _looks_vernacular(free_transcript))
+        or (transcript and free_transcript and french_share(transcript) < 0.34 and french_share(free_transcript) < 0.34)
+    )
+    if lang == "fr" and native and free_transcript:
+        transcript = free_transcript  # la transcription libre dit mieux le fang que celle forcée en français
+
+    if choice and choice.confident and (stt_error is not None or not transcript or native):
+        utterance = audio_faq.question_for(choice.faq_id, "fang")
+        result = await asyncio.to_thread(
+            compose_chat, utterance, conversation_id=cid, user_id=userId,
+            language_hint="fang", include_audio=includeAudio, balance=balance_value,
+        )
+        payload = result.model_dump()
+        payload["transcript"] = choice.heard or transcript or utterance
+        payload["stt_engine"] = f"{stt_engine}+{choice.engine}" if stt_engine else choice.engine
+        tag = "audio_faq_sans_stt" if stt_error is not None else "audio_faq_auto"
+        payload["steps"] = ["stt" if stt_engine else "stt_failed", f"{tag}:{choice.faq_id}({choice.confidence:.2f})", *(payload.get("steps") or [])]
+        return payload
+
+    if native and transcript:
+        # Le modèle audio n'a pas tranché (quota, doute) : la correspondance
+        # phonétique avec les questions enregistrées, sans service externe.
+        pm = phonetic_match.match(free_transcript or transcript) or phonetic_match.match(transcript)
+        if pm is not None:
+            result = await asyncio.to_thread(
+                compose_chat, pm.text, conversation_id=cid, user_id=userId,
+                language_hint=pm.language if pm.language in ("fang",) else "auto", include_audio=includeAudio, balance=balance_value,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = transcript
+            payload["stt_engine"] = f"{stt_engine}+phonetic"
+            payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
+            return payload
+
+    if native and transcript and text_faq.enabled():
+        # Ni le modèle audio ni la phonétique : le LLM de rotation relie
+        # les transcriptions déformées à une FAQ du lot 1.
+        try:
+            tchoice = await asyncio.to_thread(text_faq.choose_faq, [t for t in (free_transcript, transcript) if t], "fang")
+        except Exception as exc:  # noqa: BLE001
+            tchoice = None
+            logger.warning("Choix de FAQ par le LLM indisponible: %s", exc)
+        if tchoice and tchoice.faq_id and tchoice.confidence >= text_faq.min_confidence():
+            utterance = audio_faq.question_for(tchoice.faq_id, "fang")
+            result = await asyncio.to_thread(
+                compose_chat, utterance, conversation_id=cid, user_id=userId,
+                language_hint="fang", include_audio=includeAudio, balance=balance_value,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = transcript
+            payload["stt_engine"] = f"{stt_engine}+{tchoice.engine}"
+            payload["steps"] = ["stt", f"text_faq:{tchoice.faq_id}({tchoice.confidence:.2f})", *(payload.get("steps") or [])]
+            return payload
+        if tchoice is not None:
+            text_faq_note = f"text_faq_rejete:{tchoice.faq_id or 'aucune'}({tchoice.confidence:.2f})"
+
+    if stt_error is not None:
+        unavailable = (
+            "La prise vocale est indisponible pour le moment : la transcription n'a pas répondu. "
+            "Écrivez votre question, ou réessayez dans un instant."
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "conversationId": cid, "language": lang, "transcript": "", "message": unavailable,
+                "spoken": unavailable, "engine": "stt_unavailable", "stt_engine": "",
+                "sources": [], "approved": True, "steps": ["stt_failed"], "providers_used": [],
+                "error": "stt_unavailable",
+            },
+        )
 
     if not transcript:
         empty = (
@@ -131,10 +344,27 @@ async def voice_turn(
             **audio,
         }
 
-    # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé : NLU canned.
+    # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé ou reconnu : NLU canned.
+    # Le client mémorise la dernière langue reconnue et renvoie « fang » au tour
+    # suivant : un client qui repasse au français ne doit pas être forcé en fang.
+    if lang == "fang" and transcript and french_share(transcript) >= 0.6 and not _looks_vernacular(transcript):
+        logger.info("Indice fang mais transcript français : retour au français")
+        lang = "fr"
+    if lang == "fang" and transcript:
+        pm = phonetic_match.match(transcript)
+        if pm is not None:
+            result = await asyncio.to_thread(
+                compose_chat, pm.text, conversation_id=cid, user_id=userId,
+                language_hint="fang", include_audio=includeAudio, balance=balance_value,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = transcript
+            payload["stt_engine"] = f"{stt_engine}+phonetic"
+            payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
+            return payload
     if lang == "en":
         hint = "en"
-    elif lang == "fang":
+    elif lang == "fang" or native:
         hint = "fang"
     else:
         hint = "auto"
@@ -144,10 +374,10 @@ async def voice_turn(
         conversation_id=cid,
         user_id=userId,
         language_hint=hint,
-        include_audio=includeAudio,
+        include_audio=includeAudio, balance=balance_value,
     )
     payload = result.model_dump()
     payload["transcript"] = transcript
     payload["stt_engine"] = stt_engine
-    payload["steps"] = ["stt", *(payload.get("steps") or [])]
+    payload["steps"] = ["stt", *([text_faq_note] if text_faq_note else []), *(payload.get("steps") or [])]
     return payload

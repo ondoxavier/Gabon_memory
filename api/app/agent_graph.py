@@ -48,6 +48,7 @@ class AgentState(TypedDict, total=False):
     steps: list[str]
     providers_used: list[str]
     fang_canned: str
+    fang_canned_doc_id: str
     request_kind: str
     nlu_plan: str
     nlu_reason: str
@@ -99,6 +100,7 @@ def node_retrieve(state: AgentState) -> dict[str, Any]:
     sources: list[dict] = []
     top = 0.0
     fang_canned = ""
+    fang_canned_doc_id = ""
     query = state["query"]
     skip_greeting_faq = bool(_PRODUCT_QUERY.search(query))
     for doc, score in hits:
@@ -111,6 +113,7 @@ def node_retrieve(state: AgentState) -> dict[str, Any]:
             and not (skip_greeting_faq and _GREETING_FAQ.search(doc.title or ""))
         ):
             fang_canned = doc.content_fang.strip()
+            fang_canned_doc_id = (doc.doc_id or "").strip()
         body = doc_text(doc, lang)
         # Moins de tokens RAG → draft plus rapide, moins de latence perçue.
         body = sanitize_corpus_text(body, max_len=900)
@@ -150,6 +153,7 @@ def node_retrieve(state: AgentState) -> dict[str, Any]:
         "hit_count": len(hits),
         "clarify": clarify,
         "fang_canned": fang_canned,
+        "fang_canned_doc_id": fang_canned_doc_id,
         "steps": steps,
     }
 
@@ -595,6 +599,7 @@ def run_agent(
             "providers_used": out.get("providers_used") or [],
             "escalate": bool(out.get("escalate")),
             "top_score": float(out.get("top_score") or 0),
+            "canned_doc_id": out.get("fang_canned_doc_id") or "",
         }
     finally:
         end_turn()

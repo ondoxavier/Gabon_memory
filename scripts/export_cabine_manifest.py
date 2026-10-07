@@ -231,7 +231,7 @@ def write_manifest(rows: list[dict[str, str]], dest: Path = OUT) -> tuple[Path, 
         "format": "wav_pcm_s16le_mono",
         "speakers_min": 2,
         "note": (
-            "Pas d’audio dans ce dépôt. Enregistrer {speaker}=speaker_a|speaker_b. "
+            "Pas d’audio dans ce dépôt. Enregistrer {speaker}=speaker_a|reppnse_a. "
             "Ne pas fine-tuner un TTS FR sur ce texte. Pas de valeur PIN/PUK/OTP."
         ),
         "counts": {

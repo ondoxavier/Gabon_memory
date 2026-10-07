@@ -40,6 +40,19 @@ description: >-
 4. Client pointe le **même** port que le backend
 5. Micro autorisé (macOS Info.plist + entitlements)
 
+## Chaîne fang / yipunu (standard depuis le 7 octobre 2026)
+
+Ordre de résolution dans `compose_chat` (`api/app/assistant.py`) :
+
+1. corpus de démonstration (`fang_demo.py`, `knowledge/test_fang.json` + `test_punu.json`, audios `api/data/ayem_voix/`) : réponse et audio mot pour mot ;
+2. détection automatique de la langue (`language.py`, marqueurs appris des deux corpus) ; au micro, transcription (Whisper, sinon Gemini `gemini_stt`) et choix direct de FAQ (`audio_faq.py`) en parallèle ; sans modèle audio, `phonetic_match.py` relie la transcription aux questions natives connues (squelettes sonores, marge sur le français) ; puis `text_faq.py` (LLM) ; 503 explicite sans moteur ;
+3. lot 1 (`data/cabine/lot1/`) : `fang_search.py` (phonétique + BM25) → texte natif `fang-canned` → WAV cabine via `canned_audio.py` (`fang-recorded`, variables recollées) ;
+4. autres langues natales : salutation puis français cadré.
+
+Personnages (`personas.py`) : OBIANG = fang, MOUSSAVOU = yipunu ; `persona` dans la réponse, avatar côté web (`PersonaAvatar.tsx`). Deux corpus fang coexistent volontairement, ne pas les réconcilier (voir `data/cabine/lot1/README.md`).
+
+Mode Live (`live_ws.py`, défaut `VOICE_MODE=live`) : l'API découpe les phrases du micro (`live_canned.EnergyVad`), les reconnaît comme en mode tour (`live_canned.plan_for_audio` : modèle audio → Whisper libre → LLM) et, si elles sont natives, sert elle-même texte + audio enregistré + `persona` en coupant la réponse de Gemini (`canned_turn`). Texte tapé pendant le Live : `plan_for`. Whisper (mode tour) = secours quand le Live ne répond pas. `/ws/live` exige un jeton signé par `SESSION_SECRET` partagé front/API.
+
 ## Hors POC
 
 STT/TTS Fang/Myene complets — suite CDC **si le POC est retenu**.

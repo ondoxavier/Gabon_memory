@@ -59,6 +59,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 FIXTURE = Path(__file__).resolve().parents[1] / "knowledge" / "test_fang.json"
+# Un corpus de démonstration par langue natale. Même mécanique de reconnaissance :
+# les mots absents de tout le français / anglais du corpus sont, par construction,
+# de la langue natale. Le fang reste `FIXTURE` pour les scripts existants.
+FIXTURES: dict[str, Path] = {
+    "fang": FIXTURE,
+    "punu": Path(__file__).resolve().parents[1] / "knowledge" / "test_punu.json",
+}
 
 # Prises de cabine : quand une fiche a son WAV enregistré, Ayem le joue tel
 # quel plutôt que de le faire resynthétiser — c’est la règle du PROTOCOL.md,
@@ -161,6 +168,8 @@ _SHARED = frozenset({
     # seule clé serait « mbolo » répondrait à toute salutation — c'est arrivé
     # en montant la présentation d'Obiang.
     "mbolo", "mbolani", "mbole", "akiba", "akyba", "ayo", "mbote",
+    # Yipunu : mêmes raisons (phrasebook validé, ouvrent n'importe quel tour).
+    "mbolu", "matondu", "diboti", "malembe",
 })
 
 
@@ -228,6 +237,7 @@ class FangEntry:
     answer: str
     chunks: frozenset[str]
     audio_id: str = ""  # « fq_fang_031_a » ; vide si la fiche n'a pas de faq_id
+    language: str = "fang"  # langue natale de la fiche (fang, punu…)
 
 
 def _foreign_lexicon(cases: list[dict]) -> frozenset[str]:
@@ -263,8 +273,9 @@ def _sounds_french(chunk: str, foreign_sounds: frozenset[str]) -> bool:
 def _build(
     case: dict, foreign: frozenset[str], foreign_sounds: frozenset[str]
 ) -> FangEntry | None:
-    question = (case.get("question_fang") or "").strip()
-    answer = (case.get("content_fang") or "").strip()
+    language = (case.get("_language") or "fang").strip().lower()
+    question = (case.get(f"question_{language}") or case.get("question_fang") or "").strip()
+    answer = (case.get(f"content_{language}") or case.get("content_fang") or "").strip()
     if not question or not answer:
         return None
 
@@ -294,7 +305,7 @@ def _build(
     faq_id = (case.get("faq_id") or "").strip()
     audio_id = (case.get("audio_id") or "").strip()
     if not audio_id and faq_id:
-        audio_id = f"fq_fang_{faq_id.split('-')[-1]}_a"
+        audio_id = f"fq_{language}_{faq_id.split('-')[-1]}_a"
 
     return FangEntry(
         title=(case.get("title") or "").strip(),
@@ -302,6 +313,7 @@ def _build(
         answer=answer,
         chunks=chunks,
         audio_id=audio_id,
+        language=language,
     )
 
 
@@ -342,6 +354,7 @@ def _drop_shared_keys(built: list[FangEntry]) -> tuple[list[FangEntry], list[str
                 answer=entry.answer,
                 chunks=chunks,
                 audio_id=entry.audio_id,
+                language=entry.language,
             )
         )
     return kept, dropped
@@ -350,11 +363,15 @@ def _drop_shared_keys(built: list[FangEntry]) -> tuple[list[FangEntry], list[str
 def reload_fang_demo() -> tuple[FangEntry, ...]:
     """Relit le corpus depuis le disque (appelé par les tests et les scripts)."""
     global _entries_cache, _ambiguous_cache, _foreign_cache
-    try:
-        cases = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        cases = []
-    cases = [c for c in cases if isinstance(c, dict)]
+    cases: list[dict] = []
+    for language, path in FIXTURES.items():  # lu à l'appel : les tests substituent un corpus
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            loaded = []
+        for c in loaded:
+            if isinstance(c, dict):
+                cases.append({**c, "_language": language})
     foreign = _foreign_lexicon(cases)
     _foreign_cache = foreign
     sounds = _foreign_sounds(foreign)
@@ -376,6 +393,33 @@ def ambiguous() -> tuple[str, ...]:
     if _entries_cache is None:
         reload_fang_demo()
     return _ambiguous_cache
+
+
+def trigger_terms() -> tuple[str, ...]:
+    """Noms propres des déclencheurs, pour l'amorce du moteur de transcription.
+
+    Whisper n'écrit un nom correctement que s'il l'a vu passer : sans « Obiang »
+    dans l'amorce, il transcrit « O bien » ou « au bien », et le déclencheur du
+    personnage rate à la voix. Les termes sont tirés du corpus plutôt qu'écrits
+    en dur, pour qu'une fiche ajoutée soit annoncée au moteur sans y penser.
+
+    Retenu : les mots capitalisés ailleurs qu'en tête de question, d'au moins
+    trois lettres, hors marques déjà connues de l'amorce.
+    """
+    vus: dict[str, None] = {}
+    for entry in entries():
+        mots = entry.question.split()
+        # Une question courte est un déclencheur : la donner entière apprend au
+        # moteur la suite de sons, pas seulement le mot. Sans « Mbolo Obiang »,
+        # Whisper écrit « Mbolo OBIA » — il tronque le nom qu'il ne connaît
+        # qu'isolé.
+        if 2 <= len(mots) <= 3 and len(entry.question) <= 32:
+            vus.setdefault(entry.question.strip(" ?!."), None)
+        for mot in mots[1:]:
+            nu = re.sub(r"[^\w'-]", "", mot)
+            if len(nu) >= 3 and nu[:1].isupper() and nu.lower() not in _SHARED:
+                vus.setdefault(nu, None)
+    return tuple(vus)
 
 
 def match_entry(text: str) -> FangEntry | None:

@@ -478,6 +478,10 @@ sequenceDiagram
 - Transactions Moov Money (PIN / biométrie)  
 - Escalade agent + ticketing production  
 - STT/TTS Fang & Myene complets  
+
+### Langues natales : chaîne standard et personnages
+
+Un tour en langue du Gabon suit toujours le même ordre : corpus de démonstration figé (réponse et audio mot pour mot), détection automatique de la langue, puis corpus de cabine du lot 1 (texte natif validé, audio humain joué tel quel, variables recollées), enfin salutation native et français cadré pour les langues non encore traduites. Un personnage porte chaque réponse native et son avatar s'affiche dans l'interface : OBIANG pour le fang, MOUSSAVOU pour le yipunu. Détail dans `data/cabine/lot1/README.md`.
 - Canaux Huawei / WhatsApp / widget tiers  
 - Dashboard CSAT / monitoring ops  
 
