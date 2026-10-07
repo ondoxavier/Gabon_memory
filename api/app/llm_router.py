@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 
-from app.gemini_models import candidate_keys
+from app.gemini_models import candidate_models, post_generate, primary_key
 from app.logsafe import safe
 import threading
 from contextvars import ContextVar
@@ -49,12 +49,22 @@ def _env(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
 
+def _xai_key() -> str:
+    for name in ["XAI_API_KEY", "XAI_GROK_API_MOOV", *sorted(n for n in os.environ if n.startswith("XAI_GROK_API_"))]:
+        value = _env(name)
+        if value:
+            return value
+    return ""
+
+
 def providers() -> list[ProviderSpec]:
     mapping = [
         ("groq", _env("GROQ_API_KEY"), _env("GROQ_MODEL", "openai/gpt-oss-120b"), "openai_compat"),
+        # xAI (Grok) : clé `XAI_API_KEY`, ou `XAI_GROK_API_MOOV` / toute `XAI_GROK_API_*` posée par l'équipe.
+        ("xai", _xai_key(), _env("XAI_MODEL", "grok-4.7"), "openai_compat"),
         ("cerebras", _env("CEREBRAS_API_KEY"), _env("CEREBRAS_MODEL", "gpt-oss-120b"), "openai_compat"),
         ("mistral", _env("MISTRAL_API_KEY"), _env("MISTRAL_MODEL", "mistral-small-latest"), "openai_compat"),
-        *[("gemini", key, _env("GEMINI_MODEL", "gemini-2.5-flash"), "gemini") for key in candidate_keys()],
+        ("gemini", primary_key(), _env("GEMINI_MODEL", "gemini-2.5-flash"), "gemini"),
         ("openrouter", _env("OPENROUTER_API_KEY"), _env("OPENROUTER_MODEL", "google/gemini-2.5-flash"), "openai_compat"),
         ("anthropic", _env("ANTHROPIC_API_KEY"), _env("ANTHROPIC_MODEL", "claude-sonnet-4-5"), "anthropic"),
         ("openai", _env("OPENAI_API_KEY"), _env("OPENAI_MODEL", "gpt-4o-mini"), "openai_compat"),
@@ -64,7 +74,7 @@ def providers() -> list[ProviderSpec]:
         p.strip().lower()
         for p in _env(
             "LLM_ROTATION",
-            "groq,cerebras,mistral,gemini,openrouter,anthropic,openai",
+            "groq,xai,cerebras,mistral,gemini,openrouter,anthropic,openai",
         ).split(",")
         if p.strip()
     ]
@@ -109,6 +119,7 @@ def _openai_base(name: str) -> str:
         "mistral": "https://api.mistral.ai/v1",
         "openrouter": "https://openrouter.ai/api/v1",
         "openai": "https://api.openai.com/v1",
+        "xai": "https://api.x.ai/v1",
     }.get(name, "")
 
 
@@ -154,10 +165,9 @@ def _call_anthropic(spec: ProviderSpec, system: str, user: str, timeout: float) 
 
 
 def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> str:
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{spec.model}:generateContent"
-    )
+    """Gemini avec bascule de clé puis de modèle (`post_generate`) : quand le projet
+    d'une clé ne connaît pas le modèle configuré (404) ou a épuisé son quota du
+    jour, la clé suivante puis le modèle suivant prennent le relais."""
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -169,13 +179,11 @@ def _call_gemini(spec: ProviderSpec, system: str, user: str, timeout: float) -> 
             "thinkingConfig": {"thinkingBudget": 0},
         },
     }
-    with httpx.Client(**httpx_client_kwargs(timeout=timeout)) as client:
-        res = client.post(url, params={"key": spec.api_key}, json=payload)
-        res.raise_for_status()
-        parts = (
-            ((res.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
-        )
-        return "".join(p.get("text", "") for p in parts).strip()
+    data, _model, _key = post_generate(
+        candidate_models("GEMINI_MODEL", "GEMINI_MODELS", spec.model), payload, timeout=timeout, label="LLM gemini",
+    )
+    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    return "".join(p.get("text", "") for p in parts).strip()
 
 
 def _ordered_specs() -> list[ProviderSpec]:

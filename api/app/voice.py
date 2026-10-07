@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 
 from app.deps import httpx_client_kwargs
-from app.gemini_models import candidate_keys, candidate_models, gemini_configured, post_generate
+from app.gemini_models import FALLBACK_TTS_MODELS, candidate_keys, candidate_models, gemini_configured, post_generate
 from app.logsafe import safe
 from app.fang_pronunciation import spoken_form, stt_prompt as _lexicon_stt_prompt
 from app.language import fang_stt_configured
@@ -437,7 +437,8 @@ def _synthesize_custom_voice(
             params={"key": key},
             json=payload,
         )
-        res.raise_for_status()
+        if res.status_code >= 400:
+            raise RuntimeError(f"Gemini TTS voix conçue HTTP {res.status_code}")
         data = res.json()
     blocks: list[dict] = []
     for step in data.get("steps") or []:
@@ -465,16 +466,15 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
     # l'API Interactions (gemini-3.8-flash-tts). Sans identifiant : voix préconstruite.
     custom_voice = _env("GEMINI_TTS_VOICE_ID_EN" if language == "en" else "GEMINI_TTS_VOICE_ID")
     if custom_voice.startswith("voice"):
-        last: Exception | None = None
+        # Une voix conçue appartient au projet Google de la clé principale : avec une
+        # autre clé elle répond 404. On essaie chaque clé, puis on retombe sur la voix
+        # préconstruite plutôt que de laisser le navigateur lire le fang.
         for key in candidate_keys():
             try:
                 return _synthesize_custom_voice(spoken, language, custom_voice, key)
-            except httpx.HTTPStatusError as exc:
-                last = exc
-                if exc.response.status_code not in (429, 404):
-                    raise RuntimeError(f"Gemini TTS HTTP {exc.response.status_code}") from None
-                logger.info("TTS voix conçue : clé suivante (HTTP %s)", exc.response.status_code)
-        raise RuntimeError(f"Gemini TTS indisponible : {safe(last)}")
+            except (httpx.HTTPError, RuntimeError) as exc:
+                logger.info("TTS voix conçue indisponible avec cette clé (%s), suivante", safe(exc))
+        logger.warning("TTS voix conçue indisponible sur toutes les clés : voix préconstruite")
 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire).
@@ -496,7 +496,10 @@ def synthesize_speech(text: str, language: str = "fr") -> tuple[bytes, str, str]
             },
         },
     }
-    data, _model, _key = post_generate([model], payload, timeout=25.0, label="Gemini TTS")
+    data, _model, _key = post_generate(
+        candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS),
+        payload, timeout=25.0, label="Gemini TTS",
+    )
 
     parts = (
         ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []

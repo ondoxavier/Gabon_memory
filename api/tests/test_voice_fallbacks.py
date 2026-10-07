@@ -147,3 +147,16 @@ def test_french_audio_never_goes_native(monkeypatch):
     assert body["detectedLanguage"] == "fr"
     assert body.get("persona") is None
     assert not calls, "le choix de FAQ fang ne doit pas être consulté sur un tour français"
+
+
+def test_fang_hint_does_not_trap_a_french_sentence(monkeypatch):
+    """Le client renvoie « fang » après un tour fang ; une question française doit rester française."""
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    monkeypatch.setattr(voice_router, "transcribe_audio", lambda raw, filename, language: ("Combien coûte un retrait ?", "groq_whisper"))
+    monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    monkeypatch.setattr(text_faq, "enabled", lambda: False)
+    r = _post_turn(TestClient(app), "fang")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["detectedLanguage"] == "fr"
+    assert body.get("persona") is None

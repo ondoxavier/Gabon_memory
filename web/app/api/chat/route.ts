@@ -55,6 +55,8 @@ export async function POST(request: NextRequest) {
         escalateAuto: Boolean(result.escalateAuto),
         pendingAction: result.pendingAction || null,
         mock: result.mock,
+        // Personnage qui porte une réponse en langue natale (OBIANG, MOUSSAVOU) : l'UI affiche son avatar.
+        persona: result.persona || null,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

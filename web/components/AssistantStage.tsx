@@ -598,9 +598,12 @@ export default function AssistantStage({ notify }: Props) {
       speakBrowser(fallbackText);
       return;
     }
+    // Prises humaines : cabine du corpus de démonstration (`*cabine-wav`) et lot 1
+    // (`fang-recorded`, avec ou sans valeur recollée). Tout le reste est synthétisé.
+    const recorded = /cabine-wav|fang-recorded/.test(ttsEngine || "");
     setVoiceSource(
-      ttsEngine === "cabine-wav"
-        ? "prise de cabine (voix enregistrée)"
+      recorded
+        ? `prise de cabine (voix enregistrée${ttsEngine?.includes("+valeur") ? ", valeur recollée" : ""})`
         : `voix de synthèse (${ttsEngine || "inconnue"})`,
     );
     stopAudio();
@@ -663,7 +666,8 @@ export default function AssistantStage({ notify }: Props) {
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
-    if (vern) setDetectedLang(vern);
+    // Le badge suit la réponse courante : il disparaît quand on repasse au français.
+    setDetectedLang(vern || "");
     const persona = asPersona(payload.persona);
     setActivePersona(persona);
     rememberSpokenLang(payload.detectedLanguage);

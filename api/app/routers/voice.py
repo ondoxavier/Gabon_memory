@@ -323,6 +323,11 @@ async def voice_turn(
         }
 
     # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé ou reconnu : NLU canned.
+    # Le client mémorise la dernière langue reconnue et renvoie « fang » au tour
+    # suivant : un client qui repasse au français ne doit pas être forcé en fang.
+    if lang == "fang" and transcript and french_share(transcript) >= 0.6 and not _looks_vernacular(transcript):
+        logger.info("Indice fang mais transcript français : retour au français")
+        lang = "fr"
     if lang == "en":
         hint = "en"
     elif lang == "fang" or native:

@@ -23,6 +23,8 @@ from app.logsafe import safe
 logger = logging.getLogger(__name__)
 
 FALLBACK_MODELS: tuple[str, ...] = ("gemini-2.5-flash-lite",)
+# Synthèse vocale : modèles de secours présents sur les deux projets (liste `models` du 7 oct. 2026).
+FALLBACK_TTS_MODELS: tuple[str, ...] = ("gemini-2.5-flash-preview-tts", "gemini-3.8-flash-lite-tts")
 _BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 
@@ -50,11 +52,13 @@ def gemini_configured() -> bool:
     return bool(candidate_keys())
 
 
-def candidate_models(single_var: str, list_var: str, default: str) -> list[str]:
+def candidate_models(
+    single_var: str, list_var: str, default: str, fallbacks: tuple[str, ...] = FALLBACK_MODELS
+) -> list[str]:
     """Modèles à essayer dans l'ordre, sans doublon : liste explicite, sinon configuré + secours."""
     explicit = [m.strip() for m in (os.getenv(list_var) or "").split(",") if m.strip()]
     first = (os.getenv(single_var) or "").strip() or default
-    ordered = explicit or [first, *FALLBACK_MODELS]
+    ordered = explicit or [first, *fallbacks]
     seen: list[str] = []
     for m in ordered:
         if m and m not in seen:
@@ -104,7 +108,7 @@ def post_generate(
         slow = False
         for key in keys:
             data: dict = {}
-            for attempt, pause in enumerate((0.0, 4.0, 10.0), start=1):
+            for attempt, pause in enumerate((0.0, 2.0, 5.0), start=1):
                 if pause:
                     time.sleep(pause)
                 try:
@@ -121,6 +125,12 @@ def post_generate(
                 if should_switch_model(res.status_code, body):
                     last_error = f"{model}: HTTP {res.status_code} (quota journalier ou modèle inconnu pour cette clé)"
                     logger.info("%s: %s, clé suivante", label, last_error)
+                    break
+                if res.status_code == 503 and attempt >= 2:
+                    # Modèle saturé (« high demand ») : c'est le modèle qui sature, pas la
+                    # clé. Après un nouvel essai, on passe au modèle suivant.
+                    last_error = f"{model}: HTTP 503 (modèle saturé)"
+                    slow = True
                     break
                 if res.status_code in (429, 503) and attempt < 3:
                     continue
