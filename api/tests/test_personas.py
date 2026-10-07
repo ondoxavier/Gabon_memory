@@ -34,7 +34,7 @@ def test_each_native_language_has_a_persona():
 def test_payload_carries_what_the_ui_needs():
     payload = personas.as_payload(personas.for_language("fang"))
     assert payload == {
-        "id": "obiang", "name": "OBIANG", "language": "fang", "label": "fang", "avatar": "/avatars/obiang.svg",
+        "id": "obiang", "name": "OBIANG", "language": "fang", "label": "fang", "avatar": "/avatars/obiang.png",
     }
     assert personas.as_payload(None) is None
 

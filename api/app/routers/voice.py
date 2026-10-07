@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from pydantic import BaseModel
 
-from app import audio_faq, text_faq
+from app import audio_faq, phonetic_match, text_faq
 from app.language import french_share
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
@@ -66,6 +66,8 @@ def _looks_vernacular(transcript: str) -> bool:
     if not transcript.strip():
         return False
     if fang_demo.match_entry(transcript) is not None:
+        return True
+    if phonetic_match.match(transcript) is not None:
         return True
     profile = explain_language(transcript)
     if profile.get("verdict") in VERNACULAR_LANGS:
@@ -260,8 +262,23 @@ async def voice_turn(
         payload["steps"] = ["stt" if stt_engine else "stt_failed", f"{tag}:{choice.faq_id}({choice.confidence:.2f})", *(payload.get("steps") or [])]
         return payload
 
+    if native and transcript:
+        # Le modèle audio n'a pas tranché (quota, doute) : la correspondance
+        # phonétique avec les questions enregistrées, sans service externe.
+        pm = phonetic_match.match(free_transcript or transcript) or phonetic_match.match(transcript)
+        if pm is not None:
+            result = await asyncio.to_thread(
+                compose_chat, pm.text, conversation_id=cid, user_id=userId,
+                language_hint=pm.language if pm.language in ("fang",) else "auto", include_audio=includeAudio,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = transcript
+            payload["stt_engine"] = f"{stt_engine}+phonetic"
+            payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
+            return payload
+
     if native and transcript and text_faq.enabled():
-        # Le modèle audio n'a pas tranché (quota, doute) : le LLM de rotation relie
+        # Ni le modèle audio ni la phonétique : le LLM de rotation relie
         # les transcriptions déformées à une FAQ du lot 1.
         try:
             tchoice = await asyncio.to_thread(text_faq.choose_faq, [t for t in (free_transcript, transcript) if t], "fang")
@@ -328,6 +345,18 @@ async def voice_turn(
     if lang == "fang" and transcript and french_share(transcript) >= 0.6 and not _looks_vernacular(transcript):
         logger.info("Indice fang mais transcript français : retour au français")
         lang = "fr"
+    if lang == "fang" and transcript:
+        pm = phonetic_match.match(transcript)
+        if pm is not None:
+            result = await asyncio.to_thread(
+                compose_chat, pm.text, conversation_id=cid, user_id=userId,
+                language_hint="fang", include_audio=includeAudio,
+            )
+            payload = result.model_dump()
+            payload["transcript"] = transcript
+            payload["stt_engine"] = f"{stt_engine}+phonetic"
+            payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
+            return payload
     if lang == "en":
         hint = "en"
     elif lang == "fang" or native:

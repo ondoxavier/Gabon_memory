@@ -350,6 +350,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     # Transcription cumulée du tour en cours + langue natale déjà signalée.
     turn_tx = ""
     turn_lang = ""
+    # Dernière langue signalée au client : tant qu'elle est native, le client
+    # affiche OBIANG ou MOUSSAVOU ; on lui signale le retour au français.
+    shown_lang = ""
     last_interrupt = 0.0
     # Réponse enregistrée (fang / yipunu) servie par l'API à la place du modèle :
     # tant que `canned_turn` est vrai, l'audio et le texte de Gemini pour ce tour
@@ -363,12 +366,26 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     recognize_task: asyncio.Task | None = None
 
     async def serve_canned(plan: live_canned.LivePlan) -> None:
-        nonlocal canned_turn
+        nonlocal canned_turn, shown_lang
         canned_turn = True
         await _send(websocket, {"type": "interrupted"})
         for message in live_canned.messages(plan):
             await _send(websocket, message)
+        shown_lang = plan.language
         logger.info("Live : réponse enregistrée servie (%s, %s)", plan.language, plan.engine)
+
+    async def announce_back_to(detected: str) -> None:
+        """Le client repasse du fang / yipunu au français (ou à l'anglais) :
+        le client rend l'orbe et la barre d'en-tête à Ayem."""
+        nonlocal shown_lang
+        if detected in VERNACULAR_LANGS or shown_lang not in VERNACULAR_LANGS:
+            return
+        shown_lang = detected
+        await _send(
+            websocket,
+            {"type": "language", "lang": detected, "label": LANGUAGE_LABEL.get(detected, detected)},
+        )
+        await _send(websocket, {"type": "persona", "persona": None})
 
     async def recognize_and_serve(pcm: bytes) -> None:
         """Phrase parlée terminée : la reconnaître et, si elle est native, la servir."""
@@ -473,7 +490,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                 )
 
             async def client_to_gemini() -> None:
-                nonlocal canned_turn, recognize_task
+                nonlocal canned_turn, recognize_task, shown_lang
                 while True:
                     try:
                         text = await websocket.receive_text()
@@ -559,6 +576,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                 websocket,
                                 {"type": "language", "lang": detected_in, "label": label},
                             )
+                            shown_lang = detected_in
+                        else:
+                            await announce_back_to(detected_in)
                         if ctx:
                             parts.append(
                                 {
@@ -595,7 +615,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         break
 
             async def gemini_to_client() -> None:
-                nonlocal last_rag_query, turn_tx, turn_lang, last_interrupt
+                nonlocal last_rag_query, turn_tx, turn_lang, last_interrupt, shown_lang
                 nonlocal canned_turn, canned_served_tx, canned_task, model_turn_open
                 async for raw in gemini:
                     try:
@@ -640,6 +660,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         detected = detect_language(turn_tx)
                         if detected in VERNACULAR_LANGS and detected != turn_lang:
                             turn_lang = detected
+                            shown_lang = detected
                             await _send(
                                 websocket,
                                 {
@@ -650,6 +671,10 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             )
                             # Pas d’injection mid-tour : un 2ᵉ clientContent pendant
                             # que Gemini parle déjà superpose une seconde voix.
+                        elif len(turn_tx.split()) >= 3:
+                            # Quelques mots suffisent pour trancher : le client est
+                            # repassé au français, Ayem reprend avant la réponse.
+                            await announce_back_to(detected)
                         # Réponse native : dès que la transcription marque une pause, si le
                         # tour correspond à une fiche fang / yipunu, l'API la sert elle-même.
                         if not canned_turn:
@@ -751,6 +776,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         turn_tx = ""
                         turn_lang = ""
                         if utterance:
+                            # Filet de sécurité sur le tour complet (tour trop court
+                            # pour avoir été tranché pendant la transcription).
+                            await announce_back_to(detect_language(utterance))
                             spoken_lang = _normalize_live_lang(detect_language(utterance))
                             analysis = classify_request(utterance)
                             live_evt = None

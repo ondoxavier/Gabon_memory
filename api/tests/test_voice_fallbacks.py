@@ -131,7 +131,7 @@ def test_garbled_fang_audio_is_answered_through_the_llm_faq_choice(monkeypatch):
     body = r.json()
     assert body["detectedLanguage"] == "fang"
     assert body["persona"]["id"] == "obiang"
-    assert any(step.startswith("text_faq:FQ-013") for step in body["steps"])
+    assert any(step.startswith(("text_faq:FQ-013", "phonetic:FQ-013")) for step in body["steps"])
     assert body["transcript"] == "I amene ya ne ECG, I am mouv mone."
 
 

@@ -45,7 +45,7 @@ description: >-
 Ordre de résolution dans `compose_chat` (`api/app/assistant.py`) :
 
 1. corpus de démonstration (`fang_demo.py`, `knowledge/test_fang.json` + `test_punu.json`, audios `api/data/ayem_voix/`) : réponse et audio mot pour mot ;
-2. détection automatique de la langue (`language.py`, marqueurs appris des deux corpus) ; au micro, transcription (Whisper, sinon Gemini `gemini_stt`) et choix direct de FAQ (`audio_faq.py`) en parallèle, FAQ servie si la transcription échoue ou si `_looks_vernacular` la juge native ; 503 explicite sans moteur ;
+2. détection automatique de la langue (`language.py`, marqueurs appris des deux corpus) ; au micro, transcription (Whisper, sinon Gemini `gemini_stt`) et choix direct de FAQ (`audio_faq.py`) en parallèle ; sans modèle audio, `phonetic_match.py` relie la transcription aux questions natives connues (squelettes sonores, marge sur le français) ; puis `text_faq.py` (LLM) ; 503 explicite sans moteur ;
 3. lot 1 (`data/cabine/lot1/`) : `fang_search.py` (phonétique + BM25) → texte natif `fang-canned` → WAV cabine via `canned_audio.py` (`fang-recorded`, variables recollées) ;
 4. autres langues natales : salutation puis français cadré.
 

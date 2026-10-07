@@ -7,8 +7,8 @@ pour que l'interface affiche son avatar, et par `/health` pour savoir ce qui
 est réellement disponible (présentation enregistrée ou non).
 
 Ajouter une langue = ajouter un personnage ici, sa fiche de présentation dans
-`knowledge/test_<langue>.json` (déclencheur « Mbolo <Nom> ») et son avatar
-sous `web/public/avatars/`.
+`knowledge/test_<langue>.json` (déclencheur « Mbolo <Nom> ») et son portrait
+sous `web/public/avatars/` (`<id>.png` 512 px et `<id>-sm.png` 160 px).
 """
 
 from __future__ import annotations
@@ -29,11 +29,11 @@ class Persona:
 PERSONAS: dict[str, Persona] = {
     "obiang": Persona(
         id="obiang", name="OBIANG", language="fang", label="fang",
-        avatar="/avatars/obiang.svg", presentation_audio_id="obiang_presentation",
+        avatar="/avatars/obiang.png", presentation_audio_id="obiang_presentation",
     ),
     "moussavou": Persona(
         id="moussavou", name="MOUSSAVOU", language="punu", label="yipunu",
-        avatar="/avatars/moussavou.svg", presentation_audio_id="moussavou_presentation",
+        avatar="/avatars/moussavou.png", presentation_audio_id="moussavou_presentation",
     ),
 }
 

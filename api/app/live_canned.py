@@ -226,6 +226,13 @@ def plan_for_audio(wav: bytes, user_id: str | None = None) -> LivePlan | None:
         return None
     if not transcript or not _looks_vernacular(transcript):
         return None
+    from app import phonetic_match
+
+    pm = phonetic_match.match(transcript)
+    if pm is not None:
+        plan = plan_for(pm.text, user_id)
+        if plan is not None:
+            return plan
     plan = plan_for(transcript, user_id)
     if plan is not None:
         return plan

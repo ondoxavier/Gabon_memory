@@ -134,7 +134,8 @@ def test_voice_turn_falls_back_to_transcription_when_unsure(monkeypatch):
     )
     assert res.status_code == 200, res.text
     assert seen == ["fang"]
-    assert res.json()["stt_engine"] == "fake_stt"
+    # La transcription a bien été utilisée ; la correspondance phonétique peut s'y ajouter.
+    assert res.json()["stt_engine"].startswith("fake_stt")
 
 
 def test_disabled_by_env(monkeypatch):
