@@ -129,8 +129,14 @@ class ChatOut(BaseModel):
     pendingAction: dict | None = None
 
 
-def _fang_audio(entry: fang_demo.FangEntry, *, include_audio: bool) -> tuple[dict, str]:
-    """Prise de cabine si elle existe, synthèse sinon."""
+def _vernacular_audio(
+    entry: fang_demo.FangEntry, *, include_audio: bool
+) -> tuple[dict, str]:
+    """Prise de cabine si elle existe, synthèse sinon.
+
+    La synthèse n'est qu'un filet : aucun moteur ne prononce correctement une
+    langue vernaculaire, et c'est bien pourquoi on sert un enregistrement.
+    """
     enabled = want_audio(include_audio)
     if enabled:
         wav = fang_demo.recorded_wav(entry)
@@ -139,7 +145,7 @@ def _fang_audio(entry: fang_demo.FangEntry, *, include_audio: bool) -> tuple[dic
                 return wav_file_b64(wav), "fang-cabine-wav"
             except OSError as exc:  # noqa: BLE001
                 logger.warning("Prise de cabine illisible (%s), repli TTS: %s", wav, exc)
-    audio = maybe_tts_b64(entry.answer, tts_language("fang"), enabled=enabled)
+    audio = maybe_tts_b64(entry.answer, tts_language(entry.language), enabled=enabled)
     return audio, "fang-demo-canned"
 
 
@@ -156,18 +162,22 @@ def compose_chat(
     canned_entry = fang_demo.match_entry(text)
     if canned_entry is not None:
         canned = canned_entry.answer
+        # La langue vient de la fiche, pas d'une détection : c'est le corpus qui
+        # sait dans quelle langue il répond. Un déclencheur punu ne doit pas
+        # faire afficher « fang reconnu » au client.
+        langue = canned_entry.language
         cid = conv_store.ensure(conversation_id, user_id)
-        conv_store.append(cid, "user", text, language="fang", user_id=user_id)
-        conv_store.append(cid, "assistant", canned, language="fang", user_id=user_id)
-        audio, engine = _fang_audio(canned_entry, include_audio=include_audio)
+        conv_store.append(cid, "user", text, language=langue, user_id=user_id)
+        conv_store.append(cid, "assistant", canned, language=langue, user_id=user_id)
+        audio, engine = _vernacular_audio(canned_entry, include_audio=include_audio)
         return _emit(ChatOut(
             message=canned,
             spoken=canned,
             conversationId=cid,
-            language="fang",
-            detectedLanguage="fang",
+            language=langue,
+            detectedLanguage=langue,
             engine=engine,
-            quickReplies=_quick_replies("fang"),
+            quickReplies=_quick_replies(langue),
             mock=True,
             **audio,
         ))

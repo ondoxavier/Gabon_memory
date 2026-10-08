@@ -58,7 +58,19 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-FIXTURE = Path(__file__).resolve().parents[1] / "knowledge" / "test_fang.json"
+_KNOWLEDGE = Path(__file__).resolve().parents[1] / "knowledge"
+
+# Un corpus par langue vernaculaire. Le module s'appelle encore `fang_demo`
+# pour des raisons d'histoire, mais il sert toutes les langues à réponse figée :
+# la reconnaissance est phonétique, donc indifférente à la langue, et seule
+# l'étiquette portée par la fiche décide de la langue de réponse.
+CORPORA: tuple[tuple[Path, str], ...] = (
+    (_KNOWLEDGE / "test_fang.json", "fang"),
+    (_KNOWLEDGE / "test_punu.json", "punu"),
+)
+
+# Conservé : du code et des tests désignent encore le corpus fang par ce nom.
+FIXTURE = _KNOWLEDGE / "test_fang.json"
 
 # Prises de cabine : quand une fiche a son WAV enregistré, Ayem le joue tel
 # quel plutôt que de le faire resynthétiser — c’est la règle du PROTOCOL.md,
@@ -161,6 +173,9 @@ _SHARED = frozenset({
     # seule clé serait « mbolo » répondrait à toute salutation — c'est arrivé
     # en montant la présentation d'Obiang.
     "mbolo", "mbolani", "mbole", "akiba", "akyba", "ayo", "mbote",
+    # Salutation yipunu : « Marambura » ouvre un tour comme « Mbolo » en fang.
+    # Sans cette exclusion, saluer en punu appellerait Moussavou.
+    "marambura", "marambula", "rambura", "rambuga",
 })
 
 
@@ -228,6 +243,7 @@ class FangEntry:
     answer: str
     chunks: frozenset[str]
     audio_id: str = ""  # « fq_fang_031_a » ; vide si la fiche n'a pas de faq_id
+    language: str = "fang"
 
 
 def _foreign_lexicon(cases: list[dict]) -> frozenset[str]:
@@ -261,7 +277,10 @@ def _sounds_french(chunk: str, foreign_sounds: frozenset[str]) -> bool:
 
 
 def _build(
-    case: dict, foreign: frozenset[str], foreign_sounds: frozenset[str]
+    case: dict,
+    foreign: frozenset[str],
+    foreign_sounds: frozenset[str],
+    language: str = "fang",
 ) -> FangEntry | None:
     question = (case.get("question_fang") or "").strip()
     answer = (case.get("content_fang") or "").strip()
@@ -302,6 +321,7 @@ def _build(
         answer=answer,
         chunks=chunks,
         audio_id=audio_id,
+        language=language,
     )
 
 
@@ -342,6 +362,7 @@ def _drop_shared_keys(built: list[FangEntry]) -> tuple[list[FangEntry], list[str
                 answer=entry.answer,
                 chunks=chunks,
                 audio_id=entry.audio_id,
+                language=entry.language,
             )
         )
     return kept, dropped
@@ -350,15 +371,25 @@ def _drop_shared_keys(built: list[FangEntry]) -> tuple[list[FangEntry], list[str
 def reload_fang_demo() -> tuple[FangEntry, ...]:
     """Relit le corpus depuis le disque (appelé par les tests et les scripts)."""
     global _entries_cache, _ambiguous_cache, _foreign_cache
-    try:
-        cases = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        cases = []
-    cases = [c for c in cases if isinstance(c, dict)]
-    foreign = _foreign_lexicon(cases)
+    par_langue: list[tuple[dict, str]] = []
+    for chemin, langue in CORPORA:
+        try:
+            brut = json.loads(chemin.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        par_langue += [(c, langue) for c in brut if isinstance(c, dict)]
+
+    # Le lexique étranger et le filtre de distinctivité sont calculés sur
+    # l'ensemble des langues : une clé partagée entre une fiche fang et une
+    # fiche punu ne distingue rien, et le français à écarter est le même.
+    foreign = _foreign_lexicon([c for c, _ in par_langue])
     _foreign_cache = foreign
     sounds = _foreign_sounds(foreign)
-    built = [e for e in (_build(c, foreign, sounds) for c in cases) if e is not None]
+    built = [
+        e
+        for e in (_build(c, foreign, sounds, langue) for c, langue in par_langue)
+        if e is not None
+    ]
     kept, dropped = _drop_shared_keys(built)
     _entries_cache = tuple(kept)
     _ambiguous_cache = tuple(dropped)
