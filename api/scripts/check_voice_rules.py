@@ -167,6 +167,11 @@ def run_text(report: Report, client: httpx.Client, api: str) -> None:
         # seulement signalé (il deviendra obligatoire dès que la prise sera déposée).
         report.add("texte", f"punu : {question}", who == "MOUSSAVOU",
                    f"personnage={who or '—'} audio={engine or 'aucun'}", warn=who == "MOUSSAVOU" and not is_file_engine(engine))
+    # Salutation native seule : présentation enregistrée du personnage.
+    for greeting, who in (("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU")):
+        r = client.post(f"{api}/api/chat", json={"message": greeting, "language": "auto", "userId": "ci-voice", "includeAudio": True})
+        d = r.json() if r.status_code == 200 else {}
+        check_obiang(report, "texte", f"salutation : {greeting}", d, d.get("tts_engine", ""), expect_persona=who)
     # Français, dont un tour juste après le fang dans la même conversation.
     conv = None
     first_fang = fang_text_cases()[0][0]
