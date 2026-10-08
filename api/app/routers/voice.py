@@ -13,7 +13,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, W
 from pydantic import BaseModel
 
 from app import audio_faq, phonetic_match, text_faq
-from app.language import french_lexicon_ready, french_share
+from app.language import VERNACULAR_LANGS, french_lexicon_ready, french_share
+from app.language_rules import is_literal_french
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
 from app.language import tts_language
@@ -351,7 +352,7 @@ async def voice_turn(
     # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé ou reconnu : NLU canned.
     # Le client mémorise la dernière langue reconnue et renvoie « fang » au tour
     # suivant : un client qui repasse au français ne doit pas être forcé en fang.
-    if lang == "fang" and transcript and french_share(transcript) >= 0.6 and not _looks_vernacular(transcript):
+    if lang in VERNACULAR_LANGS and transcript and is_literal_french(transcript) and not _looks_vernacular(transcript):
         logger.info("Indice fang mais transcript français : retour au français")
         lang = "fr"
     if lang == "fang" and transcript:

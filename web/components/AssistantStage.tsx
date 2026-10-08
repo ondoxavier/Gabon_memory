@@ -28,6 +28,7 @@ import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy"
 import { contextualSuggestions } from "../lib/chat-suggestions";
 import PersonaAvatar from "./PersonaAvatar";
 import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
+import { browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -624,15 +625,25 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     mime: string,
     fallbackText: string,
     ttsEngine?: string,
+    mayUseBrowser = true,
   ) => {
-    if (!b64) {
-      noteVoiceSource("voix du navigateur — l’API n’a renvoyé aucun son");
+    // Règle voix : une réponse d'OBIANG ou de MOUSSAVOU n'est jamais lue par une
+    // voix française du navigateur ; sans fichier audio, le texte reste affiché.
+    const fallback = (reason: string) => {
+      if (!mayUseBrowser) {
+        noteVoiceSource(`${reason} — réponse native affichée sans voix de remplacement`);
+        return;
+      }
+      noteVoiceSource(`voix du navigateur — ${reason}`);
       speakBrowser(fallbackText);
+    };
+    if (!b64) {
+      fallback("l’API n’a renvoyé aucun son");
       return;
     }
     // Prises humaines : cabine du corpus de démonstration (`*cabine-wav`) et lot 1
     // (`fang-recorded`, avec ou sans valeur recollée). Tout le reste est synthétisé.
-    const recorded = /cabine-wav|fang-recorded/.test(ttsEngine || "");
+    const recorded = /cabine-wav|fang-recorded|fang-synth/.test(ttsEngine || "");
     noteVoiceSource(
       recorded
         ? `prise de cabine (voix enregistrée${ttsEngine?.includes("+valeur") ? ", valeur recollée" : ""})`
@@ -653,20 +664,26 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     };
     audio.onerror = () => {
       audioRef.current = null;
-      noteVoiceSource("voix du navigateur — le son de l’API n’a pas pu être lu");
-      speakBrowser(fallbackText);
+      fallback("le son de l’API n’a pas pu être lu");
     };
     void audio.play().catch(() => {
-      noteVoiceSource("voix du navigateur — lecture refusée par le navigateur");
-      speakBrowser(fallbackText);
+      fallback("lecture refusée par le navigateur");
     });
   };
 
   const speakBrowser = (text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     stopAudio();
+    // Ayem a toujours une voix de femme : sans voix féminine disponible, on se tait.
+    const picked = pickAyemVoice(window.speechSynthesis.getVoices());
+    if (!picked) {
+      noteVoiceSource("aucune voix féminine dans ce navigateur — réponse affichée");
+      return;
+    }
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "fr-FR";
+    u.voice = picked.voice;
+    u.lang = picked.voice.lang || "fr-FR";
+    u.pitch = picked.pitch;
     u.rate = 1.02;
     u.onstart = () => {
       setSpeaking(true);
@@ -745,6 +762,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         payload.audio_mime || "",
         spoken,
         payload.tts_engine,
+        browserMaySpeak(payload.detectedLanguage, Boolean(persona)),
       );
     } else if (textMode) {
       setStatus("Écrivez votre question");

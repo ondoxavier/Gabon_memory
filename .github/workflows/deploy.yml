@@ -67,6 +67,16 @@ jobs:
           MOOV_API_URL: ${{ env.API_PUBLIC_URL }}
           NEXT_PUBLIC_MOOV_API_URL: ${{ env.API_PUBLIC_URL }}
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r api/requirements.txt pytest
+      - name: API et règles voix (hors ligne)
+        working-directory: api
+        run: python -m pytest tests -q
+
   gate:
     name: Promotion gate
     needs: validate
@@ -157,6 +167,26 @@ jobs:
           done
           echo "::error::API health failed"
           exit 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+
+      - name: Règles voix sur l'API déployée (texte, tour, Live)
+        env:
+          ASSISTANT_API_KEY: ${{ secrets.ASSISTANT_API_KEY }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ASSISTANT_API_KEY:-}" ]; then
+            echo "::warning::Secret ASSISTANT_API_KEY absent : contrôle des règles voix sauté"
+            exit 0
+          fi
+          pip install -r api/requirements.txt
+          sleep 20  # bascule du conteneur Railway
+          python api/scripts/check_voice_rules.py --api "${{ env.API_PUBLIC_URL }}"
 
   deploy-web:
     name: Deploy Web (Vercel)

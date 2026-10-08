@@ -35,7 +35,7 @@ from app import intents as account_intents
 from app import mock_accounts as accounts
 from app.security import authorize_websocket
 from app.stt_repair import repair_spoken_text
-from app.voice import ayem_voice_fr, for_tts
+from app.voice import ayem_voice_fr, female_voice, for_tts
 from app.nlu import classify_request, protocol_prompt, steer_prefix
 
 logger = logging.getLogger(__name__)
@@ -211,6 +211,13 @@ def _system_instruction(language: str, knowledge_snippet: str = "", wallet_snipp
         label = "Knowledge" if language == "en" else "Contexte"
         return f"{base}\n\n{label}:\n{knowledge_snippet}"
     return base
+
+
+def live_voice_name(lang: str) -> str:
+    """Voix native du Live : toujours féminine (règle voix d'Ayem)."""
+    if lang == "en":
+        return female_voice(os.getenv("GEMINI_LIVE_VOICE_EN") or os.getenv("GEMINI_LIVE_VOICE") or "", "Kore")
+    return female_voice(os.getenv("GEMINI_LIVE_VOICE") or "", "Aoede")
 
 
 def _wallet_snippet_for_live(user_id: str | None, language: str) -> str:
@@ -455,9 +462,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     # responseModalities=["AUDIO"] en bidiGenerateContent (TEXT n'est plus supporté,
     # cf. essais infructueux avec gemini-2.0-flash-live-001 / gemini-3.1-flash-live-preview).
     # Cette voix native est celle que l'utilisateur entend.
-    voice_name = (os.getenv("GEMINI_LIVE_VOICE") or "").strip() or (
-        "Aoede" if lang != "en" else (os.getenv("GEMINI_LIVE_VOICE_EN") or "Kore").strip() or "Kore"
-    )
+    voice_name = live_voice_name(lang)
     generation_config: dict[str, Any] = {
         "responseModalities": ["AUDIO"],
         "speechConfig": {

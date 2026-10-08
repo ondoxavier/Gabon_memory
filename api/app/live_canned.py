@@ -105,7 +105,7 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
             except (OSError, ValueError, wave.Error) as exc:
                 logger.warning("Prise de cabine illisible (%s) : synthèse", exc)
         pcm, rate, engine = _tts_pcm(entry.answer, entry.language)
-        return LivePlan(entry.language, entry.answer, persona, pcm, rate, engine or f"{entry.language}-demo-canned")
+        return LivePlan(entry.language, entry.answer, persona, pcm, rate, engine or f"{entry.language}-tts")
 
     if (language or detect_language(text)) != "fang":
         return None
@@ -127,7 +127,7 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         except (ValueError, wave.Error) as exc:
             logger.warning("Réponse enregistrée illisible (%s) : synthèse", exc)
     pcm, rate, engine = _tts_pcm(doc.content_fang, "fang")
-    return LivePlan("fang", doc.content_fang.strip(), persona, pcm, rate, engine or "fang-synth")
+    return LivePlan("fang", doc.content_fang.strip(), persona, pcm, rate, engine or "fang-tts")
 
 
 def messages(plan: LivePlan) -> list[dict]:

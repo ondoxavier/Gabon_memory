@@ -200,8 +200,12 @@ def test_render_splices_value_into_recording(cabine_variables):
     assert abs(len(pcm) / rate - 1.12) < 0.02
 
 
-def test_render_requires_values_and_decoupage(cabine_variables):
-    assert canned_audio.render("FQ-036", {}, "fang", speak=_tone_speaker) is None
+def test_render_requires_decoupage_and_mutes_unknown_values(cabine_variables):
+    # Règle voix : sans valeur connue, le fichier reste servi ; la plage de la valeur
+    # devient un silence et la valeur s'affiche « … » (jamais de resynthèse complète).
+    muted = canned_audio.render("FQ-036", {}, "fang", speak=_tone_speaker)
+    assert muted and muted["tts_engine"].endswith("+valeur_muette") and "…" in muted["text"]
+    # Sans découpage, aucune plage à remplacer : pas de rendu.
     assert canned_audio.render("FQ-032", {"adresse": "Louis"}, "fang", speak=_tone_speaker) is None
     rec = canned_audio.find("FQ-032")
     assert rec and rec.variables == ["adresse"] and not rec.renderable

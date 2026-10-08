@@ -20,6 +20,7 @@ from app.nlu import classify_request
 from app.deps import want_audio
 from app import fang_demo, personas
 from app.canned_audio import render as render_recorded
+from app.language_rules import resolve_language
 from app.language import (
     FANG_QUICK_REPLIES,
     FANG_THANKS,
@@ -209,8 +210,9 @@ def compose_chat(
         text,
         preferred=preferred or (language_hint if language_hint not in ("auto", "") else "fr"),
     )
-    if language_hint in SUPPORTED_LANGS:
-        detected = language_hint  # type: ignore[assignment]
+    # Règle voix : l'indice du client ne fait ni parler AYEM en fang (français
+    # littéral après un tour fang) ni taire OBIANG (question fang avec indice « fr »).
+    detected = resolve_language(text, language_hint, detected)  # type: ignore[assignment]
 
     cid = conv_store.ensure(conversation_id, user_id)
 

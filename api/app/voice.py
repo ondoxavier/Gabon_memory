@@ -416,6 +416,33 @@ AYEM_VOICE_FR_DEFAULT = (
 )
 
 
+# Voix préconstruites Gemini féminines (documentation Google, voix « prebuilt »).
+# Règle voix : AYEM est toujours une voix de femme ; une variable qui désigne une
+# voix masculine est ignorée.
+FEMALE_PREBUILT_VOICES = frozenset({
+    "Zephyr", "Kore", "Leda", "Aoede", "Callirrhoe", "Autonoe", "Despina", "Erinome",
+    "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat",
+})
+
+
+def female_voice(configured: str, default: str) -> str:
+    """Voix préconstruite retenue : la voix configurée si elle est féminine, sinon `default`."""
+    name = (configured or "").strip()
+    if not name:
+        return default
+    if name in FEMALE_PREBUILT_VOICES:
+        return name
+    logger.warning("Voix « %s » refusée : Ayem a une voix féminine, « %s » à la place", name, default)
+    return default
+
+
+def ayem_prebuilt_voice(language: str) -> str:
+    """Voix préconstruite d'Ayem pour la synthèse (mode tour)."""
+    if language == "en":
+        return female_voice(_env("GEMINI_TTS_VOICE_EN"), "Kore")
+    return female_voice(_env("GEMINI_TTS_VOICE_FR"), "Aoede")
+
+
 def ayem_voice_fr() -> str:
     """Description de la voix française d'Ayem (surchargée par `AYEM_VOICE_FR`)."""
     return _env("AYEM_VOICE_FR", AYEM_VOICE_FR_DEFAULT)
@@ -592,11 +619,7 @@ def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire). En français,
     # la consigne de lecture lui donne l'accent d'Afrique centrale d'Ayem.
-    voice = (
-        _env("GEMINI_TTS_VOICE_EN", "Kore")
-        if language == "en"
-        else _env("GEMINI_TTS_VOICE_FR", "Aoede")
-    )
+    voice = ayem_prebuilt_voice(language)
     models = candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS)
     wav = _prebuilt_wav(prompt, voice, models)
     # Garde-fou : la voix préconstruite lit parfois tout ou partie de la consigne.

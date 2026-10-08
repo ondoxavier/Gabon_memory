@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import os
 
+from app.live_ws import live_voice_name
+from app.voice import ayem_prebuilt_voice
+
 from fastapi import APIRouter
 
 from app import socle
@@ -39,6 +42,13 @@ def health():
         # Personnages par langue natale et disponibilité de leur présentation.
         "personas": personas.status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+        # Voix préconstruites retenues (toujours féminines) pour le tour et le Live.
+        "voice_female": {
+            "tour_fr": ayem_prebuilt_voice("fr"),
+            "tour_en": ayem_prebuilt_voice("en"),
+            "live_fr": live_voice_name("fr"),
+            "live_en": live_voice_name("en"),
+        },
         # Voix française d'Ayem, dans l'ordre d'essai (aucun identifiant exposé).
         "voice_fr": [
             name

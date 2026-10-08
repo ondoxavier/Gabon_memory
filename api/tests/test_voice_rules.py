@@ -1,0 +1,281 @@
+"""Règles voix d'Ayem (AGENTS.md, « Règles voix ») : contrôle hors ligne, en CI sur teste.
+
+1. Question en fang : OBIANG répond avec un FICHIER audio, en mode texte, tour
+   vocal et Live, quel que soit l'indice de langue envoyé par le client.
+2. Question en yipunu : MOUSSAVOU.
+3. Français littéral : AYEM, en français strict, voix féminine, y compris juste
+   après un tour en fang.
+4. Les fichiers servis sont présents dans l'image (sous `api/`), lisibles et non muets,
+   et la copie embarquée est identique aux sources du dépôt.
+
+Aucun réseau : la synthèse, la transcription et les modèles sont remplacés.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import sys
+import wave
+from array import array
+from pathlib import Path
+
+import pytest
+
+API = Path(__file__).resolve().parents[1]
+ROOT = API.parent
+sys.path.insert(0, str(API))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import audio_faq, canned_audio, fang_demo, live_canned, text_faq, voice  # noqa: E402
+from app.assistant import compose_chat  # noqa: E402
+from app.language import detect_language, french_share  # noqa: E402
+from app.live_ws import live_voice_name  # noqa: E402
+from app.main import app  # noqa: E402
+from app.routers import voice as voice_router  # noqa: E402
+
+FILE_ENGINES = ("cabine-wav", "fang-recorded", "fang-synth", "punu-recorded")
+FEMALE_ENGINE = "gemini_custom_voice"
+FRENCH = (
+    "Comment ouvrir un compte Moov Money ?",
+    "Combien coûte un retrait ?",
+    "Je veux parler à un conseiller.",
+    "Comment changer mon code secret ?",
+    "Bonjour, quel est mon solde ?",
+    "Comment payer ma facture SEEG ?",
+)
+HINTS = ("auto", "fr", "fang")
+
+
+# ------------------------------------------------------------------ données
+def _lot1_items(language: str = "fang") -> list[dict]:
+    path = API / "data" / "cabine" / "lot1" / language / "reponses.json"
+    return json.loads(path.read_text(encoding="utf-8")).get("items", []) if path.is_file() else []
+
+
+def fang_cases() -> list[tuple[str, str]]:
+    """(question native, origine) pour chaque réponse fang qui a son fichier dans l'image."""
+    cases = [
+        (e.question, f"demo:{e.audio_id}")
+        for e in fang_demo.entries()
+        if e.language == "fang" and fang_demo.recorded_wav(e) is not None
+    ]
+    for item in _lot1_items():
+        wav = API / "data" / "cabine" / str(item.get("wav_relpath") or "")
+        if (item.get("question_natif_ref") or "").strip() and wav.is_file():
+            cases.append((item["question_natif_ref"].strip(), f"lot1:{item['faq_id']}"))
+    return cases
+
+
+FANG = fang_cases()
+PUNU = [e.question for e in fang_demo.entries() if e.language == "punu"]
+
+
+def is_file_engine(engine: str) -> bool:
+    return any(e in (engine or "") for e in FILE_ENGINES)
+
+
+def _wav(seconds: float = 0.6, rate: int = 24000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(array("h", [1200, -1200] * int(rate * seconds / 2)).tobytes())
+    return buf.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    """Aucun appel réseau ; chaque synthèse demandée est notée."""
+    for name in list(os.environ):
+        if name.endswith("_API_KEY") or name.startswith("GEMINI_API_KEY") or name in (
+            "XAI_GROK_API_MOOV", "ELEVENLABS_VOICE_ID", "GEMINI_TTS_VOICE_ID",
+        ):
+            monkeypatch.delenv(name, raising=False)
+    calls: list[tuple[str, str, bool]] = []
+
+    def fake_tts(text, language="fr", *, prefer_prebuilt=False):
+        calls.append((text, language, prefer_prebuilt))
+        return _wav(), "audio/wav", FEMALE_ENGINE
+
+    monkeypatch.setattr(voice, "synthesize_speech", fake_tts)
+    monkeypatch.setattr(voice, "gemini_configured", lambda: True)
+    monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    monkeypatch.setattr(text_faq, "enabled", lambda: False)
+    canned_audio._SPOKEN_CACHE.clear() if hasattr(canned_audio, "_SPOKEN_CACHE") else None
+    return calls
+
+
+def _assert_obiang(out_persona, engine: str, label: str) -> None:
+    name = (out_persona or {}).get("name") if isinstance(out_persona, dict) else getattr(out_persona, "name", None)
+    assert name == "OBIANG", f"{label} : personnage {name!r} au lieu d'OBIANG"
+    assert is_file_engine(engine), f"{label} : audio {engine!r} au lieu d'un fichier"
+
+
+def _assert_ayem(detected: str, persona, message: str, calls, label: str) -> None:
+    assert detected == "fr", f"{label} : langue {detected!r} au lieu du français"
+    assert not persona, f"{label} : personnage {persona} au lieu d'AYEM"
+    assert detect_language(message, preferred="fr") == "fr" or french_share(message) >= 0.5, f"{label} : réponse non française {message[:80]!r}"
+    spoken = [c for c in calls if not c[2]]
+    assert spoken and all(lang == "fr" for _t, lang, _p in spoken), f"{label} : synthèse {spoken}"
+
+
+# --------------------------------------------------------------- inventaire
+def test_inventory_is_not_empty():
+    """Garde-fou : un chemin cassé viderait silencieusement tous les tests paramétrés."""
+    assert sum(1 for _q, o in FANG if o.startswith("demo:")) >= 10
+    assert sum(1 for _q, o in FANG if o.startswith("lot1:")) >= 10
+    assert PUNU
+
+
+# ---------------------------------------------------------------- mode texte
+@pytest.mark.parametrize("hint", HINTS)
+@pytest.mark.parametrize("question,origin", FANG, ids=[o for _q, o in FANG])
+def test_text_fang_is_obiang_with_file(question, origin, hint, offline):
+    out = compose_chat(question, conversation_id=None, user_id="ci", language_hint=hint, include_audio=True, balance=12500)
+    _assert_obiang(out.persona, out.tts_engine, f"texte {origin} indice {hint}")
+    assert out.audio_base64
+    # Seule une valeur recollée (solde) peut passer par la synthèse, jamais la réponse.
+    assert all(prefer for _t, _l, prefer in offline), offline
+
+
+def test_balance_answer_keeps_its_file_without_balance_or_voice(monkeypatch):
+    item = next((i for i in _lot1_items() if "{solde}" in (i.get("texte_natif") or i.get("reponse_natif") or "")), None)
+    if item is None:
+        pytest.skip("pas de réponse à valeur dans le lot 1")
+    question = item["question_natif_ref"]
+    out = compose_chat(question, conversation_id=None, user_id="ci", language_hint="auto", include_audio=True)
+    _assert_obiang(out.persona, out.tts_engine, "solde inconnu")
+    assert out.tts_engine.endswith("+valeur_muette")
+    monkeypatch.setattr(voice, "synthesize_speech", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
+    out = compose_chat(question, conversation_id=None, user_id="ci", language_hint="auto", include_audio=True, balance=12500)
+    _assert_obiang(out.persona, out.tts_engine, "valeur imprononçable")
+    assert "12 500" in out.message
+
+
+@pytest.mark.parametrize("question", PUNU)
+def test_text_punu_is_moussavou(question):
+    out = compose_chat(question, conversation_id=None, user_id="ci", language_hint="auto", include_audio=True)
+    assert (out.persona or {}).get("name") == "MOUSSAVOU"
+
+
+@pytest.mark.parametrize("hint", HINTS)
+@pytest.mark.parametrize("question", FRENCH)
+def test_text_french_is_ayem_in_french(question, hint, offline):
+    out = compose_chat(question, conversation_id=None, user_id="ci", language_hint=hint, include_audio=True)
+    _assert_ayem(out.detectedLanguage, out.persona, out.message, offline, f"texte « {question} » indice {hint}")
+
+
+def test_text_french_right_after_fang_is_ayem(offline):
+    first = compose_chat(FANG[0][0], conversation_id=None, user_id="ci", language_hint="auto", include_audio=True)
+    assert (first.persona or {}).get("name") == "OBIANG"
+    for question in FRENCH:
+        offline.clear()
+        out = compose_chat(question, conversation_id=first.conversationId, user_id="ci", language_hint="fang", include_audio=True)
+        _assert_ayem(out.detectedLanguage, out.persona, out.message, offline, f"après fang « {question} »")
+
+
+# ------------------------------------------------------------ mode tour vocal
+def _turn(monkeypatch, heard: str, hint: str) -> dict:
+    monkeypatch.setattr(voice_router, "transcribe_audio", lambda *a, **k: (heard, "groq_whisper"))
+    client = TestClient(app)
+    r = client.post(
+        "/api/voice/turn",
+        files={"file": ("q.wav", _wav(1.0, 16000), "audio/wav")},
+        data={"language": hint, "includeAudio": "true", "userId": "ci", "balance": "12500"},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.mark.parametrize("hint", ("fr", "fang"))
+@pytest.mark.parametrize("question,origin", FANG, ids=[o for _q, o in FANG])
+def test_turn_fang_is_obiang_with_file(monkeypatch, question, origin, hint):
+    body = _turn(monkeypatch, question, hint)
+    _assert_obiang(body.get("persona"), body.get("tts_engine", ""), f"tour {origin} indice {hint}")
+
+
+@pytest.mark.parametrize("hint", ("fr", "fang"))
+@pytest.mark.parametrize("question", FRENCH)
+def test_turn_french_is_ayem_in_french(monkeypatch, question, hint, offline):
+    body = _turn(monkeypatch, question, hint)
+    _assert_ayem(body.get("detectedLanguage"), body.get("persona"), body.get("message", ""), offline, f"tour « {question} » indice {hint}")
+
+
+# ----------------------------------------------------------------- mode Live
+@pytest.mark.parametrize("question,origin", FANG, ids=[o for _q, o in FANG])
+def test_live_fang_is_obiang_with_file(question, origin):
+    plan = live_canned.plan_for(question, "ci", None, 12500)
+    assert plan is not None, f"Live {origin} : aucune réponse enregistrée servie"
+    _assert_obiang(plan.persona, plan.engine, f"Live {origin}")
+    assert plan.pcm
+
+
+@pytest.mark.parametrize("question", FRENCH)
+def test_live_french_is_left_to_ayem(question):
+    assert live_canned.plan_for(question, "ci", None, None) is None
+
+
+# ------------------------------------------------------------ voix féminine
+@pytest.mark.parametrize("configured", ("", "Puck", "Charon", "Fenrir", "Orus", "Leda"))
+def test_ayem_voice_is_always_female(monkeypatch, configured):
+    for name in ("GEMINI_TTS_VOICE_FR", "GEMINI_TTS_VOICE_EN", "GEMINI_LIVE_VOICE", "GEMINI_LIVE_VOICE_EN"):
+        monkeypatch.setenv(name, configured)
+    for chosen in (voice.ayem_prebuilt_voice("fr"), voice.ayem_prebuilt_voice("en"), live_voice_name("fr"), live_voice_name("en")):
+        assert chosen in voice.FEMALE_PREBUILT_VOICES
+
+
+# ------------------------------------------------- fichiers audio de l'image
+def _served_wavs() -> list[Path]:
+    roots = [API / "data" / "ayem_voix", API / "data" / "cabine" / "wav"]
+    return sorted(p for r in roots if r.is_dir() for p in r.rglob("*.wav"))
+
+
+def test_served_files_live_in_the_image():
+    """L'image Railway ne contient que `api/` : chaque fichier servi doit y être."""
+    for entry in fang_demo.entries():
+        if not entry.audio_id:
+            continue
+        wav = fang_demo.recorded_wav(entry)
+        if entry.language == "fang":
+            assert wav is not None, f"{entry.audio_id} : aucun fichier"
+        if wav is not None:
+            assert API in wav.resolve().parents, f"{wav} hors de api/ : absent de l'image"
+
+
+@pytest.mark.parametrize("path", _served_wavs(), ids=lambda p: str(p.relative_to(API)))
+def test_served_file_is_playable(path):
+    raw = path.read_bytes()
+    assert raw[:4] == b"RIFF" and raw[8:12] == b"WAVE", "pas un WAV (MP3 ou M4A renommé ?)"
+    with wave.open(io.BytesIO(raw)) as w:
+        rate, channels, width, frames = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+        pcm = w.readframes(frames)
+    assert channels == 1 and width == 2 and rate in (16000, 22050, 24000, 44100, 48000)
+    seconds = frames / rate
+    assert 0.5 <= seconds <= 90, f"durée {seconds:.1f} s"
+    samples = array("h", pcm)
+    rms = (sum(s * s for s in samples[:: max(1, len(samples) // 20000)]) / max(1, len(samples[:: max(1, len(samples) // 20000)]))) ** 0.5
+    assert rms > 80, f"fichier quasi muet (RMS {rms:.0f})"
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_bundle_matches_repository_sources():
+    """`scripts/lot1_bundle_api.py` doit avoir été relancé après toute nouvelle prise."""
+    src_root, api_root = ROOT / "data" / "cabine", API / "data" / "cabine"
+    if not src_root.is_dir():
+        pytest.skip("sources de cabine absentes")
+    for language in ("fang", "punu"):
+        src = src_root / "lot1" / language / "reponses.json"
+        dst = api_root / "lot1" / language / "reponses.json"
+        if src.is_file():
+            assert dst.is_file() and _digest(src) == _digest(dst), f"lot1/{language}/reponses.json non recopié dans api/"
+    for src in sorted((src_root / "wav" / "ayem_fang").glob("*.wav")):
+        dst = api_root / "wav" / "ayem_fang" / src.name
+        assert dst.is_file() and _digest(src) == _digest(dst), f"{src.name} absent ou différent dans api/data/cabine"
