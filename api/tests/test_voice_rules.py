@@ -279,3 +279,29 @@ def test_bundle_matches_repository_sources():
     for src in sorted((src_root / "wav" / "ayem_fang").glob("*.wav")):
         dst = api_root / "wav" / "ayem_fang" / src.name
         assert dst.is_file() and _digest(src) == _digest(dst), f"{src.name} absent ou différent dans api/data/cabine"
+
+
+# ------------------------------- modèle audio : jamais de fang sur du français
+@pytest.mark.parametrize("hint", ("fr", "fang"))
+@pytest.mark.parametrize("question", FRENCH)
+def test_audio_model_choice_on_french_speech_is_rejected(monkeypatch, question, hint, offline):
+    """Production, 8 oct. 2026 : « Combien coûte un retrait » parlé en français avec
+    l'indice « fang » → le modèle audio proposait FQ-008 (0,98) et OBIANG répondait."""
+    monkeypatch.setattr(audio_faq, "enabled", lambda: True)
+    monkeypatch.setattr(
+        audio_faq, "choose_faq",
+        lambda *a, **k: audio_faq.Choice(faq_id="FQ-008", confidence=0.98, heard=question.rstrip(" ?."), engine="gemini_audio_faq"),
+    )
+    body = _turn(monkeypatch, question, hint)
+    _assert_ayem(body.get("detectedLanguage"), body.get("persona"), body.get("message", ""), offline, f"modèle audio « {question} » indice {hint}")
+
+
+def test_audio_model_choice_on_fang_speech_is_kept(monkeypatch):
+    question, _origin = next((q, o) for q, o in FANG if o.startswith("lot1:FQ-008"))
+    monkeypatch.setattr(audio_faq, "enabled", lambda: True)
+    monkeypatch.setattr(
+        audio_faq, "choose_faq",
+        lambda *a, **k: audio_faq.Choice(faq_id="FQ-008", confidence=0.98, heard=question, engine="gemini_audio_faq"),
+    )
+    body = _turn(monkeypatch, question, "fang")
+    _assert_obiang(body.get("persona"), body.get("tts_engine", ""), "modèle audio fang")

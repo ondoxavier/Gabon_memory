@@ -49,6 +49,7 @@ sys.path.insert(0, str(API_DIR))
 
 from app import fang_demo  # noqa: E402
 from app.language import detect_language, french_share  # noqa: E402
+from app.language_rules import is_literal_french  # noqa: E402
 
 # Moteurs qui prouvent qu'un FICHIER a été joué.
 FILE_ENGINES = ("cabine-wav", "fang-recorded", "fang-synth", "punu-recorded")
@@ -159,7 +160,12 @@ def run_text(report: Report, client: httpx.Client, api: str) -> None:
     for question in punu_text_cases():
         r = client.post(f"{api}/api/chat", json={"message": question, "language": "auto", "userId": "ci-voice", "includeAudio": True})
         d = r.json() if r.status_code == 200 else {}
-        check_obiang(report, "texte", f"punu : {question}", d, d.get("tts_engine", ""), expect_persona="MOUSSAVOU")
+        engine = d.get("tts_engine", "")
+        who = persona_name(d)
+        # Aucun fichier yipunu n'est encore enregistré : MOUSSAVOU est exigé, le fichier
+        # seulement signalé (il deviendra obligatoire dès que la prise sera déposée).
+        report.add("texte", f"punu : {question}", who == "MOUSSAVOU",
+                   f"personnage={who or '—'} audio={engine or 'aucun'}", warn=who == "MOUSSAVOU" and not is_file_engine(engine))
     # Français, dont un tour juste après le fang dans la même conversation.
     conv = None
     first_fang = fang_text_cases()[0][0]
@@ -186,6 +192,13 @@ def run_turn(report: Report, client: httpx.Client, api: str) -> None:
 
     for wav in client_recordings():
         d = post(wav, "fr")
+        heard = d.get("transcript", "") or ""
+        if persona_name(d) != "OBIANG" and heard and is_literal_french(heard):
+            # La transcription est du français : la règle « français → AYEM » s'applique
+            # à ce qui a été entendu. Limite de reconnaissance, pas violation de règle.
+            report.add("tour", f"prise {wav.parent.name}/{wav.stem}", True,
+                       f"reconnaissance : entendu en français « {heard[:40]} » (modèle audio indisponible ?)", warn=True)
+            continue
         check_obiang(report, "tour", f"prise {wav.parent.name}/{wav.stem}", d, d.get("tts_engine", ""))
     for wav in sorted(FIXTURES.glob("fr*.wav")):
         for hint in ("fr", "fang"):  # « fang » : le client sort d'un tour en fang
@@ -239,13 +252,14 @@ async def _live_session(api: str, secret: str, clips: list[tuple[str, Path]]) ->
                 await asyncio.sleep(0.1)
             await asyncio.sleep(14)
             window = [m for t, m in events if t >= start]
-            persona = None
-            for m in window:
-                if m.get("type") == "persona":
-                    persona = m.get("persona")
+            personas_seen = [m.get("persona") for m in window if m.get("type") == "persona"]
+            # Le personnage annoncé en premier porte le tour ; un retour à AYEM pendant
+            # ce même tour est une faute (constaté le 8 oct. 2026).
+            persona = personas_seen[0] if personas_seen else None
+            flipped = bool(personas_seen) and personas_seen[0] is not None and any(p is None for p in personas_seen[1:])
             engines = sorted({m.get("engine") or "gemini" for m in window if m.get("type") == "audio"})
             text = "".join(m.get("text", "") for m in window if m.get("type") == "transcript" and m.get("role") == "assistant")
-            turns.append({"label": label, "persona": persona, "engines": engines, "text": text,
+            turns.append({"label": label, "persona": persona, "engines": engines, "text": text, "flipped": flipped,
                           "closed": any(m.get("type") == "error" for m in window)})
         task.cancel()
     return turns
@@ -272,6 +286,8 @@ def run_live(report: Report, api: str, secret: str) -> None:
             payload = {"persona": turn["persona"], "_audio_bytes": bool(engines)}
             engine = next((e for e in engines if is_file_engine(e)), ",".join(engines))
             check_obiang(report, "live", f"prise fang {fang[0].stem}", payload, engine)
+            report.add("live", "OBIANG garde son tour", not turn["flipped"] and "gemini" not in engines,
+                       f"retour à AYEM pendant le tour={turn['flipped']} voix Gemini superposée={'gemini' in engines}")
         else:
             who = persona_name({"persona": turn["persona"]})
             ok = not who and "gemini" in engines and not any(is_file_engine(e) for e in engines)

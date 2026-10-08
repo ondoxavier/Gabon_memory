@@ -183,6 +183,11 @@ class EnergyVad:
         self._speech_ms = 0.0
         self._silence_ms = 0.0
 
+    @property
+    def in_speech(self) -> bool:
+        """Une phrase est-elle en cours (parole entendue, pas encore close) ?"""
+        return self._speech_ms > 0
+
     def _ms(self, pcm: bytes) -> float:
         return len(pcm) / 2 / self.rate * 1000.0
 
@@ -258,6 +263,11 @@ def plan_for_audio(wav: bytes, user_id: str | None = None, balance: float | None
         try:
             choice = audio_faq.choose_faq(wav, "audio/wav", "fang")
             logger.info("Live audio : modèle audio → %s (%.2f)", choice.faq_id or "aucune", choice.confidence)
+            from app.language_rules import is_literal_french
+
+            if choice.confident and choice.heard and is_literal_french(choice.heard):
+                logger.info("Live audio : français entendu par le modèle audio, le tour reste à Ayem")
+                return None
             if choice.confident:
                 return plan_for_faq(choice.faq_id, user_id, balance=balance) or plan_for(audio_faq.question_for(choice.faq_id, "fang"), user_id, "fang", balance)
         except Exception as exc:  # noqa: BLE001

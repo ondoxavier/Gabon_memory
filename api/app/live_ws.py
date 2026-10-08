@@ -36,6 +36,7 @@ from app import mock_accounts as accounts
 from app.security import authorize_websocket
 from app.stt_repair import repair_spoken_text
 from app.voice import ayem_voice_fr, female_voice, for_tts
+from app.language_rules import is_literal_french
 from app.nlu import classify_request, protocol_prompt, steer_prefix
 
 logger = logging.getLogger(__name__)
@@ -389,6 +390,8 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     # Tours Gemini terminés : une réponse enregistrée qui arrive après la fin du tour
     # Gemini ne doit pas rendre muet le tour suivant (symptôme « Ayem ne parle plus »).
     gemini_turns_done = 0
+    # Tours Gemini déjà clos quand la phrase en cours a commencé (début de parole).
+    onset_turns: int | None = None
 
     async def serve_canned(plan: live_canned.LivePlan) -> None:
         nonlocal canned_turn, shown_lang
@@ -398,6 +401,17 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             await _send(websocket, message)
         shown_lang = plan.language
         logger.info("Live : réponse enregistrée servie (%s, %s)", plan.language, plan.engine)
+
+    async def back_to_ayem(utterance: str) -> None:
+        """Retour à AYEM sur une phrase du client : seulement du français (ou de l'anglais)
+        littéral, et jamais pendant une réponse enregistrée d'OBIANG ou de MOUSSAVOU."""
+        if canned_turn or not (utterance or "").strip():
+            return
+        detected = detect_language(utterance)
+        if detected == "en":
+            await announce_back_to("en")
+        elif is_literal_french(utterance):
+            await announce_back_to("fr")
 
     async def announce_back_to(detected: str) -> None:
         """Le client repasse du fang / yipunu au français (ou à l'anglais) :
@@ -420,7 +434,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             canned_turn = False
             logger.info("Live : coupure du modèle levée après %.0f s sans fin de tour", seconds)
 
-    async def recognize_and_serve(pcm: bytes, turns_at_utterance: int) -> None:
+    async def recognize_and_serve(pcm: bytes, turns_at_onset: int) -> None:
         """Phrase parlée terminée : la reconnaître et, si elle est native, la servir."""
         nonlocal canned_turn
         try:
@@ -433,9 +447,10 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         if plan is None:
             return
         await serve_canned(plan)
-        if gemini_turns_done > turns_at_utterance:
-            # Gemini a déjà clos sa réponse à cette phrase : plus rien à couper,
-            # et surtout pas son prochain tour (le client qui revient au français).
+        if gemini_turns_done > turns_at_onset:
+            # Gemini a clos un tour depuis le début de cette phrase : sa réponse est
+            # passée, plus rien à couper, et surtout pas son prochain tour (le client
+            # qui revient au français resterait sans voix).
             canned_turn = False
             return
         asyncio.create_task(release_canned_after(LIVE_CANNED_RELEASE_SECONDS, gemini_turns_done))
@@ -523,7 +538,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                 )
 
             async def client_to_gemini() -> None:
-                nonlocal canned_turn, recognize_task, shown_lang
+                nonlocal canned_turn, recognize_task, shown_lang, onset_turns
                 while True:
                     try:
                         text = await websocket.receive_text()
@@ -542,17 +557,26 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             logger.info("Live audio chunks from client: %s", n)
                         # Découpage des phrases côté API : une phrase finie part en
                         # reconnaissance native pendant que Gemini poursuit.
+                        was_speaking = bool(getattr(vad, "in_speech", False))
                         try:
                             utterance_pcm = vad.feed(base64.b64decode(msg["data"]))
                         except Exception:  # noqa: BLE001
                             utterance_pcm = None
+                        if not was_speaking and getattr(vad, "in_speech", False):
+                            onset_turns = gemini_turns_done
                         if utterance_pcm:
-                            # Nouvelle phrase du client : la coupure du tour précédent est levée.
-                            canned_turn = False
+                            # La coupure d'une réponse enregistrée n'est PAS levée ici : le
+                            # détecteur découpe souvent une même question fang en deux
+                            # segments, et lever la coupure laissait Gemini rendre la main à
+                            # Ayem pendant qu'OBIANG parlait. Elle tombe au turnComplete de
+                            # Gemini, ou tout de suite si Gemini avait déjà fini (comptabilité
+                            # des tours dans `recognize_and_serve`), ou au filet de 20 s.
                             if recognize_task is not None and not recognize_task.done():
                                 recognize_task.cancel()
+                            turns_at_onset = gemini_turns_done if onset_turns is None else onset_turns
+                            onset_turns = None
                             recognize_task = asyncio.create_task(
-                                recognize_and_serve(utterance_pcm, gemini_turns_done)
+                                recognize_and_serve(utterance_pcm, turns_at_onset)
                             )
                         await gemini.send(
                             json.dumps(
@@ -711,7 +735,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         elif len(turn_tx.split()) >= 3:
                             # Quelques mots suffisent pour trancher : le client est
                             # repassé au français, Ayem reprend avant la réponse.
-                            await announce_back_to(detected)
+                            await back_to_ayem(turn_tx)
                         # Réponse native : dès que la transcription marque une pause, si le
                         # tour correspond à une fiche fang / yipunu, l'API la sert elle-même.
                         if not canned_turn:
@@ -816,7 +840,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         if utterance:
                             # Filet de sécurité sur le tour complet (tour trop court
                             # pour avoir été tranché pendant la transcription).
-                            await announce_back_to(detect_language(utterance))
+                            await back_to_ayem(utterance)
                             spoken_lang = _normalize_live_lang(detect_language(utterance))
                             analysis = classify_request(utterance)
                             live_evt = None

@@ -107,6 +107,11 @@ async def ws_live(websocket: WebSocket, language: str = "fr"):
     await live_voice_session(websocket, language=language)
 
 
+
+def _heard_french(heard: str | None) -> bool:
+    """Ce que le modèle a entendu est du français littéral : la fiche fang qu'il propose est écartée."""
+    return bool(heard and heard.strip()) and is_literal_french(heard) and not _looks_vernacular(heard)
+
 @router.post("/api/stt")
 async def stt(
     file: UploadFile = File(...),
@@ -171,6 +176,12 @@ async def voice_turn(
         except Exception as exc:  # noqa: BLE001
             choice = None
             logger.warning("Choix direct de FAQ indisponible, repli transcription: %s", exc)
+        if choice and choice.confident and _heard_french(choice.heard):
+            # Règle voix : le modèle audio a entendu du français littéral (client qui
+            # repasse au français après un tour fang) : AYEM répond, pas OBIANG.
+            logger.info("Choix direct de FAQ écarté : français entendu (%r)", (choice.heard or "")[:60])
+            choice = None
+            lang = "fr"
         if choice and choice.confident:
             utterance = audio_faq.question_for(choice.faq_id, lang)
             result = await asyncio.to_thread(
@@ -259,6 +270,8 @@ async def voice_turn(
     if lang == "fr" and native and free_transcript:
         transcript = free_transcript  # la transcription libre dit mieux le fang que celle forcée en français
 
+    if choice and choice.confident and _heard_french(choice.heard):
+        choice = None
     if choice and choice.confident and (stt_error is not None or not transcript or native):
         utterance = audio_faq.question_for(choice.faq_id, "fang")
         result = await asyncio.to_thread(
@@ -287,7 +300,7 @@ async def voice_turn(
             payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
             return payload
 
-    if native and transcript and text_faq.enabled():
+    if native and transcript and text_faq.enabled() and not (_heard_french(transcript) and _heard_french(free_transcript or transcript)):
         # Ni le modèle audio ni la phonétique : le LLM de rotation relie
         # les transcriptions déformées à une FAQ du lot 1.
         try:
