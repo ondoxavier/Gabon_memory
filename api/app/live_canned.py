@@ -95,6 +95,15 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         return None
 
     entry = fang_demo.match_entry(text)
+    if entry is None:
+        # Salutation fang ou yipunu seule : présentation enregistrée du personnage.
+        from app.assistant import _presentation_entry
+        from app.language import is_greeting_only
+        from app.language_rules import resolve_language
+
+        greeting_lang = language or resolve_language(text, "", detect_language(text))
+        if greeting_lang in ("fang", "punu") and is_greeting_only(text):
+            entry = _presentation_entry(greeting_lang)
     if entry is not None:
         persona = personas.as_payload(personas.for_language(entry.language))
         wav = fang_demo.recorded_wav(entry)

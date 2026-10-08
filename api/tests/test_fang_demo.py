@@ -551,7 +551,7 @@ def test_moussavou_serves_his_own_recording():
     wav = fang_demo.recorded_wav(entry)
     assert wav is not None and wav.name == f"{MOUSSAVOU}.wav"
     out = _chat_with_audio(entry.question)
-    assert out.engine == "fang-cabine-wav"
+    assert out.engine == "punu-cabine-wav"  # le moteur nomme la langue de la fiche
     assert base64.b64decode(out.audio_base64) == wav.read_bytes()
 
 

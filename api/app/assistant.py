@@ -155,6 +155,18 @@ def canned_values(user_id: str | None, balance: float | None = None) -> dict[str
     return values
 
 
+def _presentation_entry(language: str) -> fang_demo.FangEntry | None:
+    """Fiche de présentation enregistrée du personnage de cette langue, si elle a son fichier."""
+    persona = personas.for_language(language)
+    audio_id = getattr(persona, "presentation_audio_id", "") if persona else ""
+    if not audio_id:
+        return None
+    for entry in fang_demo.entries():
+        if entry.audio_id == audio_id and fang_demo.recorded_wav(entry) is not None:
+            return entry
+    return None
+
+
 def _vernacular_audio(
     entry: fang_demo.FangEntry, *, include_audio: bool
 ) -> tuple[dict, str]:
@@ -193,16 +205,17 @@ def compose_chat(
         cid = conv_store.ensure(conversation_id, user_id)
         conv_store.append(cid, "user", text, language=native, user_id=user_id)
         conv_store.append(cid, "assistant", canned, language=native, user_id=user_id)
-        audio, engine = _fang_audio(canned_entry, include_audio=include_audio)
+        audio, engine = _vernacular_audio(canned_entry, include_audio=include_audio)
         return _emit(ChatOut(
             message=canned,
             spoken=canned,
             conversationId=cid,
-            # Le fang est parlé en fang ; les autres langues natales répondent en français cadré.
-            language="fang" if native == "fang" else "fr",
+            # La langue vient de la fiche, pas d'une détection : c'est le corpus qui sait
+            # dans quelle langue il répond (un déclencheur punu n'affiche pas « fang »).
+            language=native,
             detectedLanguage=native,
             engine=engine,
-            quickReplies=_quick_replies("fang" if native == "fang" else "fr"),
+            quickReplies=_quick_replies(native),
             mock=True,
             persona=personas.as_payload(personas.for_language(native)),
             **audio,
@@ -244,6 +257,26 @@ def compose_chat(
                 **audio,
             ))
         if is_greeting_only(text):
+            # Règle voix : une salutation seule reçoit la présentation ENREGISTRÉE du
+            # personnage (« Mbolo » → OBIANG, « Marambura » → MOUSSAVOU), elle-même une
+            # salutation, plutôt qu'un texte synthétisé ou muet.
+            presentation = _presentation_entry(detected)
+            if presentation is not None:
+                conv_store.append(cid, "user", text, language=detected, user_id=user_id)
+                conv_store.append(cid, "assistant", presentation.answer, language=detected, user_id=user_id)
+                audio, engine = _vernacular_audio(presentation, include_audio=include_audio)
+                return _emit(ChatOut(
+                    message=presentation.answer,
+                    spoken=presentation.answer,
+                    conversationId=cid,
+                    language=detected,
+                    detectedLanguage=detected,
+                    persona=personas.as_payload(personas.for_language(detected)),
+                    engine=engine,
+                    quickReplies=_quick_replies(detected),
+                    mock=True,
+                    **audio,
+                ))
             vern = vernacular_stub(detected) or ""
             if detected == "fang":
                 vern = INTRO_FANG

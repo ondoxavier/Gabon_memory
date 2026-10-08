@@ -69,13 +69,15 @@ def test_live_prompt_asks_fang_reply():
 
 
 def test_greeting_mbolo_replies_in_fang():
+    # Règle voix (8 oct. 2026) : une salutation fang seule reçoit la présentation
+    # enregistrée d'OBIANG, elle-même une salutation, avec son fichier.
     out = _chat("Mbolo")
     assert out.detectedLanguage == "fang"
     assert out.language == "fang"
-    assert out.engine == "vernacular-greeting"
-    assert "Ayem" in out.message
+    assert out.engine == "fang-demo-canned"
+    assert out.persona and out.persona["id"] == "obiang"
     assert out.message.startswith("Mbolo")
-    assert INTRO_FANG[:20] in out.message
+    assert "OBIANG" in out.message
 
 
 def test_222_serves_validated_fang():

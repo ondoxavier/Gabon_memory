@@ -69,7 +69,7 @@ def native_only_words() -> frozenset[str]:
     french: set[str] = set(_FR_STOP) | set(_FR_SHORT)
     corpora = (
         ("knowledge/test_fang.json", ("question_fang", "content_fang"), ("question_fr", "content_fr", "title")),
-        ("knowledge/test_punu.json", ("question_punu", "content_punu"), ("question_fr", "content_fr", "title")),
+        ("knowledge/test_punu.json", ("question_punu", "content_punu", "question_fang", "content_fang"), ("question_fr", "content_fr", "title")),
         ("knowledge/seed_faq.json", ("content_fang",), ("content", "title")),
         ("data/lexicons/faq_correspondant.json", ("question_fang_ntumu", "answer_fang_ntumu"), ("question_fr", "answer_fr")),
     )

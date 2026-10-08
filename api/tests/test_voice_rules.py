@@ -305,3 +305,38 @@ def test_audio_model_choice_on_fang_speech_is_kept(monkeypatch):
     )
     body = _turn(monkeypatch, question, "fang")
     _assert_obiang(body.get("persona"), body.get("tts_engine", ""), "modèle audio fang")
+
+
+
+# --------------------------- salutation seule : présentation enregistrée
+@pytest.mark.parametrize("greeting,who,language", [
+    ("Mbolo", "OBIANG", "fang"),
+    ("Mbolo !", "OBIANG", "fang"),
+    ("Marambura", "MOUSSAVOU", "punu"),
+    ("Marambura Moussavou", "MOUSSAVOU", "punu"),
+    ("Mbolo Obiang", "OBIANG", "fang"),
+])
+def test_native_greeting_gets_the_recorded_presentation(greeting, who, language, offline):
+    out = compose_chat(greeting, conversation_id=None, user_id="ci", language_hint="auto", include_audio=True)
+    assert (out.persona or {}).get("name") == who, out
+    assert out.detectedLanguage == language and out.language == language
+    assert is_file_engine(out.tts_engine), f"{greeting} : audio {out.tts_engine!r}"
+    assert not [c for c in offline if not c[2]], "aucune synthèse pour une présentation enregistrée"
+
+
+def test_french_greeting_stays_with_ayem(offline):
+    out = compose_chat("Bonjour", conversation_id=None, user_id="ci", language_hint="fang", include_audio=True)
+    assert out.detectedLanguage == "fr" and not out.persona
+
+
+
+@pytest.mark.parametrize("greeting,who", [("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU"), ("Marambura Moussavou", "MOUSSAVOU")])
+def test_live_native_greeting_gets_the_recorded_presentation(greeting, who):
+    plan = live_canned.plan_for(greeting, "ci", None, None)
+    assert plan is not None, greeting
+    _assert_obiang(plan.persona, plan.engine, f"Live {greeting}") if who == "OBIANG" else None
+    assert (plan.persona or {}).get("name") == who and is_file_engine(plan.engine)
+
+
+def test_live_french_greeting_is_left_to_ayem():
+    assert live_canned.plan_for("Bonjour", "ci", None, None) is None

@@ -47,12 +47,12 @@ def test_obiang_presents_himself_with_his_avatar(dit: str):
     assert out.engine in {"fang-cabine-wav", "fang-demo-canned"}
 
 
-@pytest.mark.parametrize("dit", ["Mbolu Moussavou", "mbolu moussavou", "Mbolo Moussavou"])
+@pytest.mark.parametrize("dit", ["Marambura Moussavou", "Mbolu Moussavou", "mbolu moussavou", "Mbolo Moussavou"])
 def test_moussavou_presents_himself_in_punu_frame(dit: str):
     out = _chat(dit)
     assert out.detectedLanguage == "punu"
     assert out.persona and out.persona["id"] == "moussavou"
-    assert out.language == "fr"  # le yipunu répond en français cadré tant que le corpus n'est pas traduit
+    assert out.language == "punu"  # présentation validée en yipunu (corpus de Xavier, 8 oct. 2026)
     assert "MOUSSAVOU" in out.message
     assert out.engine == "punu-demo-canned"
 

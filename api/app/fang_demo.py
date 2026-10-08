@@ -168,6 +168,9 @@ _SHARED = frozenset({
     # seule clé serait « mbolo » répondrait à toute salutation — c'est arrivé
     # en montant la présentation d'Obiang.
     "mbolo", "mbolani", "mbole", "akiba", "akyba", "ayo", "mbote",
+    # Salutation yipunu : « Marambura » ouvre un tour comme « Mbolo » en fang.
+    # Sans cette exclusion, saluer en punu appellerait Moussavou.
+    "marambura", "marambula", "rambura", "rambuga",
     # Yipunu : mêmes raisons (phrasebook validé, ouvrent n'importe quel tour).
     "mbolu", "matondu", "diboti", "malembe",
 })
@@ -375,6 +378,9 @@ def reload_fang_demo() -> tuple[FangEntry, ...]:
         for c in loaded:
             if isinstance(c, dict):
                 cases.append({**c, "_language": language})
+    # Chaque fiche porte sa langue (fang, punu…) : le lexique étranger et le filtre de
+    # distinctivité restent calculés sur l'ensemble des langues.
+    par_langue = [(c, c["_language"]) for c in cases]
     foreign = _foreign_lexicon(cases)
     _foreign_cache = foreign
     sounds = _foreign_sounds(foreign)

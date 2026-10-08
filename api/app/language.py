@@ -118,7 +118,8 @@ _FR_HINTS = re.compile(
 
 # Message réduit à une salutation → on répond juste par une salutation.
 _GREETING_ONLY = re.compile(
-    r"^\W*(mbolo\w*|mbol|ayo|mbote|salut|bonjour|hello|hi)"
+    # fang (mbolo…), yipunu (mbolu, marambura), lingala (mbote), français, anglais
+    r"^\W*(mbolo\w*|mbol|mbolu|marambura|marambula|ayo|mbote|salut|bonjour|hello|hi)"
     r"([\s,!.\-]+(we|wa|ayo|bonjour|à tous|a tous))?\W*$",
     re.I,
 )
