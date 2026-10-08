@@ -27,6 +27,8 @@ import {
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
 import { contextualSuggestions } from "../lib/chat-suggestions";
 import PersonaAvatar from "./PersonaAvatar";
+import { PersonaFaces, PersonaPeers } from "./PersonaStage";
+import { toUserNotice } from "../lib/user-notice";
 import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
 import { browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
@@ -195,7 +197,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [status, setStatus] = useState("Touchez la bulle pour démarrer le Live");
+  const [status, setStatus] = useState("Touchez la bulle pour démarrer la conversation");
   /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
   /** D'où vient la voix réellement entendue (prise de cabine, synthèse, repli
@@ -393,7 +395,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     setLiveActive(true);
     setListening(true);
     setVoiceMode("live");
-    setStatus("Live — connexion…");
+    setStatus("Connexion…");
     liveUserPartial.current = "";
     liveAssistantPartial.current = "";
 
@@ -401,7 +403,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       await session.start("fr", {
         onReady: () => {
           setBackendOnline(true);
-          setStatus("Live — micro ouvert, parlez (pas de coupure à 3 s)");
+          setStatus("Je vous écoute, parlez librement");
           setListening(true);
         },
         onLevel: (level: number) => {
@@ -412,7 +414,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
             !liveUserPartial.current &&
             !liveAssistantPartial.current
           ) {
-            setStatus(`Live — j’entends… ${Math.round(level * 100)} %`);
+            setStatus("Je vous entends…");
           }
         },
         onSpeaking: (isSpeaking: boolean) => {
@@ -529,7 +531,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
             await stopLive();
             // Fallback produit : mode tour (voix femme Gemini Aoede).
             setVoiceMode("turn");
-            setStatus("Live indisponible — mode tour (voix Ayem)");
+            setStatus("Touchez la bulle pour parler");
           })();
         },
         onDebug: (msg: string) => {
@@ -555,11 +557,11 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       // Micro / geste utilisateur : rester en Live, demander un tap.
       if (name === "NotAllowedError" || /permission|micro|NotAllowed/i.test(msg)) {
         setVoiceMode("live");
-        setStatus("Touchez la bulle pour autoriser le micro Live");
+        setStatus("Touchez la bulle pour autoriser le micro");
         return;
       }
       setVoiceMode("turn");
-      setStatus("Mode tour — touchez la bulle pour parler (voix Ayem)");
+      setStatus("Touchez la bulle pour parler");
     } finally {
       liveStartingRef.current = false;
     }
@@ -596,7 +598,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         // suspendu → aucun audio n’est envoyé (symptôme « je parle, rien »).
         setStatus(
           mode === "live"
-            ? "Touchez la bulle pour démarrer le Live (micro)"
+            ? "Touchez la bulle pour démarrer la conversation"
             : "Touchez la bulle pour parler",
         );
       } catch {
@@ -604,7 +606,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           setBackendOnline(false);
           forceTurnRef.current = false;
           setVoiceMode("live");
-          setStatus("API hors ligne — Live dès que l’API répond");
+          setStatus("Connexion en cours, un instant…");
         }
       }
     })();
@@ -915,7 +917,8 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       lastUserTextRef.current = prompt;
       applyReply(payload);
     } catch (error) {
-      const err = error instanceof Error ? error.message : "Une erreur est survenue.";
+      console.info("[assistant] échec de la réponse :", error);
+      const err = toUserNotice(error);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
     } finally {
@@ -1000,7 +1003,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     sendingRef.current = true;
     stopAudio();
     setLoading(true);
-    setStatus("Whisper + contrôle LangGraph…");
+    setStatus("Je réfléchis…");
     setMessages((old) => [...old, { role: "user", text: "🎤 Message vocal…", mode: "voice" }]);
     try {
       const form = new FormData();
@@ -1024,7 +1027,8 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       lastUserTextRef.current = payload.transcript || lastUserTextRef.current;
       applyReply(payload);
     } catch (error) {
-      const err = error instanceof Error ? error.message : "Erreur vocale.";
+      console.info("[voix] échec du tour vocal :", error);
+      const err = toUserNotice(error);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus("Touchez la bulle pour parler");
       notify(err);
@@ -1083,9 +1087,9 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       };
       recorder.start();
       setListening(true);
-      setStatus("J’écoute (Whisper)… retouchez pour envoyer");
+      setStatus("Je vous écoute… touchez la bulle pour envoyer");
     } catch {
-      notify("Micro inaccessible — bascule navigateur STT.");
+      notify("Micro inaccessible. Nous utilisons la reconnaissance vocale de votre navigateur.");
       setUseWhisper(false);
       startBrowserVoice();
     }
@@ -1166,7 +1170,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       if (voiceMode === "live") {
         void startLive();
       } else {
-        setStatus("Touchez la bulle pour parler (mode tour)");
+        setStatus("Touchez la bulle pour parler");
       }
       return;
     }
@@ -1293,6 +1297,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
             style={{ ["--assist-level" as string]: liveActive || listening ? micLevel.toFixed(3) : "0" }}
           >
             <span className="assist-orb-halo" aria-hidden />
+            <PersonaPeers active={activePersona} />
             <span className="assist-orb-ring" aria-hidden />
             <button
               type="button"
@@ -1310,7 +1315,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
                       : `Parler à ${personaName(activePersona)}`
               }
             >
-              <PersonaAvatar persona={activePersona} size={210} className="assist-orb-face" priority />
+              <PersonaFaces active={activePersona} size={210} />
               <span className="assist-orb-veil" aria-hidden />
               <span className="assist-eq" aria-hidden>
                 <i />
@@ -1370,7 +1375,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
                   liveActive
                     ? "Live — parlez librement"
                     : voiceMode === "live"
-                      ? "Touchez la bulle pour démarrer le Live"
+                      ? "Touchez la bulle pour démarrer la conversation"
                       : "Mode tour — touchez la bulle pour parler",
                 );
             }}
@@ -1518,8 +1523,9 @@ export default function AssistantStage({ notify, onPersona }: Props) {
             <div className="ai-bubble">
               Bonjour. Je suis Ayem, l’assistante Moov Money.
               Je vous aide sur votre identité et Moov Money : solde, envois, retraits
-              et factures (démo). Confirmation uniquement via *555# — jamais de PIN ici.
-              Français, anglais, fang (corpus validé).
+              et factures (démo). Confirmation uniquement via *555#, jamais de code PIN ici.
+              Je vous réponds en français ou en anglais ; OBIANG prend le relais en fang
+              et MOUSSAVOU en yipunu.
             </div>
           </div>
         )}

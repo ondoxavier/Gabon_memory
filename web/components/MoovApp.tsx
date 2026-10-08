@@ -13,6 +13,7 @@ import AssistantStage from "./AssistantStage";
 import PwaRegister from "./PwaRegister";
 import MoovLogo from "./MoovLogo";
 import PersonaAvatar from "./PersonaAvatar";
+import { Toast, useToast } from "./Toast";
 import { personaName, type Persona } from "../lib/personas";
 import InstallPrompt from "./InstallPrompt";
 import HomeModule from "./modules/HomeModule";
@@ -53,7 +54,6 @@ type SessionUser = {
 export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   const router = useRouter();
   const [menu, setMenu] = useState(false);
-  const [toast, setToast] = useState("");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -63,10 +63,8 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   /** Personnage annoncé par la scène assistant : son visage et son nom prennent la barre d'en-tête. */
   const [persona, setPersona] = useState<Persona | null>(null);
 
-  const notify = useCallback((text: string) => {
-    setToast(text);
-    window.setTimeout(() => setToast(""), 2600);
-  }, []);
+  const { toast, notify, dismiss: dismissToast, pause: pauseToast, resume: resumeToast } = useToast();
+  const toastNode = <Toast toast={toast} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} />;
 
   const refreshSession = useCallback(async () => {
     const result = await api.get<{ authenticated: boolean; user?: { id: string; displayName?: string; phone?: string; initials?: string; locale?: string } }>(
@@ -206,7 +204,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             </Suspense>
           </div>
         </main>
-        {toast && <div className="toast">{toast}</div>}
+        {toastNode}
       </div>
     );
   }
@@ -310,10 +308,12 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <Menu />
             </button>
             <div className="assist-topbar-id">
-              <PersonaAvatar persona={persona} size={40} ring />
+              <span className="persona-swap" key={persona?.id || "ayem"}>
+                <PersonaAvatar persona={persona} size={40} ring />
+              </span>
               <div>
                 <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
-                <h1 className="ahyeme-title">{personaName(persona)}</h1>
+                <h1 className="ahyeme-title persona-name-swap" key={persona?.id || "ayem"}>{personaName(persona)}</h1>
               </div>
             </div>
             <div className="header-actions">
@@ -353,7 +353,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           </button>
         </nav>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toastNode}
     </div>
   );
 }
