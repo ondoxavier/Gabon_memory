@@ -78,6 +78,7 @@ class Result:
 @dataclass
 class Report:
     results: list[Result] = field(default_factory=list)
+    unavailable: int = 0
 
     def add(self, mode: str, case: str, ok: bool, detail: str, warn: bool = False) -> None:
         self.results.append(Result(mode, case, ok, detail, warn))
@@ -180,18 +181,44 @@ def run_text(report: Report, client: httpx.Client, api: str) -> None:
         check_ayem(report, "texte", f"fr après fang : {question}", d, d.get("tts_engine", ""), d.get("message", ""))
 
 
+# Un tour vocal coûte deux transcriptions Whisper (forcée en français + libre) : Groq
+# limite le débit par minute. On espace les tours et on réessaie après un 429 / 503.
+TURN_PACE_SECONDS = float(os.getenv("VOICE_CHECK_TURN_PACE", "6.5"))
+UNAVAILABLE = (429, 502, 503, 504)
+
+
 def run_turn(report: Report, client: httpx.Client, api: str) -> None:
     def post(path: Path, hint: str) -> dict:
-        with path.open("rb") as fh:
+        raw = path.read_bytes()
+        status = 0
+        for attempt in range(4):
+            time.sleep(TURN_PACE_SECONDS if attempt == 0 else 25.0)
             r = client.post(
                 f"{api}/api/voice/turn",
-                files={"file": (path.name, fh.read(), "audio/wav")},
+                files={"file": (path.name, raw, "audio/wav")},
                 data={"language": hint, "userId": "ci-voice", "includeAudio": "true"},
             )
-        return r.json() if r.status_code == 200 else {"_status": r.status_code}
+            status = r.status_code
+            if status == 200:
+                return r.json()
+            if status not in UNAVAILABLE:
+                break
+        return {"_status": status}
+
+    def unavailable(case: str, d: dict) -> bool:
+        status = d.get("_status")
+        if status is None:
+            return False
+        report.add("tour", case, status in UNAVAILABLE,
+                   f"service indisponible (HTTP {status}, quota de transcription ?)", warn=status in UNAVAILABLE)
+        if status in UNAVAILABLE:
+            report.unavailable += 1
+        return True
 
     for wav in client_recordings():
         d = post(wav, "fr")
+        if unavailable(f"prise {wav.parent.name}/{wav.stem}", d):
+            continue
         heard = d.get("transcript", "") or ""
         if persona_name(d) != "OBIANG" and heard and is_literal_french(heard):
             # La transcription est du français : la règle « français → AYEM » s'applique
@@ -203,6 +230,8 @@ def run_turn(report: Report, client: httpx.Client, api: str) -> None:
     for wav in sorted(FIXTURES.glob("fr*.wav")):
         for hint in ("fr", "fang"):  # « fang » : le client sort d'un tour en fang
             d = post(wav, hint)
+            if unavailable(f"{wav.stem} (indice {hint})", d):
+                continue
             check_ayem(report, "tour", f"{wav.stem} (indice {hint}) : {d.get('transcript', '')}", d, d.get("tts_engine", ""), d.get("message", ""))
 
 
@@ -323,7 +352,14 @@ def main() -> int:
             print("Live sauté : SESSION_SECRET absent")
     fails = report.failures
     warns = [r for r in report.results if r.warn]
-    print(f"\n{len(report.results)} contrôles · {len(fails)} échec(s) · {len(warns)} avertissement(s)")
+    turns = [r for r in report.results if r.mode == "tour"]
+    print(f"\n{len(report.results)} contrôles · {len(fails)} échec(s) · {len(warns)} avertissement(s)"
+          f" · {report.unavailable} tour(s) sans service")
+    # Quelques tours perdus au quota ne sont pas une violation de règle ; un mode tour
+    # majoritairement indisponible, si : les clients n'auraient plus de voix.
+    if turns and report.unavailable * 2 > len(turns):
+        print("ÉCHEC : mode tour majoritairement indisponible (quotas de transcription épuisés)")
+        return 1
     return 1 if fails else 0
 
 
