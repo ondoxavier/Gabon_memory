@@ -59,9 +59,18 @@ class ScriptedGemini:
     """Gemini Live : rejoue des messages serveur à heure fixe, ignore ce qu'on lui envoie."""
 
     def __init__(self, script: list[tuple[float, dict]]):
-        self.script = script
+        self.script = list(script)
 
     async def send(self, data: str) -> None:
+        return None
+
+    async def recv(self) -> str:
+        """Le premier message (setupComplete) est lu à l'ouverture de la session."""
+        delay, msg = self.script.pop(0)
+        await asyncio.sleep(delay)
+        return json.dumps(msg)
+
+    async def close(self) -> None:
         return None
 
     async def __aenter__(self):
@@ -198,3 +207,37 @@ def test_a_late_recorded_answer_does_not_mute_the_next_french_turn(session):
     )
     french = _index(received, lambda m: m.get("type") == "transcript" and m.get("role") == "user" and "Combien" in m.get("text", ""))
     assert any(m.get("type") == "audio" and not m.get("engine") for m in received[french:]), "Ayem muette après un tour fang"
+
+
+def test_model_never_speaks_before_obiang_and_french_is_not_lost(session, monkeypatch):
+    """Grok (8 oct. 2026) répondait « Mbolo » 0,3 s avant le fichier d'OBIANG : la sortie du
+    modèle est retenue pendant la reconnaissance native, puis jetée (fang) ou envoyée (français)."""
+    import time as _time
+
+    fang_plan = live_canned.plan_for_faq("FQ-004", "ci", "fang", None)
+
+    def slow_plan(wav, user, balance):
+        _time.sleep(0.4)  # reconnaissance (Whisper + phonétique) plus lente que le modèle
+        return fang_plan if wav.startswith(b"SEG1") else None
+
+    monkeypatch.setattr(live_canned, "plan_for_audio", slow_plan)
+    received = session(
+        client_script=[
+            (0.0, {"type": "start", "language": "fr", "userId": "ci"}),
+            (0.1, _audio(b"SEG1 question fang")),
+            (1.5, _audio(b"SEG3 combien coute un retrait")),
+        ],
+        gemini_script=[
+            (0.0, {"setupComplete": {}}),
+            (0.15, _gemini_audio()),  # le modèle répond pendant la reconnaissance fang
+            (0.1, TURN_DONE),
+            (1.35, _tx("Combien coûte un retrait ?")),
+            (0.05, _gemini_audio()),  # idem pendant la reconnaissance française
+            (0.6, TURN_DONE),
+        ],
+    )
+    obiang = _index(received, lambda m: m.get("type") == "persona" and (m.get("persona") or {}).get("name") == "OBIANG")
+    french = _index(received, lambda m: m.get("type") == "transcript" and m.get("role") == "user" and "Combien" in m.get("text", ""))
+    assert not [m for m in received[:french] if m.get("type") == "audio" and not m.get("engine")], "le modèle a parlé sur la question fang"
+    assert any(m.get("type") == "audio" and "recorded" in (m.get("engine") or "") for m in received[obiang:french])
+    assert any(m.get("type") == "audio" and not m.get("engine") for m in received[french:]), "réponse d'AYEM perdue"

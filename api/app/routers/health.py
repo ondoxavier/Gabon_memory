@@ -42,6 +42,8 @@ def health():
         # Personnages par langue natale et disponibilité de leur présentation.
         "personas": personas.status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+        # Fournisseurs du Live dans l'ordre d'essai, ceux qui ont une clé (aucun secret exposé).
+        "live_providers": _live_providers(),
         # Voix préconstruites retenues (toujours féminines) pour le tour et le Live.
         "voice_female": {
             "tour_fr": ayem_prebuilt_voice("fr"),
@@ -93,3 +95,14 @@ def root():
         "live_ws": "/ws/live",
         "note": "Frontend Next.js séparé (web/). FastAPI = API uniquement.",
     }
+
+
+def _live_providers() -> list[str]:
+    from app import live_realtime
+    from app.gemini_models import gemini_configured
+
+    out = []
+    for name in live_realtime.fallback_order():
+        if (name == "gemini" and gemini_configured()) or (name != "gemini" and live_realtime.provider(name)):
+            out.append(name + (" (en pause)" if live_realtime.cooling(name) else ""))
+    return out

@@ -344,7 +344,8 @@ def main() -> int:
     with httpx.Client(headers=headers, timeout=90.0, follow_redirects=True) as client:
         health = client.get(f"{api}/api/health/").json()
         print(f"santé : voix FR {health.get('voice_fr')} · réponses lot 1 {health.get('lot1_recorded')} · "
-              f"fichiers démo {(health.get('cabine') or {}).get('voix_lecture', {}).get('wav')}")
+              f"fichiers démo {(health.get('cabine') or {}).get('voix_lecture', {}).get('wav')} · "
+              f"Live {health.get('live_providers')}")
         if "text" in modes:
             run_text(report, client, api)
         if "turn" in modes:

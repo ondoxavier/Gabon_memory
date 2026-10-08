@@ -354,7 +354,11 @@ def transcribe_audio(
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
-    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang), sinon Gemini."""
+    """Transcription en chaîne : checkpoint fang, Groq Whisper, OpenAI, puis Gemini.
+
+    Chaque moteur en échec (quota par minute de Groq, crédit OpenAI épuisé, panne)
+    passe la main au suivant : un seul fournisseur saturé ne rend plus Ayem muette.
+    """
     assert_audio_size(audio_bytes)
     cfg = stt_request_config(language)
     groq_key = _env("GROQ_API_KEY")
@@ -364,29 +368,45 @@ def transcribe_audio(
     mime = _guess_mime(fname)
     model = cfg["model"] or "whisper-large-v3-turbo"
 
+    candidates: list[tuple[str, str, str, str]] = []  # (url, clé, modèle, moteur)
     if cfg["url"]:
-        url = cfg["url"]
         key = fang_key or groq_key or openai_key
-        engine = "fang_stt"
         if not key:
             raise RuntimeError("FANG_STT_URL exige FANG_STT_API_KEY, GROQ_API_KEY ou OPENAI_API_KEY")
-    elif groq_key:
-        url = "https://api.groq.com/openai/v1/audio/transcriptions"
-        key = groq_key
-        engine = "fang_whisper" if language == "fang" and fang_stt_configured() else "groq_whisper"
-    elif openai_key:
-        url = "https://api.openai.com/v1/audio/transcriptions"
-        key = openai_key
-        model = _env("FANG_STT_MODEL") if language == "fang" and _env("FANG_STT_MODEL") else _env(
-            "OPENAI_STT_MODEL", "whisper-1"
+        candidates.append((cfg["url"], key, model, "fang_stt"))
+    if groq_key:
+        candidates.append((
+            "https://api.groq.com/openai/v1/audio/transcriptions", groq_key, model,
+            "fang_whisper" if language == "fang" and fang_stt_configured() else "groq_whisper",
+        ))
+    if openai_key and not _voice_cooling("openai_stt"):
+        openai_model = (
+            _env("FANG_STT_MODEL") if language == "fang" and _env("FANG_STT_MODEL") else _env("OPENAI_STT_MODEL", "whisper-1")
         )
-        engine = "openai_whisper"
-    elif gemini_configured():
-        # Repli : transcription par Gemini (audio en entrée), sans Whisper.
-        return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
-    else:
+        candidates.append(("https://api.openai.com/v1/audio/transcriptions", openai_key, openai_model, "openai_whisper"))
+    if not candidates and not gemini_configured():
         raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
 
+    errors: list[str] = []
+    for url, key, used_model, engine in candidates:
+        try:
+            return _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg), engine
+        except (httpx.HTTPError, ValueError) as exc:
+            errors.append(f"{engine}: {safe(exc)[:120]}")
+            logger.warning("STT %s indisponible (%s), moteur suivant", engine, safe(exc)[:160])
+            status = getattr(getattr(exc, "response", None), "status_code", 0)
+            if engine == "openai_whisper" and status in (401, 402, 403, 429):
+                _cool_voice("openai_stt", 600.0)  # crédit épuisé : inutile d'insister
+    if gemini_configured():
+        # Dernier recours : transcription par Gemini (audio en entrée), sans Whisper.
+        try:
+            return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"gemini_stt: {safe(exc)[:120]}")
+    raise RuntimeError("STT indisponible : " + " ; ".join(errors))
+
+
+def _whisper_request(url: str, key: str, model: str, audio_bytes: bytes, fname: str, mime: str, cfg: dict) -> str:
     data: dict[str, str] = {
         "model": model or "whisper-large-v3-turbo",
         "response_format": "json",
@@ -404,8 +424,7 @@ def transcribe_audio(
             data=data,
         )
         res.raise_for_status()
-        text = (res.json().get("text") or "").strip()
-    return text, engine
+        return (res.json().get("text") or "").strip()
 
 
 # Voix française d'Ayem : une femme d'Afrique centrale, quel que soit le moteur
