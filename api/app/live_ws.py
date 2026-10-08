@@ -255,6 +255,75 @@ class _Prefetched:
             yield raw
 
 
+class _FailoverLive:
+    """Connexion Live qui survit à la coupure de son fournisseur.
+
+    Mesuré en production (7 et 9 oct. 2026) : Gemini Live ferme parfois la session en
+    pleine conversation (1007 « audio content type not supported »). Au lieu de terminer
+    la session (client renvoyé en mode tour, réponse en cours perdue), on rouvre le
+    fournisseur suivant de `LIVE_PROVIDERS` et la conversation continue.
+    """
+
+    def __init__(self, conn: Any, provider: str, opener: Any, on_switch: Any):
+        self.conn = conn
+        self.provider = provider
+        self._opener = opener          # async (nom) -> connexion, ou lève
+        self._on_switch = on_switch    # async (ancien, nouveau, raison)
+        self._tried = {provider}
+
+    async def send(self, data: str) -> None:
+        try:
+            await self.conn.send(data)
+        except Exception:  # noqa: BLE001  (bascule en cours : paquet perdu, pas la session)
+            pass
+
+    async def __aenter__(self) -> "_FailoverLive":
+        return self
+
+    async def __aexit__(self, *exc) -> bool:
+        try:
+            await self.conn.__aexit__(None, None, None)
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
+    def __aiter__(self):
+        return self._stream()
+
+    async def _stream(self):
+        import websockets
+
+        while True:
+            try:
+                async for raw in self.conn:
+                    yield raw
+                return  # fin normale du flux
+            except websockets.exceptions.ConnectionClosedOK:
+                return
+            except Exception as exc:  # noqa: BLE001
+                reason = safe(exc)[:160]
+                if not await self._switch(reason):
+                    raise
+
+    async def _switch(self, reason: str) -> bool:
+        for name in live_realtime.fallback_order():
+            if name in self._tried or (name != "gemini" and live_realtime.cooling(name)):
+                continue
+            self._tried.add(name)
+            try:
+                conn = await self._opener(name)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Live : bascule vers %s impossible (%s)", name, safe(exc)[:160])
+                if name != "gemini":
+                    live_realtime.cool(name)
+                continue
+            old, self.conn, self.provider = self.provider, conn, name
+            logger.warning("Live : %s a coupé la session (%s), bascule sur %s", old, reason, name)
+            await self._on_switch(old, name, reason)
+            return True
+        return False
+
+
 async def _open_gemini(websockets: Any, setup: dict, deadline: float | None = None) -> _Prefetched:
     """Gemini Live, clé par clé ; retenu seulement si la configuration est acceptée.
 
@@ -605,10 +674,14 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             return
         logger.warning("Live : le modèle est resté muet %.0f s, réponse de secours (%s)",
                        LIVE_SILENCE_WATCHDOG_SECONDS, result.tts_engine)
-        await serve_canned(live_canned.LivePlan(
-            result.detectedLanguage if result.persona else "fr", result.message, result.persona,
-            pcm_out, rate, f"secours-tour:{result.tts_engine}",
-        ))
+        try:
+            await serve_canned(live_canned.LivePlan(
+                result.detectedLanguage if result.persona else "fr", result.message, result.persona,
+                pcm_out, rate, f"secours-tour:{result.tts_engine}",
+            ))
+        except Exception:  # noqa: BLE001  (client parti entre-temps)
+            logger.info("Live : réponse de secours non remise, client déconnecté")
+            return
         asyncio.create_task(release_canned_after(LIVE_CANNED_RELEASE_SECONDS, gemini_turns_done))
 
     async def maybe_canned_after_silence(snapshot: str) -> None:
@@ -687,7 +760,23 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             raise RuntimeError("Live indisponible : " + " ; ".join(failures))
         if live_provider != "gemini":
             logger.info("Live : session de secours sur %s (%s)", live_provider, live_model)
-        async with gemini_conn as gemini:
+
+        async def open_provider(name: str) -> Any:
+            if name == "gemini":
+                return await _open_gemini(websockets, setup, time.monotonic() + LIVE_OPEN_ATTEMPT_SECONDS * 2)
+            return await live_realtime.open_realtime(name, system, timeout=LIVE_OPEN_ATTEMPT_SECONDS)
+
+        async def on_switch(old: str, new: str, reason: str) -> None:
+            """Le tour du fournisseur coupé ne se terminera jamais : on le compte comme clos,
+            on lève la coupure d'une réponse enregistrée et on libère l'audio retenu."""
+            nonlocal canned_turn, gemini_turns_done, model_turn_open
+            gemini_turns_done += 1
+            model_turn_open = False
+            canned_turn = False
+            if held_model is not None:
+                await flush_held()
+
+        async with _FailoverLive(gemini_conn, live_provider, open_provider, on_switch) as gemini:
             await _send(
                 websocket,
                 {

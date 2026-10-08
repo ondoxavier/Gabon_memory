@@ -54,7 +54,7 @@ from app.language_rules import is_literal_french  # noqa: E402
 # Moteurs qui prouvent qu'un FICHIER a été joué.
 FILE_ENGINES = ("cabine-wav", "fang-recorded", "fang-synth", "punu-recorded")
 # Voix féminines admises pour Ayem.
-FEMALE_TTS = ("gemini_custom_voice", "elevenlabs_voice", "gemini_native_tts")
+FEMALE_TTS = ("gemini_custom_voice", "elevenlabs_voice", "gemini_native_tts", "xai_voice")
 BROWSER_FALLBACK = ("client_tts_fallback", "none", "")
 
 FIXTURES = API_DIR / "tests" / "fixtures" / "voice"
@@ -293,7 +293,7 @@ async def _live_session(api: str, secret: str, clips: list[tuple[str, Path]]) ->
             # ce même tour est une faute (constaté le 8 oct. 2026).
             persona = personas_seen[0] if personas_seen else None
             flipped = bool(personas_seen) and personas_seen[0] is not None and any(p is None for p in personas_seen[1:])
-            engines = sorted({m.get("engine") or "gemini" for m in window if m.get("type") == "audio"})
+            engines = sorted({m.get("engine") or "modèle" for m in window if m.get("type") == "audio"})
             text = "".join(m.get("text", "") for m in window if m.get("type") == "transcript" and m.get("role") == "assistant")
             turns.append({"label": label, "persona": persona, "engines": engines, "text": text, "flipped": flipped,
                           "closed": any(m.get("type") == "error" for m in window)})
@@ -322,11 +322,11 @@ def run_live(report: Report, api: str, secret: str) -> None:
             payload = {"persona": turn["persona"], "_audio_bytes": bool(engines)}
             engine = next((e for e in engines if is_file_engine(e)), ",".join(engines))
             check_obiang(report, "live", f"prise fang {fang[0].stem}", payload, engine)
-            report.add("live", "OBIANG garde son tour", not turn["flipped"] and "gemini" not in engines,
-                       f"retour à AYEM pendant le tour={turn['flipped']} voix Gemini superposée={'gemini' in engines}")
+            report.add("live", "OBIANG garde son tour", not turn["flipped"] and "modèle" not in engines,
+                       f"retour à AYEM pendant le tour={turn['flipped']} voix du modèle superposée={'modèle' in engines}")
         else:
             who = persona_name({"persona": turn["persona"]})
-            ok = not who and "gemini" in engines and not any(is_file_engine(e) for e in engines)
+            ok = not who and ("modèle" in engines or any(e.startswith("secours-tour") for e in engines)) and not any(is_file_engine(e) for e in engines)
             french = not turn["text"] or detect_language(turn["text"]) == "fr" or french_share(turn["text"]) >= 0.5
             report.add("live", f"{turn['label']} après fang", ok and french,
                        f"personnage={who or 'AYEM'} audio={','.join(engines) or 'aucun'} texte_fr={french}")
