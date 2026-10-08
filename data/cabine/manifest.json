@@ -3,7 +3,7 @@
   "sample_rate_hz": 16000,
   "format": "wav_pcm_s16le_mono",
   "speakers_min": 2,
-  "note": "Pas d’audio dans ce dépôt. Enregistrer {speaker}=speaker_a|speaker_b. Ne pas fine-tuner un TTS FR sur ce texte. Pas de valeur PIN/PUK/OTP.",
+  "note": "Pas d’audio dans ce dépôt. Enregistrer {speaker}=speaker_a|reppnse_a. Ne pas fine-tuner un TTS FR sur ce texte. Pas de valeur PIN/PUK/OTP.",
   "counts": {
     "total": 808,
     "gold": 393,

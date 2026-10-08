@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Lot 1 cabine — convertir les prises sources (m4a, mp3, wav…) au format cabine.
 
-Pour chaque ligne de questions.csv dont `lien_audio` pointe vers un fichier existant,
-produit data/cabine/{wav_relpath} en WAV PCM 16 kHz mono 16 bit (ffmpeg), puis passe
-`statut_audio` à « controle » si la conversion réussit. Les sources ne sont jamais modifiées.
+Pour chaque ligne de questions.csv et de reponses.csv dont `lien_audio` pointe vers un
+fichier existant, produit data/cabine/{wav_relpath} en WAV PCM 16 kHz mono 16 bit (ffmpeg),
+puis passe `statut_audio` à « controle » si la conversion réussit. Les sources ne sont
+jamais modifiées.
+
+Réponses : le statut audio n'avance que si le texte natif est « ok » ou « validated »
+(règle du lot 1, vérifiée par lot1_csv_to_json.py --check) ; sinon le WAV est produit
+mais la ligne reste « a_enregistrer » et une note le signale.
 
 Usage : python3 scripts/lot1_convert_audio.py --langue fang [--force]
 """
@@ -45,30 +50,44 @@ def main() -> int:
     if not shutil.which("ffmpeg"):
         print("ffmpeg introuvable")
         return 1
-    path = LOT / args.langue / "questions.csv"
+    for table in ("questions", "reponses"):
+        path = LOT / args.langue / f"{table}.csv"
+        if path.exists():
+            process(path, table, force=args.force)
+    return 0
+
+
+def process(path: Path, table: str, *, force: bool) -> None:
+    key = "question_id" if table == "questions" else "audio_id"
     with path.open(encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         fields, rows = list(reader.fieldnames or []), list(reader)
-    done = skipped = 0
+    done = skipped = held = 0
     for r in rows:
         src = ROOT / r["lien_audio"] if r.get("lien_audio") else None
         if not src or not src.exists():
             continue
         dst = CABINE / r["wav_relpath"]
-        if dst.exists() and not args.force:
+        if dst.exists() and not force:
             skipped += 1
         else:
             convert(src, dst)
             done += 1
-        if r["statut_audio"] in ("", "a_enregistrer", "enregistre"):
-            r["statut_audio"] = "controle"
-        print(f"{r['question_id']:24} {describe(dst)}  ← {src.name}")
+        text_ok = table == "questions" or r.get("statut_texte") in ("ok", "validated")
+        if text_ok:
+            if r["statut_audio"] in ("", "a_enregistrer", "enregistre"):
+                r["statut_audio"] = "controle"
+        else:
+            held += 1
+            note = "audio converti, texte natif non validé"
+            if note not in (r.get("notes") or ""):
+                r["notes"] = f"{r['notes']} ; {note}" if r.get("notes") else note
+        print(f"{r[key]:24} {describe(dst)}  ← {src.name}" + ("" if text_ok else "  (texte non validé)"))
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
-    print(f"{done} converties, {skipped} déjà présentes")
-    return 0
+    print(f"{table}: {done} converties, {skipped} déjà présentes, {held} en attente de validation du texte")
 
 
 if __name__ == "__main__":

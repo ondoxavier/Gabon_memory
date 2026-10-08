@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
+
+const v = (name: string, lang = "fr-FR") => ({ name, lang });
+
+describe("repli vocal du navigateur : Ayem a une voix de femme", () => {
+  it("choisit une voix française féminine, jamais Thomas", () => {
+    expect(pickAyemVoice([v("Thomas"), v("Amélie", "fr-CA"), v("Samantha", "en-US")])?.voice.name).toBe("Amélie");
+    expect(pickAyemVoice([v("Microsoft Henri Online (Natural) - French"), v("Microsoft Denise Online (Natural) - French")])?.voice.name).toContain("Denise");
+    expect(pickAyemVoice([v("Google français")])?.voice.name).toBe("Google français");
+  });
+
+  it("préfère une voix féminine d'Afrique francophone", () => {
+    expect(pickAyemVoice([v("Amélie", "fr-FR"), v("Marie", "fr-CM")])?.voice.lang).toBe("fr-CM");
+  });
+
+  it("relève la hauteur d'une voix au genre inconnu et se tait s'il n'y a que des hommes", () => {
+    expect(pickAyemVoice([v("fr-fr-x-frc-local")])).toMatchObject({ pitch: 1.25 });
+    expect(pickAyemVoice([v("Thomas"), v("Daniel", "fr-CA"), v("Eddy (French (France))")])).toBeNull();
+    expect(pickAyemVoice([v("Samantha", "en-US")])).toBeNull();
+  });
+
+  it("ne lit jamais une réponse fang ou yipunu avec une voix française", () => {
+    expect(browserMaySpeak("fr", false)).toBe(true);
+    expect(browserMaySpeak("en", false)).toBe(true);
+    expect(browserMaySpeak("fang", false)).toBe(false);
+    expect(browserMaySpeak("punu", false)).toBe(false);
+    expect(browserMaySpeak("fr", true)).toBe(false);
+  });
+});

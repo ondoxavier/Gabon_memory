@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 
+from app.live_ws import live_voice_name
+from app.voice import ayem_prebuilt_voice
+
 from fastapi import APIRouter
 
 from app import socle
+from app import canned_audio, personas
 from app.fang_demo import cabine_status
 from app.language import SUPPORTED_LANGS, fang_stt_configured
 from app.live_ws import resolve_voice_mode
@@ -33,7 +37,28 @@ def health():
         "fang_stt_model": (os.getenv("FANG_STT_MODEL") or "").strip(),
         # Prises de cabine réellement trouvées : 0 = Ayem répondra en synthèse.
         "cabine": cabine_status(),
+        # Lot 1 : réponses de cabine lisibles (data/cabine/lot1/fang/reponses.json + WAV présents).
+        "lot1_recorded": len(canned_audio.index("fang")),
+        # Personnages par langue natale et disponibilité de leur présentation.
+        "personas": personas.status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+        # Voix préconstruites retenues (toujours féminines) pour le tour et le Live.
+        "voice_female": {
+            "tour_fr": ayem_prebuilt_voice("fr"),
+            "tour_en": ayem_prebuilt_voice("en"),
+            "live_fr": live_voice_name("fr"),
+            "live_en": live_voice_name("en"),
+        },
+        # Voix française d'Ayem, dans l'ordre d'essai (aucun identifiant exposé).
+        "voice_fr": [
+            name
+            for name, on in (
+                ("gemini_voix_concue", (os.getenv("GEMINI_TTS_VOICE_ID") or "").startswith("voice")),
+                ("elevenlabs_clone", bool(os.getenv("ELEVENLABS_VOICE_ID") and os.getenv("ELEVENLABS_API_KEY"))),
+                ("gemini_preconstruite_guidee", True),
+            )
+            if on
+        ],
         # Exposé pour diagnostiquer une voix « plate » : flash = rapide mais peu
         # expressif, turbo/multilingual = intonation plus humaine.
         "languages": sorted(SUPPORTED_LANGS),

@@ -66,3 +66,4 @@ data/cabine/whisper_adapt_recipe.json
 # Cabine : archives et fichiers système
 data/cabine/lot1.zip
 .DS_Store
+web/public/test-audio/

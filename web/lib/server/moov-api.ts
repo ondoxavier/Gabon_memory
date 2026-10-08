@@ -53,6 +53,7 @@ export type MoovChatResult = {
   audio_base64?: string;
   audio_mime?: string;
   tts_engine?: string;
+  persona?: { id: string; name: string; language: string; label: string; avatar: string } | null;
   transcript?: string;
   stt_engine?: string;
   quickReplies?: string[];
@@ -85,6 +86,8 @@ export async function moovApiChat(input: {
   language?: string;
   userId?: string;
   includeAudio?: boolean;
+  /** Solde connu du socle : l'API ne connaît pas les comptes de production (réponses enregistrées à variable). */
+  balance?: number;
 }): Promise<MoovChatResult> {
   const res = await fetch(`${moovApiBase()}/api/chat`, {
     method: "POST",

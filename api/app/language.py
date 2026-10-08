@@ -53,6 +53,11 @@ _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
             "sôpe", "sope", "wôme", "wome", "fùlassi", "fulassi",
             "otah", "otahkeille", "calarte", "zeuzeux", "abbouigne",
             "a-gnon", "agnon",
+            # Formes attestées dans les questions du lot 1 (FAQ linguiste) et du corpus
+            # de démonstration : « solde wué » (ton solde), « tant yè » (combien),
+            # « ma yièn a bô ya » (comment faire pour). Elles reviennent dans la
+            # moitié des questions et aucune n'existe en français.
+            "wué", "wue", "tant yè", "tant ye", "yièn", "yien", "a bô ya", "a bo ya",
         ),
         # Mots grammaticaux fang qui ne collisionnent pas avec le français.
         1: (
@@ -275,6 +280,149 @@ _BANTU_ONSET = re.compile(
     r"^(mb|mp|mv|mw|my|nd|nt|ng|nk|nz|ns|nl|nn|ny|bw|bv|dz|ts|tsh|kw|gw|gh|vy|by|ky|ky|kp|gb)",
     re.I,
 )
+
+
+# Marqueurs appris des deux corpus fang du projet (questions natives du lot 1 et du
+# corpus de démonstration) : tout mot de ces questions qui n'apparaît dans aucun
+# texte français des mêmes corpus est, par construction, un mot fang attesté.
+# Poids 2 : il pèse, mais une seule occurrence ne retourne pas une phrase française.
+_FR_STOP = frozenset("""
+tant dans avec pour sans mais plus tout tous bien très tres aussi comme cette votre notre vous nous
+elle ils est sont être etre avoir fait faire peut puis après apres avant chez sur sous par les des une
+mon mes ses son leur quel quelle quoi qui que dont où oui non pas car donc ici déjà deja encore jamais
+toujours moins trop peu beaucoup autre même meme seul rien tout chose choses merci bonjour salut
+""".split())
+_SHARED_BRANDS = frozenset({
+    "moov", "africa", "gabon", "telecom", "money", "airtel", "service", "client", "clients",
+    "sms", "data", "internet", "fcfa", "xaf", "ussd", "franc", "cfa", "pin", "puk", "otp",
+    "pass", "canal", "seeg", "visa", "uba", "bgfi", "gimacpay", "payxpress", "ayem", "obiang", "moussavou",
+})
+
+
+def _strip_accents(word: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c))
+
+
+_FRENCH_DOMAIN: set[str] | None = None
+
+
+def french_domain_lexicon() -> set[str]:
+    """Mots français du domaine (FAQ Moov Money, intentions, seed, FAQ des corpus), sans accents."""
+    global _FRENCH_DOMAIN
+    if _FRENCH_DOMAIN is not None:
+        return _FRENCH_DOMAIN
+    here = Path(__file__).resolve()
+    words: set[str] = set(_FR_STOP)
+    dataset = "moov_money_chatbot_dataset_complete_2026-07-21"
+    # Racine du dépôt en développement ; `api/data/` dans l'image de production (COPY data ./data).
+    candidates = []
+    for base in (here.parents[2], here.parents[1]):
+        candidates += [
+            base / "data" / dataset / "moov_money_faq_2026-07-21.csv",
+            base / "data" / dataset / "moov_money_intents_2026-07-21.csv",
+        ]
+    candidates.append(here.parents[1] / "knowledge" / "seed_faq.json")
+    for path in candidates:
+        try:
+            words.update(_strip_accents(t.lower()) for t in _TOKEN_RE.findall(path.read_text(encoding="utf-8")))
+        except OSError:
+            continue
+    _FRENCH_DOMAIN = words
+    return words
+
+
+def french_lexicon_ready() -> bool:
+    """Faux si le lexique du domaine n'a pas été trouvé : la part de français n'est alors pas fiable."""
+    return len(french_domain_lexicon()) >= 500
+
+
+def french_share(text: str) -> float:
+    """Part des mots (3 lettres et plus) qui sont du français du domaine. 1.0 = tout est français."""
+    content = [_strip_accents(t.lower()) for t in _TOKEN_RE.findall(text or "") if len(t) >= 3]
+    if not content:
+        return 0.0
+    lex = french_domain_lexicon()
+    return sum(1 for t in content if t in lex) / len(content)
+
+
+def _corpus_markers() -> tuple[str, ...]:
+    """Mots fang attestés dans les questions des corpus, absents de tout français des corpus."""
+    root = Path(__file__).resolve().parents[2]
+    api_dir = Path(__file__).resolve().parents[1]
+    sources: list[tuple[Path, tuple[str, ...], tuple[str, ...]]] = [
+        # Racine du dépôt en développement ; copie `api/data/cabine/` dans l'image de production.
+        (root / "data" / "cabine" / "lot1" / "fang" / "reponses.json",
+         ("question_natif_ref",), ("question_fr", "reponse_fr")),
+        (api_dir / "data" / "cabine" / "lot1" / "fang" / "reponses.json",
+         ("question_natif_ref",), ("question_fr", "reponse_fr")),
+        (Path(__file__).resolve().parents[1] / "knowledge" / "test_fang.json",
+         ("question_fang",), ("question_fr", "question_en", "content_fr", "content_en")),
+    ]
+    native: set[str] = set()
+    french: set[str] = set()
+    for path, native_keys, french_keys in sources:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        items = data.get("items") if isinstance(data, dict) else data
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            for k in native_keys:
+                native.update(t.lower() for t in _TOKEN_RE.findall(str(item.get(k) or "")))
+            for k in french_keys:
+                french.update(t.lower() for t in _TOKEN_RE.findall(str(item.get(k) or "")))
+    # Lexique français du domaine (FAQ Moov Money, seed) : un emprunt français
+    # dans une question fang (« crédit », « activé », « conseillé ») n'est pas un
+    # marqueur, même si sa forme exacte manque dans le français des deux corpus.
+    dataset = "moov_money_chatbot_dataset_complete_2026-07-21"
+    for base in (root, api_dir):  # racine du dépôt, puis copie api/data (image)
+        for name in ("moov_money_faq_2026-07-21.csv", "moov_money_intents_2026-07-21.csv"):
+            try:
+                french.update(t.lower() for t in _TOKEN_RE.findall((base / "data" / dataset / name).read_text(encoding="utf-8")))
+            except OSError:
+                continue
+    try:
+        french.update(t.lower() for t in _TOKEN_RE.findall((api_dir / "knowledge" / "seed_faq.json").read_text(encoding="utf-8")))
+    except OSError:
+        pass
+    french_plain = {_strip_accents(w) for w in french}
+
+    def looks_french(plain: str) -> bool:
+        # Variantes flexionnelles : « conseille » ↔ « conseiller », « active » ↔ « activer ».
+        forms = {plain, plain + "r", plain + "e", plain + "s", plain + "es", plain.rstrip("s"), plain.rstrip("e")}
+        return any(f in french_plain for f in forms)
+
+    out: set[str] = set()
+    for w in native:
+        plain = _strip_accents(w)
+        if len(plain) < 3 or w in french or looks_french(plain):
+            continue
+        if plain in _FR_STOP or plain in _SHARED_BRANDS or _FR_MORPH.search(plain) or _FR_HINTS.search(w):
+            continue
+        out.add(w)
+        out.add(plain)
+    return tuple(sorted(out))
+
+
+_LEARNED_FANG = _corpus_markers()
+if _LEARNED_FANG:
+    _MARKERS["fang"][2] = tuple(dict.fromkeys((*_MARKERS["fang"].get(2, ()), *_LEARNED_FANG)))
+
+
+_MARKER_RE = {
+    lang: {
+        weight: re.compile(
+            r"(?<!\w)(" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")(?!\w)",
+            re.I,
+        )
+        for weight, words in weights.items()
+    }
+    for lang, weights in _MARKERS.items()
+}
 
 
 def _vernacular_scores(text: str) -> dict[str, int]:

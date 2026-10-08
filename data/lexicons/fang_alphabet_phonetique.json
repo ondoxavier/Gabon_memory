@@ -1,0 +1,660 @@
+{
+  "source": "kemelang.com/vocabulary/fang/ (Galley 1964), copie de travail data/cabine/lot1/fang/",
+  "genere_le": "2026-10-01",
+  "paires_exploitees": 1140,
+  "paires_identiques": 630,
+  "accord_respell": {
+    "ok": 921,
+    "total": 1140
+  },
+  "lettres": [
+    {
+      "graphie": "a",
+      "occurrences": 841,
+      "exemples": [
+        "a",
+        "a-ba",
+        "aba"
+      ]
+    },
+    {
+      "graphie": "e",
+      "occurrences": 461,
+      "exemples": [
+        "ababe",
+        "abame",
+        "abare"
+      ]
+    },
+    {
+      "graphie": "b",
+      "occurrences": 342,
+      "exemples": [
+        "a-ba",
+        "aba",
+        "ababe"
+      ]
+    },
+    {
+      "graphie": "k",
+      "occurrences": 328,
+      "exemples": [
+        "abakan",
+        "abakh",
+        "abañgakh"
+      ]
+    },
+    {
+      "graphie": "n",
+      "occurrences": 320,
+      "exemples": [
+        "abakan",
+        "aban",
+        "abana"
+      ]
+    },
+    {
+      "graphie": "m",
+      "occurrences": 302,
+      "exemples": [
+        "abam",
+        "abama",
+        "abame"
+      ]
+    },
+    {
+      "graphie": "ñ",
+      "occurrences": 250,
+      "exemples": [
+        "abañ",
+        "abaña",
+        "abañgakh"
+      ]
+    },
+    {
+      "graphie": "l",
+      "occurrences": 224,
+      "exemples": [
+        "abal",
+        "abala",
+        "abeghli"
+      ]
+    },
+    {
+      "graphie": "ô",
+      "occurrences": 216,
+      "exemples": [
+        "abañ-kôra",
+        "abatôñ",
+        "abîmôre"
+      ]
+    },
+    {
+      "graphie": "é",
+      "occurrences": 213,
+      "exemples": [
+        "abaghé",
+        "abangé",
+        "abaré"
+      ]
+    },
+    {
+      "graphie": "o",
+      "occurrences": 211,
+      "exemples": [
+        "abañgom",
+        "abar-kon",
+        "abeñy ébom"
+      ]
+    },
+    {
+      "graphie": "g",
+      "occurrences": 193,
+      "exemples": [
+        "ababga",
+        "abagha",
+        "abaghé"
+      ]
+    },
+    {
+      "graphie": "u",
+      "occurrences": 158,
+      "exemples": [
+        "abî-kungé",
+        "abi-ñgue",
+        "abmum"
+      ]
+    },
+    {
+      "graphie": "y",
+      "occurrences": 157,
+      "exemples": [
+        "abayekh",
+        "abebeñya",
+        "abiñy"
+      ]
+    },
+    {
+      "graphie": "h",
+      "occurrences": 154,
+      "exemples": [
+        "abagha",
+        "abaghé",
+        "abakh"
+      ]
+    },
+    {
+      "graphie": "f",
+      "occurrences": 145,
+      "exemples": [
+        "afa",
+        "afaghé",
+        "afakh"
+      ]
+    },
+    {
+      "graphie": "i",
+      "occurrences": 142,
+      "exemples": [
+        "abeghli",
+        "abiñ-dañe",
+        "abiñle"
+      ]
+    },
+    {
+      "graphie": "r",
+      "occurrences": 128,
+      "exemples": [
+        "abañ-kôra",
+        "abar",
+        "abara"
+      ]
+    },
+    {
+      "graphie": "î",
+      "occurrences": 92,
+      "exemples": [
+        "abî",
+        "abîba",
+        "abîbé"
+      ]
+    },
+    {
+      "graphie": "v",
+      "occurrences": 81,
+      "exemples": [
+        "abitsvi",
+        "abo-évur",
+        "akèvôe"
+      ]
+    },
+    {
+      "graphie": "s",
+      "occurrences": 76,
+      "exemples": [
+        "abeñy ntsap",
+        "abitsvi",
+        "akasigha"
+      ]
+    },
+    {
+      "graphie": "d",
+      "occurrences": 75,
+      "exemples": [
+        "abiñ-dañe",
+        "abeñy ndame",
+        "adañba"
+      ]
+    },
+    {
+      "graphie": "t",
+      "occurrences": 52,
+      "exemples": [
+        "abatôñ",
+        "abeñy ntsap",
+        "abîn-ntôma"
+      ]
+    },
+    {
+      "graphie": "è",
+      "occurrences": 41,
+      "exemples": [
+        "abè",
+        "abèa",
+        "abyè"
+      ]
+    },
+    {
+      "graphie": "z",
+      "occurrences": 40,
+      "exemples": [
+        "aza",
+        "azame",
+        "azap"
+      ]
+    },
+    {
+      "graphie": "w",
+      "occurrences": 31,
+      "exemples": [
+        "akwa",
+        "akwe",
+        "akwé"
+      ]
+    },
+    {
+      "graphie": "p",
+      "occurrences": 19,
+      "exemples": [
+        "abeñy ntsap",
+        "abup",
+        "afap"
+      ]
+    },
+    {
+      "graphie": "ẑ",
+      "occurrences": 11,
+      "exemples": [
+        "abîn-a-nẑe",
+        "abomenẑañ",
+        "aboranẑokh"
+      ]
+    },
+    {
+      "graphie": "ŋ",
+      "occurrences": 6,
+      "exemples": [
+        "ayeŋ",
+        "duŋ",
+        "eleŋ"
+      ]
+    },
+    {
+      "graphie": "ü",
+      "occurrences": 5,
+      "exemples": [
+        "afuñgüe",
+        "alo-ñgüe",
+        "kü"
+      ]
+    },
+    {
+      "graphie": "ṽ",
+      "occurrences": 2,
+      "exemples": [
+        "asṽi",
+        "atṽi"
+      ]
+    },
+    {
+      "graphie": "ê",
+      "occurrences": 1,
+      "exemples": [
+        "kîrê"
+      ]
+    }
+  ],
+  "digraphes": [
+    {
+      "graphie": "gh",
+      "occurrences": 98,
+      "exemples": [
+        "abagha",
+        "abaghé",
+        "abegha"
+      ]
+    },
+    {
+      "graphie": "ñg",
+      "occurrences": 65,
+      "exemples": [
+        "abañgakh",
+        "abañgom",
+        "abi-ñgue"
+      ]
+    },
+    {
+      "graphie": "kh",
+      "occurrences": 56,
+      "exemples": [
+        "abakh",
+        "abañgakh",
+        "abayekh"
+      ]
+    },
+    {
+      "graphie": "ny",
+      "occurrences": 50,
+      "exemples": [
+        "akam-nyar",
+        "anyañ",
+        "anyi"
+      ]
+    },
+    {
+      "graphie": "by",
+      "occurrences": 30,
+      "exemples": [
+        "abyaa",
+        "abyalé",
+        "abyan"
+      ]
+    },
+    {
+      "graphie": "nd",
+      "occurrences": 29,
+      "exemples": [
+        "abeñy ndame",
+        "andakh",
+        "andè"
+      ]
+    },
+    {
+      "graphie": "mb",
+      "occurrences": 28,
+      "exemples": [
+        "abemba",
+        "abembe",
+        "afembe"
+      ]
+    },
+    {
+      "graphie": "mv",
+      "occurrences": 22,
+      "exemples": [
+        "amven",
+        "amvî",
+        "amvîm"
+      ]
+    },
+    {
+      "graphie": "nz",
+      "occurrences": 16,
+      "exemples": [
+        "enzona",
+        "minzenzè",
+        "nza"
+      ]
+    },
+    {
+      "graphie": "ñy",
+      "occurrences": 15,
+      "exemples": [
+        "abebeñya",
+        "abiñy",
+        "abeñya"
+      ]
+    },
+    {
+      "graphie": "kw",
+      "occurrences": 14,
+      "exemples": [
+        "akwa",
+        "akwe",
+        "akwé"
+      ]
+    },
+    {
+      "graphie": "ng",
+      "occurrences": 12,
+      "exemples": [
+        "abangé",
+        "abenga",
+        "abengé"
+      ]
+    },
+    {
+      "graphie": "ts",
+      "occurrences": 6,
+      "exemples": [
+        "abeñy ntsap",
+        "abitsvi",
+        "ntsap"
+      ]
+    },
+    {
+      "graphie": "gw",
+      "occurrences": 4,
+      "exemples": [
+        "ñgwi",
+        "ñgwie",
+        "nẑañgwal"
+      ]
+    },
+    {
+      "graphie": "vy",
+      "occurrences": 3,
+      "exemples": [
+        "amvyol",
+        "vyè",
+        "vyo"
+      ]
+    }
+  ],
+  "regles": [
+    {
+      "graphie": "é",
+      "phonetique": "e",
+      "occurrences": 139,
+      "exemples": [
+        "abaghé → abaghe",
+        "abangé → abange",
+        "abengé → abenge"
+      ]
+    },
+    {
+      "graphie": "ô",
+      "phonetique": "o",
+      "occurrences": 131,
+      "exemples": [
+        "abañ-kôra → abang:kora",
+        "abîn-ntôma → abîn:ntoma",
+        "abô → abo"
+      ]
+    },
+    {
+      "graphie": "ñ",
+      "phonetique": "n",
+      "occurrences": 106,
+      "exemples": [
+        "abañgakh → abangak",
+        "abañgom → abangom",
+        "afuñgüe → afungue"
+      ]
+    },
+    {
+      "graphie": "ñ",
+      "phonetique": "ng",
+      "occurrences": 77,
+      "exemples": [
+        "abañ → abang",
+        "abaña → abanga",
+        "abebeñya → abebengya"
+      ]
+    },
+    {
+      "graphie": "î",
+      "phonetique": "i",
+      "occurrences": 52,
+      "exemples": [
+        "abîn-a-nẑe → abin:a:nze",
+        "abîr → abir",
+        "abîra → abira"
+      ]
+    },
+    {
+      "graphie": "ôñ",
+      "phonetique": "ong",
+      "occurrences": 22,
+      "exemples": [
+        "abatôñ → abatong",
+        "akôña → akonga",
+        "biñgôñ → bingong"
+      ]
+    },
+    {
+      "graphie": "è",
+      "phonetique": "e",
+      "occurrences": 20,
+      "exemples": [
+        "abèa → abea",
+        "akèvôe → akevoe",
+        "andè → ande"
+      ]
+    },
+    {
+      "graphie": "ẑ",
+      "phonetique": "z",
+      "occurrences": 9,
+      "exemples": [
+        "abîn-a-nẑe → abin:a:nze",
+        "abomenẑañ → abomenzang",
+        "menẑen → menzen"
+      ]
+    },
+    {
+      "graphie": "éñ",
+      "phonetique": "en",
+      "occurrences": 7,
+      "exemples": [
+        "éñgakh → engakh",
+        "éñgoma → engoma",
+        "éñgomi → engomi"
+      ]
+    },
+    {
+      "graphie": "-",
+      "phonetique": ":",
+      "occurrences": 6,
+      "exemples": [
+        "abar-kon → abar:kon",
+        "abî-kungé → abî:kungé",
+        "abîn-a-nẑe → abin:a:nze"
+      ]
+    },
+    {
+      "graphie": "ŋ",
+      "phonetique": "ng",
+      "occurrences": 6,
+      "exemples": [
+        "ayeŋ → ayeng",
+        "duŋ → dung",
+        "eleŋ → eleng"
+      ]
+    },
+    {
+      "graphie": "-",
+      "phonetique": "",
+      "occurrences": 5,
+      "exemples": [
+        "a-ba → aba",
+        "bîe-ni → bieni",
+        "me-ni → meni"
+      ]
+    },
+    {
+      "graphie": "ñ",
+      "phonetique": "gn",
+      "occurrences": 5,
+      "exemples": [
+        "eleñla → elegnla",
+        "evuñle → evugnle",
+        "mfuña → mfugna"
+      ]
+    },
+    {
+      "graphie": "iñ",
+      "phonetique": "eng",
+      "occurrences": 4,
+      "exemples": [
+        "abiñ-dañe → abeng-dange",
+        "abiñle → abengle",
+        "abiñy → abengy"
+      ]
+    },
+    {
+      "graphie": "îñ",
+      "phonetique": "ing",
+      "occurrences": 4,
+      "exemples": [
+        "abîñya → abingya",
+        "kîñ → king",
+        "kîñla → kingla"
+      ]
+    },
+    {
+      "graphie": " !",
+      "phonetique": "",
+      "occurrences": 4,
+      "exemples": [
+        "afe ! → afe",
+        "aka ! → aka",
+        "koko ! → koko"
+      ]
+    },
+    {
+      "graphie": "ôñ",
+      "phonetique": "on",
+      "occurrences": 4,
+      "exemples": [
+        "amvôñ → amvon",
+        "andôñ → andon",
+        "ôñguñ → ongung"
+      ]
+    },
+    {
+      "graphie": "h",
+      "phonetique": "",
+      "occurrences": 2,
+      "exemples": [
+        "abañgakh → abangak",
+        "sighé → sigé"
+      ]
+    },
+    {
+      "graphie": " ",
+      "phonetique": ":",
+      "occurrences": 2,
+      "exemples": [
+        "abîn e myan → abîn:e:myan",
+        "abîn e myan → abîn:e:myan"
+      ]
+    },
+    {
+      "graphie": "ü",
+      "phonetique": "u",
+      "occurrences": 2,
+      "exemples": [
+        "afuñgüe → afungue",
+        "ñkü → nku"
+      ]
+    },
+    {
+      "graphie": "ṽ",
+      "phonetique": "v",
+      "occurrences": 2,
+      "exemples": [
+        "asṽi → asvi",
+        "atṽi → atvi"
+      ]
+    },
+    {
+      "graphie": "",
+      "phonetique": "o",
+      "occurrences": 2,
+      "exemples": [
+        "kolone → koolone",
+        "mbu → mbou"
+      ]
+    },
+    {
+      "graphie": "",
+      "phonetique": "g",
+      "occurrences": 2,
+      "exemples": [
+        "nyama-ñkone → nyama-nkonge",
+        "sôn → song"
+      ]
+    }
+  ]
+}

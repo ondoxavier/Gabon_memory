@@ -25,7 +25,8 @@ from app import fang_demo  # noqa: E402
 from app.assistant import compose_chat  # noqa: E402
 
 CASES: list[dict] = json.loads(fang_demo.FIXTURE.read_text(encoding="utf-8"))
-ROUTABLE = fang_demo.reload_fang_demo()
+# Fiches fang seulement : le corpus yipunu (MOUSSAVOU) a ses propres tests dans test_personas.py.
+ROUTABLE = [e for e in fang_demo.reload_fang_demo() if e.language == "fang"]
 
 
 def _label(case: dict) -> str:
@@ -420,7 +421,8 @@ def test_a_fiche_can_name_its_own_audio(tmp_path, monkeypatch):
         "content_fr": "Obiang se présente.",
         "content_fang": "Mbolo, Obiang.",
     }], ensure_ascii=False), encoding="utf-8")
-    monkeypatch.setattr(fang_demo, "CORPORA", ((fixture, "fang"),))
+    monkeypatch.setattr(fang_demo, "FIXTURE", fixture)
+    monkeypatch.setattr(fang_demo, "FIXTURES", {"fang": fixture})
     entries = fang_demo.reload_fang_demo()
     try:
         assert len(entries) == 1

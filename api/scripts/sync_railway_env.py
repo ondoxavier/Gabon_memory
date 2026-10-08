@@ -33,6 +33,24 @@ KEYS = [
     "VOICE_TTS_ENABLED",
     "FANG_STT_MODEL",
     "FANG_STT_URL",
+    # Bascules de clés et de modèles (7 oct. 2026) : chaque projet Google a son quota.
+    "GEMINI_API_KEY_MOOV",
+    "GEMINI_STT_MODEL",
+    "GEMINI_STT_MODELS",
+    "GEMINI_AUDIO_FAQ_MODEL",
+    "GEMINI_AUDIO_FAQ_MODELS",
+    "GEMINI_TTS_MODELS",
+    "GEMINI_TTS_VOICE_ID",
+    "GEMINI_TTS_VOICE_ID_EN",
+    "GEMINI_TTS_CUSTOM_MODEL",
+    "XAI_API_KEY",
+    "XAI_GROK_API_MOOV",
+    "XAI_MODEL",
+    "FANG_AUDIO_FAQ",
+    "FANG_TEXT_FAQ",
+    "AUDIO_FAQ_MIN_CONFIDENCE",
+    "TEXT_FAQ_MIN_CONFIDENCE",
+    "STT_TIMEOUT_SECONDS",
 ]
 
 # Worker téléphonie (service Railway « telephony ») : sous-ensemble + LiveKit.
