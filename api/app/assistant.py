@@ -155,8 +155,14 @@ def canned_values(user_id: str | None, balance: float | None = None) -> dict[str
     return values
 
 
-def _fang_audio(entry: fang_demo.FangEntry, *, include_audio: bool) -> tuple[dict, str]:
-    """Prise de cabine si elle existe, synthèse sinon."""
+def _vernacular_audio(
+    entry: fang_demo.FangEntry, *, include_audio: bool
+) -> tuple[dict, str]:
+    """Prise de cabine si elle existe, synthèse sinon.
+
+    La synthèse n'est qu'un filet : aucun moteur ne prononce correctement une
+    langue vernaculaire, et c'est bien pourquoi on sert un enregistrement.
+    """
     enabled = want_audio(include_audio)
     if enabled:
         wav = fang_demo.recorded_wav(entry)

@@ -271,7 +271,10 @@ def _sounds_french(chunk: str, foreign_sounds: frozenset[str]) -> bool:
 
 
 def _build(
-    case: dict, foreign: frozenset[str], foreign_sounds: frozenset[str]
+    case: dict,
+    foreign: frozenset[str],
+    foreign_sounds: frozenset[str],
+    language: str = "fang",
 ) -> FangEntry | None:
     language = (case.get("_language") or "fang").strip().lower()
     question = (case.get(f"question_{language}") or case.get("question_fang") or "").strip()
@@ -375,7 +378,11 @@ def reload_fang_demo() -> tuple[FangEntry, ...]:
     foreign = _foreign_lexicon(cases)
     _foreign_cache = foreign
     sounds = _foreign_sounds(foreign)
-    built = [e for e in (_build(c, foreign, sounds) for c in cases) if e is not None]
+    built = [
+        e
+        for e in (_build(c, foreign, sounds, langue) for c, langue in par_langue)
+        if e is not None
+    ]
     kept, dropped = _drop_shared_keys(built)
     _entries_cache = tuple(kept)
     _ambiguous_cache = tuple(dropped)
