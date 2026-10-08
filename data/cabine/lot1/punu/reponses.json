@@ -4,7 +4,7 @@
   "langue": "punu",
   "variete": "punu_ngounie",
   "source_csv": "data/cabine/lot1/punu/reponses.csv",
-  "genere_le": "2026-10-01",
+  "genere_le": "2026-10-08",
   "colonnes": [
     "faq_id",
     "priorite",
