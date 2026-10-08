@@ -67,10 +67,15 @@ def test_turn_without_any_engine_says_so(monkeypatch):
     monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
     monkeypatch.setattr(voice_router, "transcribe_audio", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("pas de clé")))
     monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    spoken: list[str] = []
+    monkeypatch.setattr(voice_router, "maybe_tts_b64", lambda text, lang, enabled=True: spoken.append(text) or {
+        "audio_base64": "UklGRg==", "audio_mime": "audio/wav", "tts_engine": "xai_voice"})
     r = _post_turn(TestClient(app), "fr")
-    assert r.status_code == 503
-    assert r.json()["engine"] == "stt_unavailable"
+    # Jamais de réponse muette : le message d'indisponibilité est dit, pas seulement affiché.
+    assert r.status_code == 200
+    assert r.json()["engine"] == "stt_unavailable" and r.json()["error"] == "stt_unavailable"
     assert "indisponible" in r.json()["message"]
+    assert r.json()["audio_base64"] and spoken == [r.json()["message"]]
 
 
 # --- Détecteur : mots fang appris des corpus ----------------------------------

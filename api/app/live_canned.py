@@ -65,6 +65,15 @@ def _tts_pcm(text: str, language: str) -> tuple[bytes, int, str]:
         return b"", 0, ""
 
 
+def audible(plan: "LivePlan | None") -> "LivePlan | None":
+    """Règle « jamais de réponse muette » : une réponse native sans aucun audio (ni prise,
+    ni synthèse) n'est pas servie ; le tour reste au modèle, qui, lui, parle."""
+    if plan is not None and not plan.pcm:
+        logger.warning("Live : réponse native sans audio (%s), le tour reste au modèle", plan.engine or plan.language)
+        return None
+    return plan
+
+
 def plan_for_faq(faq_id: str, user_id: str | None = None, language: str = "fang", balance: float | None = None) -> LivePlan | None:
     """Réponse native d'une FAQ du lot 1 désignée (par la correspondance phonétique ou le modèle audio)."""
     from app.assistant import canned_values

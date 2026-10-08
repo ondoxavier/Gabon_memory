@@ -241,3 +241,60 @@ def test_model_never_speaks_before_obiang_and_french_is_not_lost(session, monkey
     assert not [m for m in received[:french] if m.get("type") == "audio" and not m.get("engine")], "le modèle a parlé sur la question fang"
     assert any(m.get("type") == "audio" and "recorded" in (m.get("engine") or "") for m in received[obiang:french])
     assert any(m.get("type") == "audio" and not m.get("engine") for m in received[french:]), "réponse d'AYEM perdue"
+
+
+def test_mute_model_gets_a_spoken_fallback_answer(session, monkeypatch):
+    """Règle « jamais de réponse muette » : le modèle ne dit rien → la chaîne du tour répond."""
+    import base64 as _b64
+    import io as _io
+    import wave as _wave
+    from types import SimpleNamespace
+
+    from app import assistant
+
+    buf = _io.BytesIO()
+    with _wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(b"\x01\x00" * 4800)
+    monkeypatch.setattr(live_ws, "LIVE_SILENCE_WATCHDOG_SECONDS", 0.4)
+    asked: list[str] = []
+
+    def fake_compose(text, **kw):
+        asked.append(text)
+        return SimpleNamespace(audio_base64=_b64.b64encode(buf.getvalue()).decode(), message="Le retrait coûte…",
+                               persona=None, detectedLanguage="fr", tts_engine="xai_voice")
+
+    monkeypatch.setattr(assistant, "compose_chat", fake_compose)
+    received = session(
+        client_script=[
+            (0.0, {"type": "start", "language": "fr", "userId": "ci"}),
+            (0.2, _audio(b"SEG3 combien coute un retrait")),
+        ],
+        gemini_script=[
+            (0.0, {"setupComplete": {}}),
+            (0.1, _tx("Combien coûte un retrait ?")),  # puis plus rien : modèle muet
+        ],
+        tail=1.5,
+    )
+    assert [a.replace(" ?", "?") for a in asked] == ["Combien coûte un retrait?"]  # réparation orale du texte
+    audio = [m for m in received if m.get("type") == "audio"]
+    assert audio and all((m.get("engine") or "").startswith("secours-tour") for m in audio)
+    assert any(m.get("type") == "transcript" and m.get("role") == "assistant" and "retrait" in m.get("text", "") for m in received)
+
+
+def test_native_answer_without_any_audio_leaves_the_turn_to_the_model(session, monkeypatch):
+    silent = live_canned.LivePlan("punu", "Du ma rambuga…", {"id": "moussavou", "name": "MOUSSAVOU"}, b"", 0, "punu-tts")
+    monkeypatch.setattr(live_canned, "plan_for_audio", lambda wav, user, balance: silent)
+    received = session(
+        client_script=[
+            (0.0, {"type": "start", "language": "fr", "userId": "ci"}),
+            (0.1, _audio(b"SEG1 question")),
+        ],
+        gemini_script=[
+            (0.0, {"setupComplete": {}}),
+            (0.3, _tx("Marambura Moussavou")),
+            (0.1, _gemini_audio()),
+            (0.1, TURN_DONE),
+        ],
+    )
+    assert not [m for m in received if m.get("type") == "persona" and (m.get("persona") or {}).get("name") == "MOUSSAVOU"]
+    assert any(m.get("type") == "audio" and not m.get("engine") for m in received), "tour muet"

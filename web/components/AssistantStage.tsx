@@ -30,7 +30,7 @@ import PersonaAvatar from "./PersonaAvatar";
 import { PersonaFaces, PersonaPeers } from "./PersonaStage";
 import { toUserNotice } from "../lib/user-notice";
 import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
-import { browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
+import { AYEM_FALLBACK_CLIPS, browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -633,7 +633,9 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     // voix française du navigateur ; sans fichier audio, le texte reste affiché.
     const fallback = (reason: string) => {
       if (!mayUseBrowser) {
-        noteVoiceSource(`${reason} — réponse native affichée sans voix de remplacement`);
+        // Jamais muet : Ayem signale (en français) que la réponse native est à l'écran.
+        noteVoiceSource(`${reason} — réponse native affichée, Ayem le signale`);
+        playClip(AYEM_FALLBACK_CLIPS.screen);
         return;
       }
       noteVoiceSource(`voix du navigateur — ${reason}`);
@@ -673,13 +675,31 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     });
   };
 
-  const speakBrowser = (text: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
+  // Phrase enregistrée par la voix d'Ayem : le tout dernier recours, jamais de silence.
+  const playClip = (url: string) => {
     stopAudio();
-    // Ayem a toujours une voix de femme : sans voix féminine disponible, on se tait.
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onplay = () => setSpeaking(true);
+    audio.onended = () => {
+      setSpeaking(false);
+      audioRef.current = null;
+      setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
+    };
+    void audio.play().catch(() => setSpeaking(false));
+  };
+
+  const speakBrowser = (text: string) => {
+    if (typeof window === "undefined" || !window.speechSynthesis) {
+      playClip(AYEM_FALLBACK_CLIPS.screen);
+      return;
+    }
+    stopAudio();
+    // Ayem a toujours une voix de femme : sans voix féminine, sa phrase enregistrée.
     const picked = pickAyemVoice(window.speechSynthesis.getVoices());
     if (!picked) {
-      noteVoiceSource("aucune voix féminine dans ce navigateur — réponse affichée");
+      noteVoiceSource("aucune voix féminine dans ce navigateur — Ayem signale la réponse à l'écran");
+      playClip(AYEM_FALLBACK_CLIPS.screen);
       return;
     }
     const u = new SpeechSynthesisUtterance(text);
@@ -1032,6 +1052,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus("Touchez la bulle pour parler");
       notify(err);
+      if (!textMode) playClip(AYEM_FALLBACK_CLIPS.repeat);  // jamais un échec muet
     } finally {
       setLoading(false);
       sendingRef.current = false;

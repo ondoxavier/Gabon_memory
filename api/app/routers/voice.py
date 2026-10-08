@@ -327,15 +327,15 @@ async def voice_turn(
             "La prise vocale est indisponible pour le moment : la transcription n'a pas répondu. "
             "Écrivez votre question, ou réessayez dans un instant."
         )
-        return JSONResponse(
-            status_code=503,
-            content={
-                "conversationId": cid, "language": lang, "transcript": "", "message": unavailable,
-                "spoken": unavailable, "engine": "stt_unavailable", "stt_engine": "",
-                "sources": [], "approved": True, "steps": ["stt_failed"], "providers_used": [],
-                "error": "stt_unavailable",
-            },
-        )
+        # Règle « jamais de réponse muette » : le client reçoit un message PARLÉ (voix
+        # d'Ayem par la chaîne de synthèse), plus une erreur qu'il n'afficherait qu'en notice.
+        audio = await asyncio.to_thread(lambda: maybe_tts_b64(unavailable, "fr", enabled=want_audio(includeAudio)))
+        return {
+            "conversationId": cid, "language": "fr", "detectedLanguage": "fr", "transcript": "",
+            "message": unavailable, "spoken": unavailable, "engine": "stt_unavailable", "stt_engine": "",
+            "sources": [], "approved": True, "steps": ["stt_failed"], "providers_used": [],
+            "error": "stt_unavailable", **audio,
+        }
 
     if not transcript:
         empty = (

@@ -49,3 +49,15 @@ export function browserMaySpeak(detectedLanguage?: string, hasPersona?: boolean)
   const lang = (detectedLanguage || "fr").toLowerCase();
   return lang === "fr" || lang === "en";
 }
+
+/**
+ * Règle « jamais de réponse muette » : phrases enregistrées par la voix d'Ayem, jouées
+ * quand ni l'API ni le navigateur ne peuvent dire la réponse (aucune voix féminine,
+ * réponse native sans fichier) ou quand le tour vocal a échoué.
+ */
+export const AYEM_FALLBACK_CLIPS = {
+  /** « Ma réponse s'affiche à l'écran. » */
+  screen: "/voice/ayem-ecran.mp3",
+  /** « Je n'ai pas pu vous entendre. Pouvez-vous répéter, s'il vous plaît ? » */
+  repeat: "/voice/ayem-repeter.mp3",
+} as const;

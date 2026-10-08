@@ -58,6 +58,7 @@ def health():
                 ("gemini_voix_concue", (os.getenv("GEMINI_TTS_VOICE_ID") or "").startswith("voice")),
                 ("elevenlabs_clone", bool(os.getenv("ELEVENLABS_VOICE_ID") and os.getenv("ELEVENLABS_API_KEY"))),
                 ("gemini_preconstruite_guidee", True),
+                ("xai_ara", bool(os.getenv("XAI_GROK_API_MOOV") or os.getenv("XAI_API_KEY"))),
             )
             if on
         ],

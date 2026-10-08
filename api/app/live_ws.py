@@ -55,6 +55,9 @@ LIVE_NATIVE_HOLD_SECONDS = float(os.getenv("LIVE_NATIVE_HOLD_SECONDS") or "2.5")
 # Ouverture du Live : le client abandonne à 15 s ; les essais (Gemini clé par clé, puis
 # Grok, puis OpenAI) se partagent ce budget, 4 s au plus chacun.
 LIVE_OPEN_BUDGET_SECONDS = float(os.getenv("LIVE_OPEN_BUDGET_SECONDS") or "12")
+# Règle « jamais de réponse muette » : si rien n'a été dit au client ce temps après une
+# phrase laissée au modèle, la chaîne du mode tour répond à sa place.
+LIVE_SILENCE_WATCHDOG_SECONDS = float(os.getenv("LIVE_SILENCE_WATCHDOG_SECONDS") or "8")
 LIVE_OPEN_ATTEMPT_SECONDS = float(os.getenv("LIVE_OPEN_ATTEMPT_SECONDS") or "4")
 
 
@@ -472,7 +475,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         canned_turn = True
         await _send(websocket, {"type": "interrupted"})
         for message in live_canned.messages(plan):
-            await _send(websocket, message)
+            await send_out(message)
         shown_lang = plan.language
         logger.info("Live : réponse enregistrée servie (%s, %s)", plan.language, plan.engine)
 
@@ -510,12 +513,19 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
 
     held_model: list[dict] | None = None  # sortie du modèle retenue (reconnaissance en cours)
     hold_id = 0
+    audio_out = 0  # paquets audio réellement envoyés au client (modèle ou réponse enregistrée)
+
+    async def send_out(message: dict) -> None:
+        nonlocal audio_out
+        if message.get("type") == "audio":
+            audio_out += 1
+        await _send(websocket, message)
 
     async def flush_held() -> None:
         nonlocal held_model
         pending, held_model = held_model, None
         for message in pending or []:
-            await _send(websocket, message)
+            await send_out(message)
 
     async def start_hold() -> None:
         """Une phrase vient de finir : retenir la sortie du modèle le temps de la reconnaître."""
@@ -536,22 +546,24 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         if held_model is not None:
             held_model.append(message)
             return
-        await _send(websocket, message)
+        await send_out(message)
 
     async def recognize_and_serve(pcm: bytes, turns_at_onset: int) -> None:
         """Phrase parlée terminée : la reconnaître et, si elle est native, la servir."""
         nonlocal canned_turn, held_model
         plan = None
+        audio_before = audio_out
         try:
-            plan = await asyncio.to_thread(
+            plan = live_canned.audible(await asyncio.to_thread(
                 live_canned.plan_for_audio, live_canned.pcm_to_wav(pcm, 16000), live_user_id, live_balance
-            )
+            ))
         except Exception:  # noqa: BLE001
             logger.debug("Live audio plan failed", exc_info=True)
         finally:
             if plan is None:
                 await flush_held()  # phrase française : la réponse d'AYEM part tout de suite
         if plan is None:
+            asyncio.create_task(silence_watchdog(pcm, audio_before))
             return
         held_model = None  # le modèle ne parle pas avant (ni sur) OBIANG / MOUSSAVOU
         await serve_canned(plan)
@@ -563,6 +575,42 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             return
         asyncio.create_task(release_canned_after(LIVE_CANNED_RELEASE_SECONDS, gemini_turns_done))
 
+    async def silence_watchdog(pcm: bytes, audio_before: int) -> None:
+        """Phrase laissée au modèle : s'il n'a rien dit au client à temps, la chaîne du mode
+        tour (RAG, règles de langue, voix d'Ayem) répond à sa place."""
+        await asyncio.sleep(LIVE_SILENCE_WATCHDOG_SECONDS)
+        if audio_out != audio_before or canned_turn:
+            return
+        from app.assistant import compose_chat
+        from app.voice import transcribe_audio
+
+        try:
+            heard = turn_tx.strip()
+            if len(heard.split()) < 2:
+                heard, _engine = await asyncio.to_thread(
+                    transcribe_audio, live_canned.pcm_to_wav(pcm, 16000), "live.wav", "fr"
+                )
+            heard = repair_spoken_text((heard or "").strip())
+            if len(heard.split()) < 2 or audio_out != audio_before or canned_turn:
+                return  # bruit, ou le modèle a fini par répondre
+            result = await asyncio.to_thread(
+                compose_chat, heard, conversation_id=None, user_id=live_user_id,
+                language_hint="auto", include_audio=True, balance=live_balance,
+            )
+            if not result.audio_base64 or audio_out != audio_before or canned_turn:
+                return
+            pcm_out, rate = live_canned._wav_to_pcm(base64.b64decode(result.audio_base64))
+        except Exception:  # noqa: BLE001
+            logger.warning("Live : réponse de secours impossible", exc_info=True)
+            return
+        logger.warning("Live : le modèle est resté muet %.0f s, réponse de secours (%s)",
+                       LIVE_SILENCE_WATCHDOG_SECONDS, result.tts_engine)
+        await serve_canned(live_canned.LivePlan(
+            result.detectedLanguage if result.persona else "fr", result.message, result.persona,
+            pcm_out, rate, f"secours-tour:{result.tts_engine}",
+        ))
+        asyncio.create_task(release_canned_after(LIVE_CANNED_RELEASE_SECONDS, gemini_turns_done))
+
     async def maybe_canned_after_silence(snapshot: str) -> None:
         """Après un court silence de transcription, chercher une réponse native au tour."""
         nonlocal canned_served_tx
@@ -570,9 +618,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         if turn_tx != snapshot or canned_turn or canned_served_tx == snapshot:
             return
         try:
-            plan = await asyncio.to_thread(
+            plan = live_canned.audible(await asyncio.to_thread(
                 live_canned.plan_for, repair_spoken_text(snapshot.strip()), live_user_id, None, live_balance
-            )
+            ))
         except Exception:  # noqa: BLE001
             logger.debug("Live canned plan failed", exc_info=True)
             return
@@ -724,7 +772,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                     elif mtype == "text" and msg.get("text"):
                         user_text = str(msg["text"]).strip()
                         try:
-                            plan = await asyncio.to_thread(live_canned.plan_for, user_text, live_user_id, None, live_balance)
+                            plan = live_canned.audible(
+                                await asyncio.to_thread(live_canned.plan_for, user_text, live_user_id, None, live_balance)
+                            )
                         except Exception:  # noqa: BLE001
                             logger.debug("Live canned plan (texte) failed", exc_info=True)
                             plan = None

@@ -545,6 +545,45 @@ def _synthesize_elevenlabs(spoken: str, voice_id: str) -> tuple[bytes, str, str]
     return _pcm_to_wav(res.content, sample_rate=24000), "audio/wav", "elevenlabs_voice"
 
 
+def _wav_from_stream(raw: bytes) -> bytes:
+    """WAV rendu en flux (taille de données inconnue dans l'en-tête) → WAV exact."""
+    if raw[:4] != b"RIFF":
+        raise ValueError("pas un WAV")
+    rate = int.from_bytes(raw[24:28], "little") or 24000
+    idx = raw.find(b"data", 12)
+    if idx < 0:
+        raise ValueError("WAV sans données")
+    pcm = raw[idx + 8:]
+    return _pcm_to_wav(pcm[: len(pcm) - (len(pcm) % 2)], sample_rate=rate)
+
+
+def _synthesize_xai(spoken: str, language: str) -> tuple[bytes, str, str]:
+    """Synthèse xAI (voix féminine Ara / Eve) : dernier maillon, indépendant des quotas
+    Gemini, de la facture ElevenLabs et du crédit OpenAI."""
+    from app.live_realtime import FEMALE_VOICES, _xai_key
+
+    key = _xai_key()
+    if not key:
+        raise RuntimeError("clé xAI absente")
+    voice = _env("XAI_TTS_VOICE", "Ara")
+    if voice not in FEMALE_VOICES["xai"]:
+        voice = "Ara"
+    with httpx.Client(**httpx_client_kwargs(timeout=25.0)) as client:
+        res = client.post(
+            "https://api.x.ai/v1/tts",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "text": spoken,
+                "voice_id": voice,
+                "language": "en" if language == "en" else "fr",
+                "output_format": {"codec": "wav", "sample_rate": 24000},
+            },
+        )
+    if res.status_code >= 400:
+        raise RuntimeError(f"xAI TTS HTTP {res.status_code}")
+    return _wav_from_stream(res.content), "audio/wav", "xai_voice"
+
+
 def _synthesize_custom_voice(
     spoken: str, language: str, voice_id: str, key: str
 ) -> tuple[bytes, str, str]:
@@ -603,10 +642,9 @@ def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool 
     (un montant recollé dans un enregistrement n'a pas besoin de la voix d'Ayem,
     et la voix conçue répond 404 ou 429 avec la clé de bascule, à 10 s près).
     """
-    if not gemini_configured():
-        raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
-
     spoken = for_tts(text, language)
+    if not gemini_configured():
+        return _synthesize_xai(spoken, language)
     prompt = gemini_speak_prompt(spoken, language)
 
     # Voix conçue (Voice Design) ou répliquée : identifiant `voice_…` servi par
@@ -640,7 +678,18 @@ def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool 
     # la consigne de lecture lui donne l'accent d'Afrique centrale d'Ayem.
     voice = ayem_prebuilt_voice(language)
     models = candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS)
-    wav = _prebuilt_wav(prompt, voice, models)
+    try:
+        wav = _prebuilt_wav(prompt, voice, models)
+    except Exception as exc:  # noqa: BLE001
+        # Dernier maillon : jamais de réponse muette quand Gemini est à court de quota.
+        if _voice_cooling("xai_tts"):
+            raise
+        logger.warning("TTS Gemini indisponible (%s) : voix xAI", safe(exc)[:160])
+        try:
+            return _synthesize_xai(spoken, language)
+        except Exception as xai_exc:  # noqa: BLE001
+            _cool_voice("xai_tts", float(_env("TTS_VOICE_COOLDOWN_SECONDS", "300")))
+            raise RuntimeError(f"TTS indisponible : {safe(exc)[:120]} ; xAI : {safe(xai_exc)[:120]}") from xai_exc
     # Garde-fou : la voix préconstruite lit parfois tout ou partie de la consigne.
     # Un audio bien trop long, ou une retranscription qui en contient un fragment,
     # fait refaire la synthèse sur le texte seul, sans aucune consigne.

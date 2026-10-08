@@ -204,7 +204,9 @@ def run_turn(report: Report, client: httpx.Client, api: str) -> None:
                 data={"language": hint, "userId": "ci-voice", "includeAudio": "true"},
             )
             status = r.status_code
-            if status == 200:
+            if status == 200 and r.json().get("engine") == "stt_unavailable":
+                status = 503  # message parlé « prise vocale indisponible » : service à compter à part
+            elif status == 200:
                 return r.json()
             if status not in UNAVAILABLE:
                 break

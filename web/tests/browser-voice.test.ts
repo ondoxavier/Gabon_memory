@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { AYEM_FALLBACK_CLIPS, browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
 
 const v = (name: string, lang = "fr-FR") => ({ name, lang });
 
@@ -26,5 +28,13 @@ describe("repli vocal du navigateur : Ayem a une voix de femme", () => {
     expect(browserMaySpeak("fang", false)).toBe(false);
     expect(browserMaySpeak("punu", false)).toBe(false);
     expect(browserMaySpeak("fr", true)).toBe(false);
+  });
+});
+
+describe("jamais de réponse muette", () => {
+  it("les phrases enregistrées d'Ayem existent dans public/", () => {
+    for (const url of Object.values(AYEM_FALLBACK_CLIPS)) {
+      expect(existsSync(join(__dirname, "..", "public", url))).toBe(true);
+    }
   });
 });
