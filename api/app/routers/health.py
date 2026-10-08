@@ -39,6 +39,16 @@ def health():
         # Personnages par langue natale et disponibilité de leur présentation.
         "personas": personas.status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+        # Voix française d'Ayem, dans l'ordre d'essai (aucun identifiant exposé).
+        "voice_fr": [
+            name
+            for name, on in (
+                ("gemini_voix_concue", (os.getenv("GEMINI_TTS_VOICE_ID") or "").startswith("voice")),
+                ("elevenlabs_clone", bool(os.getenv("ELEVENLABS_VOICE_ID") and os.getenv("ELEVENLABS_API_KEY"))),
+                ("gemini_preconstruite_guidee", True),
+            )
+            if on
+        ],
         # Exposé pour diagnostiquer une voix « plate » : flash = rapide mais peu
         # expressif, turbo/multilingual = intonation plus humaine.
         "languages": sorted(SUPPORTED_LANGS),

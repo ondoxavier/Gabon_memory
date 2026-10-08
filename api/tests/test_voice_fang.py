@@ -31,9 +31,12 @@ def test_for_tts_fang_keeps_french_ussd():
     assert "dièse" in spoken
     prompt = gemini_speak_prompt("Ma kùmù *555#", "fang")
     assert "lis à voix haute en français" not in prompt.lower()
-    assert "sans le traduire" in prompt.lower()
+    assert "do not translate" in prompt.lower()
     fr = gemini_speak_prompt("Bonjour", "fr")
-    assert "lis à voix haute en français" in fr.lower()
+    assert "french" in fr.lower() and fr.rstrip().endswith("Bonjour")
+    # Seul le bloc TRANSCRIPT est lu : la consigne n'est jamais en prose devant le texte.
+    for text in (prompt, fr, gemini_speak_prompt("Hello", "en")):
+        assert "#### TRANSCRIPT\n" in text and text.startswith("# AUDIO PROFILE:")
 
 
 def test_stt_fang_does_not_force_french_locale():
