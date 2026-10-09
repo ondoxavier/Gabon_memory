@@ -9,7 +9,7 @@ Manifeste texte pour enregistrer les WAV du lot 1 (TTS clone + adaptation STT). 
 | [`manifest.csv`](manifest.csv) | Une ligne = un énoncé à enregistrer |
 | [`manifest.json`](manifest.json) | Même contenu + métadonnées |
 | [`PROTOCOL.md`](PROTOCOL.md) | Consignes locuteur / ingénieur son |
-| [`wav/speaker_a/`](wav/speaker_a/) [`wav/speaker_b/`](wav/speaker_b/) | Déposer `{audio_id}.wav` |
+| [`wav/speaker_a/`](wav/speaker_a/) [`wav/reppnse_a/`](wav/reppnse_a/) | Déposer `{audio_id}.wav` |
 
 Régénérer le manifeste :
 
@@ -30,7 +30,7 @@ Yipunu : hors de ce lot.
 
 ## Noms de fichiers
 
-Remplacer `{speaker}` par `speaker_a` ou `speaker_b` :
+Remplacer `{speaker}` par `speaker_a` (questions) ou `reppnse_a` (réponses d’Ayem) :
 
 `wav/speaker_a/mm_fang_077.wav` ← transcript `example_fang_ntumu` de MM-077.
 

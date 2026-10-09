@@ -14,4 +14,11 @@ describe("session tokens", () => {
     const token = await createConfirmationToken("customer-123", context);
     await expect(verifyConfirmationToken(token)).resolves.toEqual({ userId: "customer-123", context });
   });
+
+  it("refuses to verify the same confirmation token twice (replay)", async () => {
+    const context = { type: "transfer", recipient: "06123456", amount: 2500 };
+    const token = await createConfirmationToken("customer-123", context);
+    await expect(verifyConfirmationToken(token)).resolves.toEqual({ userId: "customer-123", context });
+    await expect(verifyConfirmationToken(token)).rejects.toThrow(/déjà été utilisée/);
+  });
 });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, MessageSquareText, Mic } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { CHANNELS, CHANNEL_LABELS, LOCALES, LOCALE_LABELS } from "../../lib/schemas/account";
+import SandboxBadge from "../SandboxBadge";
 import { ErrorState, LoadingState } from "../StateViews";
 
 type Notify = (message: string) => void;
@@ -15,6 +16,7 @@ type Profile = {
   locale: string;
   preferredChannel: string;
   role: string;
+  simulated?: boolean;
 };
 
 export default function ProfileModule({ notify, initials, onProfileChange }: { notify: Notify; initials: string; onProfileChange?: (profile: Profile) => void }) {
@@ -61,6 +63,7 @@ export default function ProfileModule({ notify, initials, onProfileChange }: { n
 
   return (
     <div className="workflow narrow">
+      {profile.simulated && <SandboxBadge detail="profil de démonstration, non relié à la base Moov Assist." />}
       <div className="profile-head">
         <div className="avatar big">{initials}</div>
         <div>

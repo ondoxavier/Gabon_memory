@@ -34,6 +34,7 @@ async def chat(body: ChatIn, _auth=Depends(guard_ai)):
         user_id=body.userId,
         language_hint=body.language or "auto",
         include_audio=body.includeAudio,
+        balance=body.balance,
     )
 
 

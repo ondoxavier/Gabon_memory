@@ -6,6 +6,7 @@ le tour vocal, sans dupliquer la logique de langue et d'audio.
 
 from __future__ import annotations
 
+import logging
 import re
 
 from pydantic import BaseModel, Field
@@ -17,6 +18,9 @@ from app import ticket_tools
 from app.agent_graph import run_agent
 from app.nlu import classify_request
 from app.deps import want_audio
+from app import fang_demo, personas
+from app.canned_audio import render as render_recorded
+from app.language_rules import resolve_language
 from app.language import (
     FANG_QUICK_REPLIES,
     FANG_THANKS,
@@ -32,8 +36,10 @@ from app.language import (
     vernacular_stub,
 )
 from app.stt_repair import repair_spoken_text
-from app.voice import maybe_tts_b64
+from app.voice import maybe_tts_b64, wav_file_b64
 from app import poc_metrics
+
+logger = logging.getLogger(__name__)
 
 INTRO_FR = (
     "Bonjour. Je suis Ayem, l’assistante Moov Money. "
@@ -100,6 +106,9 @@ class ChatIn(BaseModel):
     language: str = "auto"
     userId: str | None = None
     includeAudio: bool = True
+    # Solde connu du front (socle Next) : l'API ne connaît pas les comptes de production.
+    # Sert aux réponses enregistrées à variable ({solde}).
+    balance: float | None = None
 
 
 class ChatOut(BaseModel):
@@ -123,6 +132,59 @@ class ChatOut(BaseModel):
     escalateReason: str = ""
     escalateAuto: bool = False
     pendingAction: dict | None = None
+    # Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU) : l'UI affiche son avatar.
+    persona: dict | None = None
+
+
+def canned_values(user_id: str | None, balance: float | None = None) -> dict[str, str]:
+    """Valeurs des variables des réponses enregistrées ({solde}…).
+
+    Le solde vient du front quand il le fournit (comptes de production, inconnus
+    de l'API), sinon du compte démo de l'API.
+    """
+    values: dict[str, str] = {}
+    if balance is None:
+        try:
+            summary = mock_accounts.account_summary(user_id)
+        except Exception:  # noqa: BLE001
+            summary = None
+        if summary and summary.get("balance") is not None:
+            balance = float(summary["balance"])
+    if balance is not None:
+        values["solde"] = f"{int(balance):,}".replace(",", " ")
+    return values
+
+
+def _presentation_entry(language: str) -> fang_demo.FangEntry | None:
+    """Fiche de présentation enregistrée du personnage de cette langue, si elle a son fichier."""
+    persona = personas.for_language(language)
+    audio_id = getattr(persona, "presentation_audio_id", "") if persona else ""
+    if not audio_id:
+        return None
+    for entry in fang_demo.entries():
+        if entry.audio_id == audio_id and fang_demo.recorded_wav(entry) is not None:
+            return entry
+    return None
+
+
+def _vernacular_audio(
+    entry: fang_demo.FangEntry, *, include_audio: bool
+) -> tuple[dict, str]:
+    """Prise de cabine si elle existe, synthèse sinon.
+
+    La synthèse n'est qu'un filet : aucun moteur ne prononce correctement une
+    langue vernaculaire, et c'est bien pourquoi on sert un enregistrement.
+    """
+    enabled = want_audio(include_audio)
+    if enabled:
+        wav = fang_demo.recorded_wav(entry)
+        if wav is not None:
+            try:
+                return wav_file_b64(wav), f"{entry.language}-cabine-wav"
+            except OSError as exc:  # noqa: BLE001
+                logger.warning("Prise de cabine illisible (%s), repli TTS: %s", wav, exc)
+    audio = maybe_tts_b64(entry.answer, tts_language(entry.language), enabled=enabled)
+    return audio, f"{entry.language}-demo-canned"
 
 
 def compose_chat(
@@ -132,8 +194,33 @@ def compose_chat(
     user_id: str | None,
     language_hint: str,
     include_audio: bool,
+    balance: float | None = None,
 ) -> ChatOut:
     text = repair_spoken_text(text)
+
+    canned_entry = fang_demo.match_entry(text)
+    if canned_entry is not None:
+        canned = canned_entry.answer
+        native = canned_entry.language
+        cid = conv_store.ensure(conversation_id, user_id)
+        conv_store.append(cid, "user", text, language=native, user_id=user_id)
+        conv_store.append(cid, "assistant", canned, language=native, user_id=user_id)
+        audio, engine = _vernacular_audio(canned_entry, include_audio=include_audio)
+        return _emit(ChatOut(
+            message=canned,
+            spoken=canned,
+            conversationId=cid,
+            # La langue vient de la fiche, pas d'une détection : c'est le corpus qui sait
+            # dans quelle langue il répond (un déclencheur punu n'affiche pas « fang »).
+            language=native,
+            detectedLanguage=native,
+            engine=engine,
+            quickReplies=_quick_replies(native),
+            mock=True,
+            persona=personas.as_payload(personas.for_language(native)),
+            **audio,
+        ))
+
     preferred = None
     summary = mock_accounts.account_summary(user_id)
     if summary:
@@ -142,8 +229,9 @@ def compose_chat(
         text,
         preferred=preferred or (language_hint if language_hint not in ("auto", "") else "fr"),
     )
-    if language_hint in SUPPORTED_LANGS:
-        detected = language_hint  # type: ignore[assignment]
+    # Règle voix : l'indice du client ne fait ni parler AYEM en fang (français
+    # littéral après un tour fang) ni taire OBIANG (question fang avec indice « fr »).
+    detected = resolve_language(text, language_hint, detected)  # type: ignore[assignment]
 
     cid = conv_store.ensure(conversation_id, user_id)
 
@@ -162,12 +250,33 @@ def compose_chat(
                 conversationId=cid,
                 language="fang",
                 detectedLanguage=detected,
+                persona=personas.as_payload(personas.for_language(detected)),
                 engine="vernacular-thanks",
                 quickReplies=_quick_replies("fang"),
                 mock=True,
                 **audio,
             ))
         if is_greeting_only(text):
+            # Règle voix : une salutation seule reçoit la présentation ENREGISTRÉE du
+            # personnage (« Mbolo » → OBIANG, « Marambura » → MOUSSAVOU), elle-même une
+            # salutation, plutôt qu'un texte synthétisé ou muet.
+            presentation = _presentation_entry(detected)
+            if presentation is not None:
+                conv_store.append(cid, "user", text, language=detected, user_id=user_id)
+                conv_store.append(cid, "assistant", presentation.answer, language=detected, user_id=user_id)
+                audio, engine = _vernacular_audio(presentation, include_audio=include_audio)
+                return _emit(ChatOut(
+                    message=presentation.answer,
+                    spoken=presentation.answer,
+                    conversationId=cid,
+                    language=detected,
+                    detectedLanguage=detected,
+                    persona=personas.as_payload(personas.for_language(detected)),
+                    engine=engine,
+                    quickReplies=_quick_replies(detected),
+                    mock=True,
+                    **audio,
+                ))
             vern = vernacular_stub(detected) or ""
             if detected == "fang":
                 vern = INTRO_FANG
@@ -183,6 +292,7 @@ def compose_chat(
                 conversationId=cid,
                 language=out_lang,
                 detectedLanguage=detected,
+                persona=personas.as_payload(personas.for_language(detected)),
                 engine="vernacular-greeting",
                 quickReplies=_quick_replies(out_lang),
                 mock=True,
@@ -311,11 +421,26 @@ def compose_chat(
     )
     if result.get("engine") == "clarify":
         escalate = False
+    steps = list(result.get("steps") or [])
+    audio = None
+    if result.get("engine") == "fang-canned" and want_audio(include_audio):
+        # Lot 1 (data/cabine/lot1) : la réponse enregistrée en cabine prime sur la synthèse.
+        # Les variables ({solde}…) sont prononcées avec la valeur du compte et recollées.
+        audio = render_recorded(
+            str(result.get("canned_doc_id") or ""), canned_values(user_id, balance), "fang"
+        )
+        if audio:
+            steps.append("speak_" + audio["tts_engine"].replace("-", "_").replace("+", "_"))
+            rendered = (audio.pop("text", "") or "").strip()
+            if rendered and "+valeur" in audio["tts_engine"]:
+                # Le texte affiché doit dire ce que l'audio dit (valeur incluse).
+                msg = spoken = rendered
     conv_store.append(cid, "user", text, language=detected, user_id=user_id)
     conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
-    audio = maybe_tts_b64(
-        spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
-    )
+    if audio is None:
+        audio = maybe_tts_b64(
+            spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
+        )
     offers = mock_accounts.list_offers(user_id)[:3]
     cards = [
         {
@@ -350,8 +475,10 @@ def compose_chat(
         sources=result.get("sources") or [],
         engine=result.get("engine") or "langgraph-react",
         approved=bool(result.get("approved", True)),
-        steps=result.get("steps") or [],
+        steps=steps,
         providers_used=result.get("providers_used") or [],
+        # La réponse est cadrée dans la langue détectée (salutation, clôture) : le personnage la porte.
+        persona=personas.as_payload(personas.for_language(detected)),
         quickReplies=quick,
         cards=cards,
         escalate=escalate,

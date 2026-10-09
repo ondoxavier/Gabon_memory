@@ -200,11 +200,30 @@ nav a:hover{transform:translateX(2px)}
 .assist-feedback{display:flex;gap:8px;margin-top:10px}
 .assist-feedback button{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
 .assist-feedback button.on,.assist-feedback button:hover{color:var(--accent);border-color:rgba(255,106,0,.4);background:rgba(255,106,0,.1)}
-.assist-composer{width:100%;margin-top:10px;flex-shrink:0}
+.assist-composer{
+  width:100%;margin-top:10px;flex-shrink:0;align-items:flex-end;
+  border-radius:20px;padding:8px 8px 8px 18px;
+  border:1px solid rgba(255,106,0,.22);
+  background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 94%,#0057b8 6%));
+  box-shadow:0 10px 30px rgba(255,106,0,.12),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:border-color .2s,box-shadow .2s;
+}
+.assist-composer:focus-within{
+  border-color:rgba(255,106,0,.4);
+  box-shadow:0 14px 36px rgba(255,106,0,.18),0 0 0 3px rgba(0,87,184,.14);
+}
+.assist-composer button{
+  flex-shrink:0;width:44px;height:44px;border-radius:14px;
+  box-shadow:0 8px 20px rgba(255,106,0,.28);
+  transition:transform .15s,box-shadow .2s,opacity .15s;
+}
+.assist-composer button:not(:disabled):hover{transform:translateY(-1px)}
+.assist-composer button:not(:disabled):active{transform:scale(.94)}
+.assist-composer button:disabled{opacity:.5;box-shadow:none}
 .composer textarea{
   flex:1;border:0;outline:0;background:transparent;color:var(--text);
   padding:10px 8px;resize:none;font:500 16px/1.35 Nunito,system-ui,sans-serif;
-  max-height:120px;min-height:44px;field-sizing:content
+  max-height:180px;min-height:44px;field-sizing:content
 }
 .assist-cdc{margin-top:auto;padding-top:22px;font-size:12px;color:var(--muted);max-width:440px;line-height:1.45}
 .shell-assist .sidebar .nav-assist{box-shadow:0 0 0 1px rgba(255,106,0,.22),0 8px 24px rgba(255,106,0,.08)}
@@ -943,6 +962,8 @@ nav a:hover{transform:translateX(2px)}
   animation:moov-fade-up .3s ease;
 }
 .assist-lang-badge svg{flex-shrink:0;opacity:.75}
+/* Personnage de la langue natale (OBIANG, MOUSSAVOU) : même anneau que le portrait d'Ayem */
+.persona-avatar img{width:100%;height:100%;display:block}
 .assist-topbar-id{display:flex;align-items:center;gap:12px;min-width:0}
 .assist-topbar-id h1{margin:2px 0 0}
 /* Le texte des bulles ne doit jamais être coupé */
@@ -1165,6 +1186,10 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
 .review-note{padding:14px;border-radius:13px;background:var(--panel2);border:1px solid var(--line)}
 .ticket-description{margin:18px 0 0;padding:16px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
 .ticket-team{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.ticket-detail-actions{display:flex;align-items:center;gap:12px}
+.ticket-lookup{padding:20px;margin-bottom:18px}
+.ticket-lookup .searchbox{width:100%;min-width:0;margin-top:14px}
+.ticket-lookup .state-view{margin-top:14px;padding:16px}
 
 .admin .metric-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 .admin .row select{padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
@@ -1275,3 +1300,66 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
   .notification-list b{display:block;line-height:1.3}
   .notification-list p{margin:4px 0 0;line-height:1.4}
 }
+
+/* ——— Scène des trois visages (Ayem, OBIANG, MOUSSAVOU) ———
+   Celui qui parle occupe l'orbe ; les deux autres attendent en retrait,
+   à demi cachés derrière elle. Un changement de voix est un échange de
+   places : le nouveau glisse derrière l'orbe et s'y révèle en fondu, l'ancien
+   en ressort pour prendre la place libérée. */
+.persona-faces{position:absolute;inset:0;z-index:0;border-radius:50%;overflow:hidden}
+.persona-face{
+  opacity:0;transform:scale(1.08);filter:blur(6px) saturate(.7);
+  transition:opacity .55s cubic-bezier(.22,1,.36,1),transform .75s cubic-bezier(.22,1,.36,1),filter .6s ease;
+}
+.persona-face.is-active{opacity:1;transform:none;filter:none}
+
+.persona-peers{position:absolute;inset:0;z-index:0;pointer-events:none}
+.persona-peer{
+  position:absolute;left:50%;top:50%;
+  height:42%!important;width:auto!important;aspect-ratio:1;
+  box-shadow:0 0 0 2px var(--panel),0 6px 16px rgba(11,31,51,.16);
+  transform:translate(-50%,-50%) scale(.55);opacity:0;filter:grayscale(.3) saturate(.85);
+  transition:transform .8s cubic-bezier(.22,1,.36,1),opacity .55s ease,filter .55s ease;
+}
+.persona-peer--left{transform:translate(-50%,-50%) translate(-136%,30%);opacity:.72}
+.persona-peer--right{transform:translate(-50%,-50%) translate(136%,30%);opacity:.72}
+.persona-peer--active{transition:transform .6s cubic-bezier(.22,1,.36,1),opacity .3s ease,filter .3s ease}
+/* Pendant que l'assistante parle, les visages en retrait s'effacent un peu plus. */
+.assist-orb-wrap:has(.speaking) .persona-peer--left,
+.assist-orb-wrap:has(.speaking) .persona-peer--right{opacity:.5}
+/* Mode texte sur mobile : orbe de 48 px, les visages en retrait restent collés à elle. */
+@media(max-width:820px){
+  .shell-assist .assist-stage--text .persona-peer--left{transform:translate(-50%,-50%) translate(-92%,48%)}
+  .shell-assist .assist-stage--text .persona-peer--right{transform:translate(-50%,-50%) translate(92%,48%)}
+}
+
+/* Nom et portrait de la barre d'en-tête : entrée douce à chaque changement. */
+.ahyeme-name,.persona-name-swap{animation:persona-name-in .5s cubic-bezier(.22,1,.36,1) both}
+.persona-swap{display:inline-flex;border-radius:50%;animation:persona-swap-in .55s cubic-bezier(.22,1,.36,1) both}
+@keyframes persona-name-in{from{opacity:0;transform:translateY(4px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+@keyframes persona-swap-in{from{opacity:0;transform:scale(.82);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+
+/* ——— Notification : lisible, assez longue, se ferme d'un geste ——— */
+.toast{
+  display:flex;align-items:flex-start;gap:12px;overflow:hidden;
+  max-width:min(420px,calc(100vw - 32px));font-size:14px;line-height:1.45;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  animation:toast-in .38s cubic-bezier(.22,1,.36,1) both;
+}
+.toast.is-leaving{animation:toast-out .24s ease forwards}
+.toast-text{flex:1;min-width:0}
+.toast-close{
+  flex-shrink:0;display:grid;place-items:center;width:26px;height:26px;margin:-3px -6px -3px 0;
+  border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;
+  transition:background .2s,color .2s;
+}
+.toast-close:hover,.toast-close:focus-visible{background:var(--panel2);color:var(--text)}
+.toast-progress{
+  position:absolute;left:0;right:0;bottom:0;height:2px;transform-origin:left;
+  background:linear-gradient(90deg,var(--accent),#12a271);opacity:.7;
+  animation:toast-progress var(--toast-ms,6s) linear forwards;
+}
+.toast:hover .toast-progress,.toast:focus-within .toast-progress{animation-play-state:paused}
+@keyframes toast-in{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes toast-out{to{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes toast-progress{from{transform:scaleX(1)}to{transform:scaleX(0)}}

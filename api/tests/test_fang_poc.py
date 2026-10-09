@@ -49,12 +49,13 @@ def test_fang_poc_file_has_demo_script():
     assert any(s.get("expect") == "escalate" for s in obone)
 
 
-def test_coerce_keeps_fang(monkeypatch):
-    monkeypatch.delenv("ELEVENLABS_FANG_VOICE_ID", raising=False)
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+def test_coerce_keeps_fang():
     assert coerce_llm_language("fang") == "fang"
     assert coerce_llm_language("punu") == "fr"
-    assert tts_language("fang") == "fr"
+    # « fang » déclenche la respellisation avant synthèse ; les autres
+    # vernaculaires n'ont pas de corpus et repassent en français.
+    assert tts_language("fang") == "fang"
+    assert tts_language("punu") == "fr"
 
 
 def test_live_prompt_asks_fang_reply():
@@ -68,13 +69,15 @@ def test_live_prompt_asks_fang_reply():
 
 
 def test_greeting_mbolo_replies_in_fang():
+    # Règle voix (8 oct. 2026) : une salutation fang seule reçoit la présentation
+    # enregistrée d'OBIANG, elle-même une salutation, avec son fichier.
     out = _chat("Mbolo")
     assert out.detectedLanguage == "fang"
     assert out.language == "fang"
-    assert out.engine == "vernacular-greeting"
-    assert "Ayem" in out.message
+    assert out.engine == "fang-demo-canned"
+    assert out.persona and out.persona["id"] == "obiang"
     assert out.message.startswith("Mbolo")
-    assert INTRO_FANG[:20] in out.message
+    assert "OBIANG" in out.message
 
 
 def test_222_serves_validated_fang():

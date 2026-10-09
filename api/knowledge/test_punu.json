@@ -1,0 +1,14 @@
+[
+  {
+    "audio_id": "moussavou_presentation",
+    "title": "Présentation de Moussavou",
+    "tags": "moussavou personnage presentation punu yipunu marambura moov money",
+    "source_type": "personnage",
+    "question_fr": "Qui est le personnage qui parle yipunu ?",
+    "question_en": "Who is the character speaking Yipunu?",
+    "question_fang": "Marambura Moussavou",
+    "content_fr": "Bonjour, je suis MOUSSAVOU, je réponds à toutes vos questions sur Moov Money.",
+    "content_en": "Hello, I am MOUSSAVOU, I answer all your questions about Moov Money.",
+    "content_fang": "Du ma rambuga, mè dine diami MOUSSAVOU. Nu dú wawulu bi tonu biotsu o Moov Money"
+  }
+]

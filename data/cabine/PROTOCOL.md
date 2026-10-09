@@ -4,7 +4,7 @@
 
 - WAV PCM, **16 kHz**, **mono**, 16-bit (`s16le`)
 - Un énoncé = un fichier = `audio_id` du manifeste
-- Au moins **2 locuteurs** (speaker_a, speaker_b), mixte hommes / femmes
+- Au moins **2 locuteurs** clients, mixte hommes / femmes ; sources déposées sous `wav/speaker_a/` (questions) et `wav/reppnse_a/` (réponses d’Ayem)
 - Cabine calme, micro à 15–20 cm, pas de musique de fond
 
 ## Lecture
@@ -18,7 +18,7 @@
 
 ## Interdit
 
-- Synthèse Gemini / ElevenLabs FR comme « maître » pour le STT fang
+- Une synthèse FR comme « maître » pour le STT fang
 - Enregistrer deux phrases dans un même WAV
 - Inventer un tarif ou un code secret
 
@@ -27,4 +27,4 @@
 1. `python3 scripts/voice_fang/validate_wavs.py --split gold`
 2. Clone TTS **sur ces WAV** (voix Ayem), hors POC
 3. Adapter Whisper sur **vrai audio + transcripts** ; l’audio TTS cloné n’est qu’une **augmentation**
-4. Poser les checkpoints via `ELEVENLABS_FANG_VOICE_ID` / `FANG_STT_MODEL` (voir `api/.env.example`)
+4. Poser le checkpoint via `FANG_STT_MODEL` (voir `api/.env.example`)

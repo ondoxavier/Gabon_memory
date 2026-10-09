@@ -49,6 +49,15 @@ docs/.pptx-assets/
 
 # Cabine TTS/STT : WAV locuteurs et recettes locales (le manifeste texte est versionné)
 data/cabine/wav/**/*.wav
+# Prises brutes sorties du dictaphone, avant conversion vers data/cabine/wav/
+audio/
+# Voix de lecture : les 11 prises retouchées servies au client SONT versionnées,
+# sous api/data/ pour entrer dans l'image Docker (Railway construit depuis le
+# dépôt, il n'y a pas d'autre chemin). 2,7 Mo, voix de l'auteur du projet, qui
+# consent pour lui-même. La règle d'exclusion reste pour la campagne de cabine
+# ci-dessus : ce sont des centaines de fichiers et des voix de tiers.
+# Un éventuel dossier de travail à la racine reste, lui, hors du dépôt.
+/data/ayem_voix/
 data/cabine/synth/
 data/cabine/whisper_train.jsonl
 data/cabine/tts_clone_recipe.json
@@ -57,3 +66,4 @@ data/cabine/whisper_adapt_recipe.json
 # Cabine : archives et fichiers système
 data/cabine/lot1.zip
 .DS_Store
+web/public/test-audio/

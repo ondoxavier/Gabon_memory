@@ -25,7 +25,12 @@ import {
   repairSpokenText,
 } from "../lib/speech-repair";
 import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
-import AhyemeAvatar from "./AhyemeAvatar";
+import { contextualSuggestions } from "../lib/chat-suggestions";
+import PersonaAvatar from "./PersonaAvatar";
+import { PersonaFaces, PersonaPeers } from "./PersonaStage";
+import { toUserNotice } from "../lib/user-notice";
+import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
+import { AYEM_FALLBACK_CLIPS, browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -55,6 +60,8 @@ type Msg = {
   quickReplies?: string[];
   escalate?: boolean;
   escalateReason?: string;
+  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu). */
+  persona?: Persona | null;
 };
 
 type HistoryItem = {
@@ -117,6 +124,9 @@ function moneyContext(action: PendingMoneyAction) {
   return { type: "transfer" as const, amount: action.amount, recipient: action.recipient || "" };
 }
 
+/** Langues que le moteur de transcription sait viser explicitement. */
+const SPOKEN_LANGS = new Set(["fr", "en", "fang"]);
+
 /** Langues natales reconnues — libellés affichés au client. */
 const VERNACULAR_LABELS: Record<string, string> = {
   fang: "fang",
@@ -154,6 +164,8 @@ const TICKET_STATUS_FR: Record<string, string> = {
 
 type Props = {
   notify: (s: string) => void;
+  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU) ou null pour Ayem. */
+  onPersona?: (persona: Persona | null) => void;
 };
 
 type Recognition = {
@@ -172,7 +184,7 @@ type Recognition = {
 type VoiceMode = "live" | "turn";
 
 /** Expérience assistant Moov — Live bidirectionnel par défaut ; tour Whisper seulement si l’API force turn. */
-export default function AssistantStage({ notify }: Props) {
+export default function AssistantStage({ notify, onPersona }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [message, setMessage] = useState("");
   const [conversationId, setConversationId] = useState<string>();
@@ -185,9 +197,18 @@ export default function AssistantStage({ notify }: Props) {
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [status, setStatus] = useState("Touchez la bulle pour démarrer le Live");
+  const [status, setStatus] = useState("Touchez la bulle pour démarrer la conversation");
   /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
+  /** D'où vient la voix réellement entendue (prise de cabine, synthèse, repli
+   *  navigateur). Information de diagnostic : elle va dans la console, pas à l'écran. */
+  const noteVoiceSource = (source: string) => {
+    console.info(`[voix] ${source}`);
+  };
+  /** Personnage de la dernière réponse en langue natale : son visage prend l'orbe. */
+  const [activePersona, setActivePersona] = useState<Persona | null>(null);
+  /** Miroir de `activePersona` pour les rappels Live, qui ne voient pas l'état courant. */
+  const activePersonaRef = useRef<Persona | null>(null);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -212,15 +233,30 @@ export default function AssistantStage({ notify }: Props) {
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
+  /** Personnage annoncé par l'API pour le tour Live en cours (réponse enregistrée). */
+  const livePersonaRef = useRef<Persona | null>(null);
+  /** Langue parlée telle que l'API l'a reconnue, pour la prise vocale suivante.
+   *  Whisper n'a qu'une amorce fang si on la lui demande : envoyer « fr » par
+   *  défaut condamnait toute reconnaissance du fang au micro. */
+  const spokenLangRef = useRef<"fr" | "en" | "fang">("fr");
+  const rememberSpokenLang = (lang?: string) => {
+    if (lang && SPOKEN_LANGS.has(lang)) {
+      spokenLangRef.current = lang as "fr" | "en" | "fang";
+    }
+  };
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
   /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
   const liveTokenRef = useRef<string>("");
   const liveStartingRef = useRef(false);
   const liveUserIdRef = useRef("");
+  /** Solde du socle au moment du statut, transmis au Live. */
+  const liveBalanceRef = useRef<number | undefined>(undefined);
   /** true seulement si le health FastAPI impose le mode tour. */
   const forceTurnRef = useRef(false);
   const ticketSigRef = useRef<string | null>(null);
+  /** Dernier message utilisateur envoyé, pour détecter l'intention et calculer des suggestions contextuelles. */
+  const lastUserTextRef = useRef("");
   const escalateInFlight = useRef(false);
   const skipAssistantRefusalRef = useRef(false);
   const requestAgentRef = useRef<(reason?: string, opts?: { replaceLastAssistant?: boolean; summary?: string }) => Promise<void>>(
@@ -230,6 +266,13 @@ export default function AssistantStage({ notify }: Props) {
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
+
+  // Le personnage remonte à l'app (barre d'en-tête) et retombe sur Ayem quand la scène se ferme.
+  useEffect(() => {
+    activePersonaRef.current = activePersona;
+    onPersona?.(activePersona);
+    return () => onPersona?.(null);
+  }, [activePersona, onPersona]);
 
   useEffect(() => {
     let cancelled = false;
@@ -346,12 +389,13 @@ export default function AssistantStage({ notify }: Props) {
       apiBaseRef.current,
       liveTokenRef.current || undefined,
       liveUserIdRef.current || undefined,
+      liveBalanceRef.current,
     );
     liveRef.current = session;
     setLiveActive(true);
     setListening(true);
     setVoiceMode("live");
-    setStatus("Live — connexion…");
+    setStatus("Connexion…");
     liveUserPartial.current = "";
     liveAssistantPartial.current = "";
 
@@ -359,7 +403,7 @@ export default function AssistantStage({ notify }: Props) {
       await session.start("fr", {
         onReady: () => {
           setBackendOnline(true);
-          setStatus("Live — micro ouvert, parlez (pas de coupure à 3 s)");
+          setStatus("Je vous écoute, parlez librement");
           setListening(true);
         },
         onLevel: (level: number) => {
@@ -370,7 +414,7 @@ export default function AssistantStage({ notify }: Props) {
             !liveUserPartial.current &&
             !liveAssistantPartial.current
           ) {
-            setStatus(`Live — j’entends… ${Math.round(level * 100)} %`);
+            setStatus("Je vous entends…");
           }
         },
         onSpeaking: (isSpeaking: boolean) => {
@@ -397,11 +441,25 @@ export default function AssistantStage({ notify }: Props) {
               liveAssistantPartial.current,
               text,
             );
-            setStatus(`Ayem : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            setStatus(`${personaName(activePersonaRef.current)} : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
           }
         },
-        onLanguage: (_lang: string, label: string) => {
-          setDetectedLang(label);
+        onLanguage: (lang: string, label: string) => {
+          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu,
+          // Ayem dès que le client repasse au français ou à l'anglais.
+          const persona = personaForLanguage(lang);
+          livePersonaRef.current = persona;
+          setActivePersona(persona);
+          setDetectedLang(VERNACULAR_LABELS[lang] ? label : "");
+          rememberSpokenLang(lang);
+        },
+        onPersona: (raw) => {
+          // Réponse enregistrée servie par l'API pendant le Live : le personnage prend l'orbe
+          // et signera la bulle du tour ; null quand Ayem reprend en français.
+          const persona = asPersona(raw);
+          livePersonaRef.current = persona;
+          setActivePersona(persona);
+          if (!persona) setDetectedLang("");
         },
         onNotice: (msg: string) => {
           notify(msg);
@@ -431,10 +489,12 @@ export default function AssistantStage({ notify }: Props) {
           liveAssistantPartial.current = "";
           const takeCharge = looksLikeHandoff(user) || skipAssistantRefusalRef.current;
           const hideRefusal = takeCharge && looksLikeCapabilityRefusal(assistant);
+          const persona = livePersonaRef.current;
+          livePersonaRef.current = null;
           setMessages((old) => {
             const next = [...old];
             if (user) next.push({ role: "user", text: user, mode: "live" });
-            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live" });
+            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live", persona });
             return next;
           });
           if (takeCharge) {
@@ -469,9 +529,9 @@ export default function AssistantStage({ notify }: Props) {
           notify(msg);
           void (async () => {
             await stopLive();
-            // Fallback produit : mode tour (voix femme ElevenLabs / Gemini Aoede).
+            // Fallback produit : mode tour (voix femme Gemini Aoede).
             setVoiceMode("turn");
-            setStatus("Live indisponible — mode tour (voix Ayem)");
+            setStatus("Touchez la bulle pour parler");
           })();
         },
         onDebug: (msg: string) => {
@@ -497,11 +557,11 @@ export default function AssistantStage({ notify }: Props) {
       // Micro / geste utilisateur : rester en Live, demander un tap.
       if (name === "NotAllowedError" || /permission|micro|NotAllowed/i.test(msg)) {
         setVoiceMode("live");
-        setStatus("Touchez la bulle pour autoriser le micro Live");
+        setStatus("Touchez la bulle pour autoriser le micro");
         return;
       }
       setVoiceMode("turn");
-      setStatus("Mode tour — touchez la bulle pour parler (voix Ayem)");
+      setStatus("Touchez la bulle pour parler");
     } finally {
       liveStartingRef.current = false;
     }
@@ -521,11 +581,13 @@ export default function AssistantStage({ notify }: Props) {
           api_url?: string;
           live_token?: string;
           userId?: string;
+          balance?: number;
         };
         if (cancelled) return;
         if (data.api_url) apiBaseRef.current = data.api_url.replace(/\/$/, "");
         if (data.live_token) liveTokenRef.current = data.live_token;
         if (data.userId) liveUserIdRef.current = data.userId;
+        liveBalanceRef.current = typeof data.balance === "number" ? data.balance : undefined;
         setBackendOnline(Boolean(data.online));
         // Live par défaut dès que l’API est joignable ; turn seulement si forcé.
         const forcedTurn = data.online === true && data.voice_mode === "turn";
@@ -536,7 +598,7 @@ export default function AssistantStage({ notify }: Props) {
         // suspendu → aucun audio n’est envoyé (symptôme « je parle, rien »).
         setStatus(
           mode === "live"
-            ? "Touchez la bulle pour démarrer le Live (micro)"
+            ? "Touchez la bulle pour démarrer la conversation"
             : "Touchez la bulle pour parler",
         );
       } catch {
@@ -544,7 +606,7 @@ export default function AssistantStage({ notify }: Props) {
           setBackendOnline(false);
           forceTurnRef.current = false;
           setVoiceMode("live");
-          setStatus("API hors ligne — Live dès que l’API répond");
+          setStatus("Connexion en cours, un instant…");
         }
       }
     })();
@@ -560,11 +622,37 @@ export default function AssistantStage({ notify }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const playServerAudio = (b64: string, mime: string, fallbackText: string) => {
-    if (!b64) {
+  const playServerAudio = (
+    b64: string,
+    mime: string,
+    fallbackText: string,
+    ttsEngine?: string,
+    mayUseBrowser = true,
+  ) => {
+    // Règle voix : une réponse d'OBIANG ou de MOUSSAVOU n'est jamais lue par une
+    // voix française du navigateur ; sans fichier audio, le texte reste affiché.
+    const fallback = (reason: string) => {
+      if (!mayUseBrowser) {
+        // Jamais muet : Ayem signale (en français) que la réponse native est à l'écran.
+        noteVoiceSource(`${reason} — réponse native affichée, Ayem le signale`);
+        playClip(AYEM_FALLBACK_CLIPS.screen);
+        return;
+      }
+      noteVoiceSource(`voix du navigateur — ${reason}`);
       speakBrowser(fallbackText);
+    };
+    if (!b64) {
+      fallback("l’API n’a renvoyé aucun son");
       return;
     }
+    // Prises humaines : cabine du corpus de démonstration (`*cabine-wav`) et lot 1
+    // (`fang-recorded`, avec ou sans valeur recollée). Tout le reste est synthétisé.
+    const recorded = /cabine-wav|fang-recorded|fang-synth/.test(ttsEngine || "");
+    noteVoiceSource(
+      recorded
+        ? `prise de cabine (voix enregistrée${ttsEngine?.includes("+valeur") ? ", valeur recollée" : ""})`
+        : `voix de synthèse (${ttsEngine || "inconnue"})`,
+    );
     stopAudio();
     const url = `data:${mime || "audio/wav"};base64,${b64}`;
     const audio = new Audio(url);
@@ -580,16 +668,44 @@ export default function AssistantStage({ notify }: Props) {
     };
     audio.onerror = () => {
       audioRef.current = null;
-      speakBrowser(fallbackText);
+      fallback("le son de l’API n’a pas pu être lu");
     };
-    void audio.play().catch(() => speakBrowser(fallbackText));
+    void audio.play().catch(() => {
+      fallback("lecture refusée par le navigateur");
+    });
+  };
+
+  // Phrase enregistrée par la voix d'Ayem : le tout dernier recours, jamais de silence.
+  const playClip = (url: string) => {
+    stopAudio();
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onplay = () => setSpeaking(true);
+    audio.onended = () => {
+      setSpeaking(false);
+      audioRef.current = null;
+      setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
+    };
+    void audio.play().catch(() => setSpeaking(false));
   };
 
   const speakBrowser = (text: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    if (typeof window === "undefined" || !window.speechSynthesis) {
+      playClip(AYEM_FALLBACK_CLIPS.screen);
+      return;
+    }
     stopAudio();
+    // Ayem a toujours une voix de femme : sans voix féminine, sa phrase enregistrée.
+    const picked = pickAyemVoice(window.speechSynthesis.getVoices());
+    if (!picked) {
+      noteVoiceSource("aucune voix féminine dans ce navigateur — Ayem signale la réponse à l'écran");
+      playClip(AYEM_FALLBACK_CLIPS.screen);
+      return;
+    }
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "fr-FR";
+    u.voice = picked.voice;
+    u.lang = picked.voice.lang || "fr-FR";
+    u.pitch = picked.pitch;
     u.rate = 1.02;
     u.onstart = () => {
       setSpeaking(true);
@@ -615,14 +731,24 @@ export default function AssistantStage({ notify }: Props) {
     escalateReason?: string;
     escalateAuto?: boolean;
     detectedLanguage?: string;
+    tts_engine?: string;
     pendingAction?: PendingMoneyAction | null;
+    persona?: unknown;
   }) => {
     if (payload.conversationId) setConversationId(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
-    if (vern) setDetectedLang(vern);
+    // Le badge suit la réponse courante : il disparaît quand on repasse au français.
+    setDetectedLang(vern || "");
+    const persona = resolvePersona(payload.persona, payload.detectedLanguage);
+    setActivePersona(persona);
+    rememberSpokenLang(payload.detectedLanguage);
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
-    if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
+    // Priorité à l'intention détectée côté client (garantit des suggestions qui
+    // varient réellement avec la conversation) ; à défaut, on garde celles du backend.
+    const detected = contextualSuggestions(lastUserTextRef.current, reply);
+    if (detected.length) setQuickReplies(detected);
+    else if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
     if (payload.escalateAuto) {
       setPendingEscalate(null);
     } else if (payload.escalate) {
@@ -645,6 +771,7 @@ export default function AssistantStage({ notify }: Props) {
         quickReplies: payload.quickReplies || [],
         escalate: Boolean(payload.escalate) && !payload.escalateAuto,
         escalateReason: payload.escalateReason,
+        persona,
       },
     ]);
     if (payload.escalateAuto) {
@@ -652,7 +779,13 @@ export default function AssistantStage({ notify }: Props) {
     }
     const liveStillOn = Boolean(liveRef.current?.isActive);
     if (!textMode && !liveStillOn) {
-      playServerAudio(payload.audio_base64 || "", payload.audio_mime || "", spoken);
+      playServerAudio(
+        payload.audio_base64 || "",
+        payload.audio_mime || "",
+        spoken,
+        payload.tts_engine,
+        browserMaySpeak(payload.detectedLanguage, Boolean(persona)),
+      );
     } else if (textMode) {
       setStatus("Écrivez votre question");
     } else {
@@ -801,9 +934,11 @@ export default function AssistantStage({ notify }: Props) {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Service indisponible.");
+      lastUserTextRef.current = prompt;
       applyReply(payload);
     } catch (error) {
-      const err = error instanceof Error ? error.message : "Une erreur est survenue.";
+      console.info("[assistant] échec de la réponse :", error);
+      const err = toUserNotice(error);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
     } finally {
@@ -888,12 +1023,12 @@ export default function AssistantStage({ notify }: Props) {
     sendingRef.current = true;
     stopAudio();
     setLoading(true);
-    setStatus("Whisper + contrôle LangGraph…");
+    setStatus("Je réfléchis…");
     setMessages((old) => [...old, { role: "user", text: "🎤 Message vocal…", mode: "voice" }]);
     try {
       const form = new FormData();
       form.append("file", blob, "audio.webm");
-      form.append("language", "fr");
+      form.append("language", spokenLangRef.current);
       if (conversationId) form.append("conversationId", conversationId);
       form.append("includeAudio", "true");
       const response = await fetch("/api/voice", { method: "POST", body: form });
@@ -909,12 +1044,15 @@ export default function AssistantStage({ notify }: Props) {
           return copy;
         });
       }
+      lastUserTextRef.current = payload.transcript || lastUserTextRef.current;
       applyReply(payload);
     } catch (error) {
-      const err = error instanceof Error ? error.message : "Erreur vocale.";
+      console.info("[voix] échec du tour vocal :", error);
+      const err = toUserNotice(error);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus("Touchez la bulle pour parler");
       notify(err);
+      if (!textMode) playClip(AYEM_FALLBACK_CLIPS.repeat);  // jamais un échec muet
     } finally {
       setLoading(false);
       sendingRef.current = false;
@@ -970,9 +1108,9 @@ export default function AssistantStage({ notify }: Props) {
       };
       recorder.start();
       setListening(true);
-      setStatus("J’écoute (Whisper)… retouchez pour envoyer");
+      setStatus("Je vous écoute… touchez la bulle pour envoyer");
     } catch {
-      notify("Micro inaccessible — bascule navigateur STT.");
+      notify("Micro inaccessible. Nous utilisons la reconnaissance vocale de votre navigateur.");
       setUseWhisper(false);
       startBrowserVoice();
     }
@@ -1053,7 +1191,7 @@ export default function AssistantStage({ notify }: Props) {
       if (voiceMode === "live") {
         void startLive();
       } else {
-        setStatus("Touchez la bulle pour parler (mode tour)");
+        setStatus("Touchez la bulle pour parler");
       }
       return;
     }
@@ -1146,7 +1284,7 @@ export default function AssistantStage({ notify }: Props) {
     const el = composerRef.current;
     if (!el || !textMode) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(180, Math.max(44, el.scrollHeight))}px`;
   }, [message, textMode]);
 
   useEffect(() => {
@@ -1180,6 +1318,7 @@ export default function AssistantStage({ notify }: Props) {
             style={{ ["--assist-level" as string]: liveActive || listening ? micLevel.toFixed(3) : "0" }}
           >
             <span className="assist-orb-halo" aria-hidden />
+            <PersonaPeers active={activePersona} />
             <span className="assist-orb-ring" aria-hidden />
             <button
               type="button"
@@ -1194,10 +1333,10 @@ export default function AssistantStage({ notify }: Props) {
                     ? "Arrêter l’audio"
                     : listening
                       ? "Envoyer la dictée"
-                      : "Parler à Ayem"
+                      : `Parler à ${personaName(activePersona)}`
               }
             >
-              <AhyemeAvatar size={210} className="assist-orb-face" priority />
+              <PersonaFaces active={activePersona} size={210} />
               <span className="assist-orb-veil" aria-hidden />
               <span className="assist-eq" aria-hidden>
                 <i />
@@ -1213,16 +1352,19 @@ export default function AssistantStage({ notify }: Props) {
 
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
-              <span className="ahyeme-name">Ayem</span>
-              <span className="ahyeme-tag">Assistante virtuelle · Moov Money</span>
+              <span className="ahyeme-name" key={activePersona?.id || "ayem"}>{personaName(activePersona)}</span>
+              <span className="ahyeme-tag">
+                {activePersona ? `Vous répond en ${activePersona.label} · Moov Money` : "Assistante virtuelle · Moov Money"}
+              </span>
             </p>
             <p className="assist-status" key={status}>
               {status}
             </p>
-            {detectedLang && (
+            {/* Le personnage dit déjà la langue ; le badge ne reste que pour les
+                langues reconnues sans personnage (ikota, myènè). */}
+            {detectedLang && !activePersona && (
               <p className="assist-lang-badge" key={detectedLang}>
-                <Languages size={13} aria-hidden /> {detectedLang} reconnu
-                {detectedLang === "fang" ? " · réponse en fang" : " · réponse en français"}
+                <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
               </p>
             )}
             {liveActive && (
@@ -1254,7 +1396,7 @@ export default function AssistantStage({ notify }: Props) {
                   liveActive
                     ? "Live — parlez librement"
                     : voiceMode === "live"
-                      ? "Touchez la bulle pour démarrer le Live"
+                      ? "Touchez la bulle pour démarrer la conversation"
                       : "Mode tour — touchez la bulle pour parler",
                 );
             }}
@@ -1398,12 +1540,13 @@ export default function AssistantStage({ notify }: Props) {
       <div className="assist-chat" aria-live="polite">
         {messages.length === 0 && (
           <div className="assist-row assistant">
-            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble">
               Bonjour. Je suis Ayem, l’assistante Moov Money.
               Je vous aide sur votre identité et Moov Money : solde, envois, retraits
-              et factures (démo). Confirmation uniquement via *555# — jamais de PIN ici.
-              Français, anglais, fang (corpus validé).
+              et factures (démo). Confirmation uniquement via *555#, jamais de code PIN ici.
+              Je vous réponds en français ou en anglais ; OBIANG prend le relais en fang
+              et MOUSSAVOU en yipunu.
             </div>
           </div>
         )}
@@ -1411,7 +1554,7 @@ export default function AssistantStage({ notify }: Props) {
           const absoluteIndex = chatStart + offset;
           return (
             <div key={`${m.role}-${absoluteIndex}`} className={`assist-row ${m.role}`}>
-              {m.role === "assistant" && <AhyemeAvatar size={30} className="assist-row-avatar" />}
+              {m.role === "assistant" && <PersonaAvatar persona={m.persona} size={30} className="assist-row-avatar" />}
               <div className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
               <p className="assist-bubble-text">{m.text}</p>
               {!!m.cards?.length && (
@@ -1482,12 +1625,12 @@ export default function AssistantStage({ notify }: Props) {
         })}
         {loading && (
           <div className="assist-row assistant">
-            <AhyemeAvatar size={30} className="assist-row-avatar" />
+            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble typing">
               <i />
               <i />
               <i />
-              <span>Ayem réfléchit…</span>
+              <span>{personaName(activePersona)} réfléchit…</span>
             </div>
           </div>
         )}
@@ -1529,7 +1672,7 @@ export default function AssistantStage({ notify }: Props) {
                   void send();
                 }
               }}
-              placeholder="Écrivez à Ayem…"
+              placeholder={`Écrivez à ${personaName(activePersona)}…`}
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
               <Send size={18} />

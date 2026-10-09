@@ -20,3 +20,20 @@
 - Pages non branchées → `ComingSoonBarrier`.
 - Auth démo : mot de passe d’accès (`DEMO_ACCESS_PASSWORD`) + OTP (jamais affiché dans l’UI) + numéros sandbox.
 - Skills : `.cursor/skills/moov-assist-dev`, `moov-cdc-scope`, etc. (à relire après déplacement des chemins).
+
+## Règles voix (non négociables)
+
+Validées par Christian Beyeme le 8 octobre 2026. Elles valent pour les trois modes (texte, tour vocal Whisper, Live Gemini), en `teste` comme en production.
+
+1. **OBIANG répond en fang avec un fichier audio.** Corpus de démonstration (`api/data/ayem_voix/`) ou lot 1 (`api/data/cabine/wav/ayem_fang/`). Jamais de synthèse à la volée quand le fichier existe ; une valeur recollée (solde) inconnue ou imprononçable devient un court silence, la valeur reste écrite.
+2. **MOUSSAVOU répond en yipunu** (personnage et avatar), avec son fichier dès qu'il existe.
+3. **AYEM répond strictement en français** dès que la phrase est du français littéral, quel que soit l'indice de langue envoyé par le client (même juste après un tour en fang). Un indice « fr » ne fait jamais taire OBIANG. Source unique : `api/app/language_rules.py` (`is_literal_french`, `resolve_language`).
+4. **AYEM a toujours une voix de femme d'Afrique centrale.** Ordre : voix conçue Gemini « Ayem Gabon », clone ElevenLabs gabonais, voix préconstruite féminine guidée (`AYEM_VOICE_FR`). Toute voix masculine configurée est refusée (`FEMALE_PREBUILT_VOICES`). Repli du navigateur : voix française féminine uniquement (`web/lib/browser-voice.ts`), jamais pour une réponse fang ou yipunu.
+5. **Les fichiers servis vivent sous `api/`** (l'image Railway ne contient que ce dossier), en WAV PCM mono lisible ; après toute nouvelle prise, relancer `scripts/lot1_bundle_api.py`.
+
+Contrôles automatiques :
+
+- `api/tests/test_voice_rules.py` (hors ligne, CI à chaque push : job « API et règles voix ») ;
+- `api/scripts/check_voice_rules.py --api <url>` sur l'API déployée (CI sur `teste` et après chaque déploiement ; secrets `ASSISTANT_API_KEY` et `SESSION_SECRET`).
+
+Toute modification de la chaîne voix ou toute fusion doit laisser ces deux contrôles au vert.

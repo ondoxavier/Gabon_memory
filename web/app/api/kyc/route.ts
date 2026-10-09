@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { PendingUpload } from "@prisma/client";
 import { getKycApplication, submitKyc } from "../../../lib/server/kyc";
 import { authenticatedUser } from "../../../lib/server/auth";
 import { db, hasDatabase } from "../../../lib/server/db";
@@ -25,8 +26,8 @@ export async function POST(request: NextRequest) {
     if (hasDatabase()) {
       const ids = [input.identityUploadId, input.addressUploadId].filter(Boolean) as string[];
       const uploads = await db().pendingUpload.findMany({ where: { id: { in: ids }, userId: user.id, consumedAt: null } });
-      const identity = uploads.find((item) => item.kind === "identity" && item.id === input.identityUploadId);
-      const address = uploads.find((item) => item.kind === "address" && item.id === input.addressUploadId);
+      const identity = uploads.find((item: PendingUpload) => item.kind === "identity" && item.id === input.identityUploadId);
+      const address = uploads.find((item: PendingUpload) => item.kind === "address" && item.id === input.addressUploadId);
       if (!identity || !address || identity.sha256 !== input.sha256 || address.sha256 !== input.addressSha256) {
         throw new DomainError("Les documents ne correspondent pas à la session en cours.");
       }

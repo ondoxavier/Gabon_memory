@@ -78,7 +78,7 @@ LOCUTEURS_DEFAUT = {"fang": ["f01"], "punu": ["p01"]}
 
 REP_FIELDS = [
     "faq_id", "priorite", "perimetre", "langue", "categorie", "question_fr", "reponse_fr",
-    "question_natif_ref", "texte_natif", "prononciation_practical", "statut_texte",
+    "question_natif_ref", "texte_natif", "prononciation_practical", "decoupage", "statut_texte",
     "reperes_lexique", "validateur", "date_validation",
     "audio_id", "wav_relpath", "speaker_id", "date_enregistrement", "statut_audio",
     "lien_audio", "notes",

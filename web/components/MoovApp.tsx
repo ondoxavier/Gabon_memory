@@ -12,7 +12,9 @@ import ComingSoonBarrier from "./ComingSoonBarrier";
 import AssistantStage from "./AssistantStage";
 import PwaRegister from "./PwaRegister";
 import MoovLogo from "./MoovLogo";
-import AhyemeAvatar from "./AhyemeAvatar";
+import PersonaAvatar from "./PersonaAvatar";
+import { Toast, useToast } from "./Toast";
+import { personaName, type Persona } from "../lib/personas";
 import InstallPrompt from "./InstallPrompt";
 import HomeModule from "./modules/HomeModule";
 import PaymentsModule from "./modules/PaymentsModule";
@@ -52,18 +54,17 @@ type SessionUser = {
 export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   const router = useRouter();
   const [menu, setMenu] = useState(false);
-  const [toast, setToast] = useState("");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [unread, setUnread] = useState(0);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  /** Personnage annoncé par la scène assistant : son visage et son nom prennent la barre d'en-tête. */
+  const [persona, setPersona] = useState<Persona | null>(null);
 
-  const notify = useCallback((text: string) => {
-    setToast(text);
-    window.setTimeout(() => setToast(""), 2600);
-  }, []);
+  const { toast, notify, dismiss: dismissToast, pause: pauseToast, resume: resumeToast } = useToast();
+  const toastNode = <Toast toast={toast} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} />;
 
   const refreshSession = useCallback(async () => {
     const result = await api.get<{ authenticated: boolean; user?: { id: string; displayName?: string; phone?: string; initials?: string; locale?: string } }>(
@@ -203,7 +204,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             </Suspense>
           </div>
         </main>
-        {toast && <div className="toast">{toast}</div>}
+        {toastNode}
       </div>
     );
   }
@@ -307,10 +308,12 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <Menu />
             </button>
             <div className="assist-topbar-id">
-              <AhyemeAvatar size={40} ring />
+              <span className="persona-swap" key={persona?.id || "ayem"}>
+                <PersonaAvatar persona={persona} size={40} ring />
+              </span>
               <div>
                 <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
-                <h1 className="ahyeme-title">Ayem</h1>
+                <h1 className="ahyeme-title persona-name-swap" key={persona?.id || "ayem"}>{personaName(persona)}</h1>
               </div>
             </div>
             <div className="header-actions">
@@ -327,7 +330,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           </header>
         )}
         <div className={`content ${assistFocus ? "assist-focus" : ""}`}>
-          {wrapScreen(initialScreen, renderScreen(initialScreen, notify, user, setUnread))}
+          {wrapScreen(initialScreen, renderScreen(initialScreen, notify, user, setUnread, setPersona))}
         </div>
       </main>
       {showShell && (
@@ -350,22 +353,35 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           </button>
         </nav>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toastNode}
     </div>
   );
 }
 
+const COMING_SOON_COPY: Record<string, { title: string; detail: ReactNode; status: string }> = {};
+
 function wrapScreen(screen: string, node: ReactNode) {
   if (screenAccess(screen) !== "coming_soon") return node;
-  return <ComingSoonBarrier title="Bientôt disponible">{node}</ComingSoonBarrier>;
+  const copy = COMING_SOON_COPY[screen];
+  return (
+    <ComingSoonBarrier title={copy?.title ?? "Bientôt disponible"} detail={copy?.detail} status={copy?.status}>
+      {node}
+    </ComingSoonBarrier>
+  );
 }
 
-function renderScreen(screen: string, notify: (message: string) => void, user: SessionUser, setUnread: (count: number) => void) {
+function renderScreen(
+  screen: string,
+  notify: (message: string) => void,
+  user: SessionUser,
+  setUnread: (count: number) => void,
+  onPersona: (persona: Persona | null) => void,
+) {
   switch (screen) {
     case "auth":
       return <AuthWorkflow notify={notify} />;
     case "assistant":
-      return <AssistantStage notify={notify} />;
+      return <AssistantStage notify={notify} onPersona={onPersona} />;
     case "payments":
       return <PaymentsModule notify={notify} />;
     case "support":

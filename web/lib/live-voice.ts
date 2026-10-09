@@ -8,6 +8,8 @@ export type LiveVoiceHandlers = {
   onTranscript?: (role: LiveTranscriptRole, text: string) => void;
   /** Langue natale reconnue dans la parole du client (fang, punu, bakota, myene). */
   onLanguage?: (lang: string, label: string) => void;
+  /** Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU) ; null = Ayem. */
+  onPersona?: (persona: Record<string, unknown> | null) => void;
   onTurnComplete?: () => void;
   onSpeaking?: (speaking: boolean) => void;
   onInterrupted?: () => void;
@@ -206,11 +208,14 @@ export class LiveVoiceSession {
   private readonly apiBase?: string;
   private readonly accessToken?: string;
   private readonly userId?: string;
+  /** Solde connu du socle, transmis à l'API au démarrage (réponses enregistrées à variable). */
+  private readonly balance?: number;
 
-  constructor(apiBase?: string, accessToken?: string, userId?: string) {
+  constructor(apiBase?: string, accessToken?: string, userId?: string, balance?: number) {
     this.apiBase = apiBase?.replace(/\/$/, "") || undefined;
     this.accessToken = accessToken || undefined;
     this.userId = userId || undefined;
+    this.balance = typeof balance === "number" ? balance : undefined;
   }
 
   get isActive() {
@@ -274,7 +279,7 @@ export class LiveVoiceSession {
 
       ws.onopen = () => {
         if (gen !== this.generation) return;
-        ws.send(JSON.stringify({ type: "start", language, userId: this.userId || "" }));
+        ws.send(JSON.stringify({ type: "start", language, userId: this.userId || "", balance: this.balance ?? "" }));
       };
       ws.onmessage = (ev) => {
         if (gen !== this.generation) return;
@@ -327,6 +332,11 @@ export class LiveVoiceSession {
           const lang = typeof msg.lang === "string" ? msg.lang : "";
           const label = typeof msg.label === "string" ? msg.label : lang;
           if (lang) handlers.onLanguage?.(lang, label);
+          return;
+        }
+        if (type === "persona") {
+          const persona = msg.persona;
+          handlers.onPersona?.(persona && typeof persona === "object" ? (persona as Record<string, unknown>) : null);
           return;
         }
         if (type === "pending_action") {
