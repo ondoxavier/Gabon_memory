@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asPersona, personaForLanguage, personaName, resolvePersona } from "../lib/personas";
+import { asPersona, personaForLanguage, personaName, resolvePersona, stageSlots } from "../lib/personas";
 
 describe("personnages par langue natale", () => {
   it("reconnaît OBIANG et MOUSSAVOU tels que l'API les annonce", () => {
@@ -37,5 +37,11 @@ describe("personnages par langue natale", () => {
     expect(personaName(personaForLanguage("fang"))).toBe("OBIANG");
     expect(personaName(null)).toBe("Ayem");
     expect(personaName(undefined)).toBe("Ayem");
+  });
+
+  it("place celui qui parle au centre et les deux autres en retrait, sans les faire changer de côté", () => {
+    expect(stageSlots(null)).toEqual({ ayem: "active", obiang: "left", moussavou: "right" });
+    expect(stageSlots(personaForLanguage("fang"))).toEqual({ obiang: "active", ayem: "left", moussavou: "right" });
+    expect(stageSlots(personaForLanguage("punu"))).toEqual({ moussavou: "active", ayem: "left", obiang: "right" });
   });
 });

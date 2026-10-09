@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main, teste, preprod, prod]
+  workflow_dispatch:
 
 jobs:
   validate-web:
@@ -25,3 +26,52 @@ jobs:
         env:
           MOOV_API_URL: https://api-production-c0fd.up.railway.app
           NEXT_PUBLIC_MOOV_API_URL: https://api-production-c0fd.up.railway.app
+
+  # Règles voix (AGENTS.md) : OBIANG répond avec ses fichiers audio dans tous les
+  # modes, AYEM répond en français strict avec une voix féminine, et chaque fichier
+  # servi est présent, lisible et identique à sa source. Hors ligne, sans clé.
+  validate-api:
+    name: API et règles voix
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r requirements.txt pytest
+      - name: Règles voix (OBIANG, MOUSSAVOU, AYEM, fichiers audio de l'image)
+        run: python -m pytest tests/test_voice_rules.py tests/test_ayem_voice_fr.py -q
+      - name: Suite complète de l'API
+        run: python -m pytest tests -q
+
+  # Même contrôle, de bout en bout, sur l'API réellement déployée (texte, tour
+  # vocal, Live), à chaque push sur teste. Secrets : ASSISTANT_API_KEY et
+  # SESSION_SECRET (ceux du service Railway) ; sans eux, le job est sauté.
+  voice-rules-deployed:
+    name: Règles voix sur l'API déployée
+    needs: validate-api
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/teste')
+    runs-on: ubuntu-latest
+    env:
+      ASSISTANT_API_KEY: ${{ secrets.ASSISTANT_API_KEY }}
+      SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r api/requirements.txt
+      - name: Contrôle des règles voix (texte, tour, Live)
+        run: |
+          if [ -z "${ASSISTANT_API_KEY:-}" ]; then
+            echo "::warning::Secret ASSISTANT_API_KEY absent : contrôle de l'API déployée sauté"
+            exit 0
+          fi
+          python api/scripts/check_voice_rules.py --api https://api-production-c0fd.up.railway.app

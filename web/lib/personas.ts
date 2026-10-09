@@ -61,3 +61,25 @@ export function resolvePersona(raw: unknown, language?: string): Persona | null 
 export function personaName(p?: Persona | null): string {
   return p?.name || "Ayem";
 }
+
+/** Les trois visages de la scène, dans un ordre fixe : Ayem, puis les personnages. */
+export const STAGE_IDS = ["ayem", "obiang", "moussavou"] as const;
+export type StageId = (typeof STAGE_IDS)[number];
+export type StageSlot = "active" | "left" | "right";
+
+/** Personnage d'un visage de la scène ; null pour Ayem. */
+export function stagePersona(id: StageId): Persona | null {
+  return id === "ayem" ? null : KNOWN[id];
+}
+
+/**
+ * Place de chaque visage : celui qui parle au centre, les deux autres en retrait
+ * derrière lui, à gauche puis à droite dans l'ordre fixe. L'ordre fixe évite que
+ * le visage resté inactif change de côté : seul l'échange entre l'ancien et le
+ * nouveau visage bouge à l'écran.
+ */
+export function stageSlots(active?: Persona | null): Record<StageId, StageSlot> {
+  const activeId: StageId = active && (STAGE_IDS as readonly string[]).includes(active.id) ? (active.id as StageId) : "ayem";
+  const idle = STAGE_IDS.filter((id) => id !== activeId);
+  return { [activeId]: "active", [idle[0]]: "left", [idle[1]]: "right" } as Record<StageId, StageSlot>;
+}

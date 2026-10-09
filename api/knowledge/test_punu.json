@@ -2,15 +2,13 @@
   {
     "audio_id": "moussavou_presentation",
     "title": "Présentation de Moussavou",
-    "tags": "moussavou personnage presentation mbolu moov money yipunu punu",
+    "tags": "moussavou personnage presentation punu yipunu marambura moov money",
     "source_type": "personnage",
     "question_fr": "Qui est le personnage qui parle yipunu ?",
     "question_en": "Who is the character speaking Yipunu?",
-    "question_punu": "Mbolu Moussavou",
-    "content_fr": "Bonjour, je suis MOUSSAVOU, je réponds à vos questions sur Moov Money.",
-    "content_en": "Hello, I am MOUSSAVOU, I answer your questions about Moov Money.",
-    "content_punu": "Mbolu. Je suis MOUSSAVOU. Je vous réponds en français pour l’instant : mes réponses en yipunu arrivent. Comment puis-je vous aider sur Moov Money ?",
-    "statut_texte": "a_traduire",
-    "note": "Salutation yipunu validée (phrasebook), corps en français : la présentation complète en yipunu et son audio sont attendus de l’équipe punu. Aucun texte yipunu n’est inventé ici."
+    "question_fang": "Marambura Moussavou",
+    "content_fr": "Bonjour, je suis MOUSSAVOU, je réponds à toutes vos questions sur Moov Money.",
+    "content_en": "Hello, I am MOUSSAVOU, I answer all your questions about Moov Money.",
+    "content_fang": "Du ma rambuga, mè dine diami MOUSSAVOU. Nu dú wawulu bi tonu biotsu o Moov Money"
   }
 ]

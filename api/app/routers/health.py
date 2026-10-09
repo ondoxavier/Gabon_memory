@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import os
 
+from app.live_ws import live_voice_name
+from app.voice import ayem_prebuilt_voice
+
 from fastapi import APIRouter
 
 from app import socle
@@ -39,6 +42,15 @@ def health():
         # Personnages par langue natale et disponibilité de leur présentation.
         "personas": personas.status(),
         "tts_model": os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+        # Fournisseurs du Live dans l'ordre d'essai, ceux qui ont une clé (aucun secret exposé).
+        "live_providers": _live_providers(),
+        # Voix préconstruites retenues (toujours féminines) pour le tour et le Live.
+        "voice_female": {
+            "tour_fr": ayem_prebuilt_voice("fr"),
+            "tour_en": ayem_prebuilt_voice("en"),
+            "live_fr": live_voice_name("fr"),
+            "live_en": live_voice_name("en"),
+        },
         # Voix française d'Ayem, dans l'ordre d'essai (aucun identifiant exposé).
         "voice_fr": [
             name
@@ -46,6 +58,7 @@ def health():
                 ("gemini_voix_concue", (os.getenv("GEMINI_TTS_VOICE_ID") or "").startswith("voice")),
                 ("elevenlabs_clone", bool(os.getenv("ELEVENLABS_VOICE_ID") and os.getenv("ELEVENLABS_API_KEY"))),
                 ("gemini_preconstruite_guidee", True),
+                ("xai_ara", bool(os.getenv("XAI_GROK_API_MOOV") or os.getenv("XAI_API_KEY"))),
             )
             if on
         ],
@@ -83,3 +96,14 @@ def root():
         "live_ws": "/ws/live",
         "note": "Frontend Next.js séparé (web/). FastAPI = API uniquement.",
     }
+
+
+def _live_providers() -> list[str]:
+    from app import live_realtime
+    from app.gemini_models import gemini_configured
+
+    out = []
+    for name in live_realtime.fallback_order():
+        if (name == "gemini" and gemini_configured()) or (name != "gemini" and live_realtime.provider(name)):
+            out.append(name + (" (en pause)" if live_realtime.cooling(name) else ""))
+    return out

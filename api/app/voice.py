@@ -354,7 +354,11 @@ def transcribe_audio(
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
-    """Whisper large-v3-turbo via Groq (ou OpenAI / checkpoint fang), sinon Gemini."""
+    """Transcription en chaîne : checkpoint fang, Groq Whisper, OpenAI, puis Gemini.
+
+    Chaque moteur en échec (quota par minute de Groq, crédit OpenAI épuisé, panne)
+    passe la main au suivant : un seul fournisseur saturé ne rend plus Ayem muette.
+    """
     assert_audio_size(audio_bytes)
     cfg = stt_request_config(language)
     groq_key = _env("GROQ_API_KEY")
@@ -364,29 +368,45 @@ def transcribe_audio(
     mime = _guess_mime(fname)
     model = cfg["model"] or "whisper-large-v3-turbo"
 
+    candidates: list[tuple[str, str, str, str]] = []  # (url, clé, modèle, moteur)
     if cfg["url"]:
-        url = cfg["url"]
         key = fang_key or groq_key or openai_key
-        engine = "fang_stt"
         if not key:
             raise RuntimeError("FANG_STT_URL exige FANG_STT_API_KEY, GROQ_API_KEY ou OPENAI_API_KEY")
-    elif groq_key:
-        url = "https://api.groq.com/openai/v1/audio/transcriptions"
-        key = groq_key
-        engine = "fang_whisper" if language == "fang" and fang_stt_configured() else "groq_whisper"
-    elif openai_key:
-        url = "https://api.openai.com/v1/audio/transcriptions"
-        key = openai_key
-        model = _env("FANG_STT_MODEL") if language == "fang" and _env("FANG_STT_MODEL") else _env(
-            "OPENAI_STT_MODEL", "whisper-1"
+        candidates.append((cfg["url"], key, model, "fang_stt"))
+    if groq_key:
+        candidates.append((
+            "https://api.groq.com/openai/v1/audio/transcriptions", groq_key, model,
+            "fang_whisper" if language == "fang" and fang_stt_configured() else "groq_whisper",
+        ))
+    if openai_key and not _voice_cooling("openai_stt"):
+        openai_model = (
+            _env("FANG_STT_MODEL") if language == "fang" and _env("FANG_STT_MODEL") else _env("OPENAI_STT_MODEL", "whisper-1")
         )
-        engine = "openai_whisper"
-    elif gemini_configured():
-        # Repli : transcription par Gemini (audio en entrée), sans Whisper.
-        return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
-    else:
+        candidates.append(("https://api.openai.com/v1/audio/transcriptions", openai_key, openai_model, "openai_whisper"))
+    if not candidates and not gemini_configured():
         raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
 
+    errors: list[str] = []
+    for url, key, used_model, engine in candidates:
+        try:
+            return _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg), engine
+        except (httpx.HTTPError, ValueError) as exc:
+            errors.append(f"{engine}: {safe(exc)[:120]}")
+            logger.warning("STT %s indisponible (%s), moteur suivant", engine, safe(exc)[:160])
+            status = getattr(getattr(exc, "response", None), "status_code", 0)
+            if engine == "openai_whisper" and status in (401, 402, 403, 429):
+                _cool_voice("openai_stt", 600.0)  # crédit épuisé : inutile d'insister
+    if gemini_configured():
+        # Dernier recours : transcription par Gemini (audio en entrée), sans Whisper.
+        try:
+            return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"gemini_stt: {safe(exc)[:120]}")
+    raise RuntimeError("STT indisponible : " + " ; ".join(errors))
+
+
+def _whisper_request(url: str, key: str, model: str, audio_bytes: bytes, fname: str, mime: str, cfg: dict) -> str:
     data: dict[str, str] = {
         "model": model or "whisper-large-v3-turbo",
         "response_format": "json",
@@ -404,8 +424,7 @@ def transcribe_audio(
             data=data,
         )
         res.raise_for_status()
-        text = (res.json().get("text") or "").strip()
-    return text, engine
+        return (res.json().get("text") or "").strip()
 
 
 # Voix française d'Ayem : une femme d'Afrique centrale, quel que soit le moteur
@@ -414,6 +433,33 @@ AYEM_VOICE_FR_DEFAULT = (
     "voix de jeune femme gabonaise de Libreville, accent naturel du français "
     "d'Afrique centrale, intonation mélodique et chaleureuse, sans caricature"
 )
+
+
+# Voix préconstruites Gemini féminines (documentation Google, voix « prebuilt »).
+# Règle voix : AYEM est toujours une voix de femme ; une variable qui désigne une
+# voix masculine est ignorée.
+FEMALE_PREBUILT_VOICES = frozenset({
+    "Zephyr", "Kore", "Leda", "Aoede", "Callirrhoe", "Autonoe", "Despina", "Erinome",
+    "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat",
+})
+
+
+def female_voice(configured: str, default: str) -> str:
+    """Voix préconstruite retenue : la voix configurée si elle est féminine, sinon `default`."""
+    name = (configured or "").strip()
+    if not name:
+        return default
+    if name in FEMALE_PREBUILT_VOICES:
+        return name
+    logger.warning("Voix « %s » refusée : Ayem a une voix féminine, « %s » à la place", name, default)
+    return default
+
+
+def ayem_prebuilt_voice(language: str) -> str:
+    """Voix préconstruite d'Ayem pour la synthèse (mode tour)."""
+    if language == "en":
+        return female_voice(_env("GEMINI_TTS_VOICE_EN"), "Kore")
+    return female_voice(_env("GEMINI_TTS_VOICE_FR"), "Aoede")
 
 
 def ayem_voice_fr() -> str:
@@ -499,6 +545,45 @@ def _synthesize_elevenlabs(spoken: str, voice_id: str) -> tuple[bytes, str, str]
     return _pcm_to_wav(res.content, sample_rate=24000), "audio/wav", "elevenlabs_voice"
 
 
+def _wav_from_stream(raw: bytes) -> bytes:
+    """WAV rendu en flux (taille de données inconnue dans l'en-tête) → WAV exact."""
+    if raw[:4] != b"RIFF":
+        raise ValueError("pas un WAV")
+    rate = int.from_bytes(raw[24:28], "little") or 24000
+    idx = raw.find(b"data", 12)
+    if idx < 0:
+        raise ValueError("WAV sans données")
+    pcm = raw[idx + 8:]
+    return _pcm_to_wav(pcm[: len(pcm) - (len(pcm) % 2)], sample_rate=rate)
+
+
+def _synthesize_xai(spoken: str, language: str) -> tuple[bytes, str, str]:
+    """Synthèse xAI (voix féminine Ara / Eve) : dernier maillon, indépendant des quotas
+    Gemini, de la facture ElevenLabs et du crédit OpenAI."""
+    from app.live_realtime import FEMALE_VOICES, _xai_key
+
+    key = _xai_key()
+    if not key:
+        raise RuntimeError("clé xAI absente")
+    voice = _env("XAI_TTS_VOICE", "Ara")
+    if voice not in FEMALE_VOICES["xai"]:
+        voice = "Ara"
+    with httpx.Client(**httpx_client_kwargs(timeout=25.0)) as client:
+        res = client.post(
+            "https://api.x.ai/v1/tts",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "text": spoken,
+                "voice_id": voice,
+                "language": "en" if language == "en" else "fr",
+                "output_format": {"codec": "wav", "sample_rate": 24000},
+            },
+        )
+    if res.status_code >= 400:
+        raise RuntimeError(f"xAI TTS HTTP {res.status_code}")
+    return _wav_from_stream(res.content), "audio/wav", "xai_voice"
+
+
 def _synthesize_custom_voice(
     spoken: str, language: str, voice_id: str, key: str
 ) -> tuple[bytes, str, str]:
@@ -557,10 +642,9 @@ def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool 
     (un montant recollé dans un enregistrement n'a pas besoin de la voix d'Ayem,
     et la voix conçue répond 404 ou 429 avec la clé de bascule, à 10 s près).
     """
-    if not gemini_configured():
-        raise RuntimeError("GEMINI_API_KEY manquant pour le TTS")
-
     spoken = for_tts(text, language)
+    if not gemini_configured():
+        return _synthesize_xai(spoken, language)
     prompt = gemini_speak_prompt(spoken, language)
 
     # Voix conçue (Voice Design) ou répliquée : identifiant `voice_…` servi par
@@ -592,13 +676,20 @@ def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool 
     model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
     # Voix femme : Aoede (FR / repli fang) · Kore (EN, diction claire). En français,
     # la consigne de lecture lui donne l'accent d'Afrique centrale d'Ayem.
-    voice = (
-        _env("GEMINI_TTS_VOICE_EN", "Kore")
-        if language == "en"
-        else _env("GEMINI_TTS_VOICE_FR", "Aoede")
-    )
+    voice = ayem_prebuilt_voice(language)
     models = candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS)
-    wav = _prebuilt_wav(prompt, voice, models)
+    try:
+        wav = _prebuilt_wav(prompt, voice, models)
+    except Exception as exc:  # noqa: BLE001
+        # Dernier maillon : jamais de réponse muette quand Gemini est à court de quota.
+        if _voice_cooling("xai_tts"):
+            raise
+        logger.warning("TTS Gemini indisponible (%s) : voix xAI", safe(exc)[:160])
+        try:
+            return _synthesize_xai(spoken, language)
+        except Exception as xai_exc:  # noqa: BLE001
+            _cool_voice("xai_tts", float(_env("TTS_VOICE_COOLDOWN_SECONDS", "300")))
+            raise RuntimeError(f"TTS indisponible : {safe(exc)[:120]} ; xAI : {safe(xai_exc)[:120]}") from xai_exc
     # Garde-fou : la voix préconstruite lit parfois tout ou partie de la consigne.
     # Un audio bien trop long, ou une retranscription qui en contient un fragment,
     # fait refaire la synthèse sur le texte seul, sans aucune consigne.

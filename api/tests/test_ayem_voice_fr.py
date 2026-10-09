@@ -15,7 +15,8 @@ from app import live_ws, voice  # noqa: E402
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     voice._VOICE_COOLDOWN.clear()
-    for name in ("AYEM_VOICE_FR", "GEMINI_LIVE_VOICE_STYLE", "TTS_VOICE_COOLDOWN_SECONDS"):
+    # Sans clé de transcription, le contrôle « consigne entendue » ne part pas sur le réseau.
+    for name in ("AYEM_VOICE_FR", "GEMINI_LIVE_VOICE_STYLE", "TTS_VOICE_COOLDOWN_SECONDS", "GROQ_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GEMINI_TTS_VOICE_ID", "voice_test")
     monkeypatch.setenv("ELEVENLABS_VOICE_ID", "eleven_test")

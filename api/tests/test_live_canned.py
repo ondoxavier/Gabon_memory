@@ -27,7 +27,17 @@ def test_demo_question_is_served_verbatim():
     assert plan.engine == "fang-cabine-wav"
 
 
+def test_moussavou_is_served_from_his_recorded_presentation():
+    plan = live_canned.plan_for("Marambura Moussavou")
+    assert plan is not None and plan.language == "punu"
+    assert plan.persona and plan.persona["id"] == "moussavou"
+    assert plan.engine == "punu-cabine-wav" and plan.pcm
+
+
 def test_moussavou_has_text_and_persona_even_without_a_recording(monkeypatch):
+    from app import fang_demo
+
+    monkeypatch.setattr(fang_demo, "recorded_wav", lambda entry: None)
     monkeypatch.setattr(live_canned, "_tts_pcm", lambda text, language: (b"", 0, ""))
     plan = live_canned.plan_for("Mbolu Moussavou")
     assert plan is not None

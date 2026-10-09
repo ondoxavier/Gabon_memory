@@ -168,6 +168,9 @@ _SHARED = frozenset({
     # seule clé serait « mbolo » répondrait à toute salutation — c'est arrivé
     # en montant la présentation d'Obiang.
     "mbolo", "mbolani", "mbole", "akiba", "akyba", "ayo", "mbote",
+    # Salutation yipunu : « Marambura » ouvre un tour comme « Mbolo » en fang.
+    # Sans cette exclusion, saluer en punu appellerait Moussavou.
+    "marambura", "marambula", "rambura", "rambuga",
     # Yipunu : mêmes raisons (phrasebook validé, ouvrent n'importe quel tour).
     "mbolu", "matondu", "diboti", "malembe",
 })
@@ -271,7 +274,10 @@ def _sounds_french(chunk: str, foreign_sounds: frozenset[str]) -> bool:
 
 
 def _build(
-    case: dict, foreign: frozenset[str], foreign_sounds: frozenset[str]
+    case: dict,
+    foreign: frozenset[str],
+    foreign_sounds: frozenset[str],
+    language: str = "fang",
 ) -> FangEntry | None:
     language = (case.get("_language") or "fang").strip().lower()
     question = (case.get(f"question_{language}") or case.get("question_fang") or "").strip()
@@ -372,10 +378,17 @@ def reload_fang_demo() -> tuple[FangEntry, ...]:
         for c in loaded:
             if isinstance(c, dict):
                 cases.append({**c, "_language": language})
+    # Chaque fiche porte sa langue (fang, punu…) : le lexique étranger et le filtre de
+    # distinctivité restent calculés sur l'ensemble des langues.
+    par_langue = [(c, c["_language"]) for c in cases]
     foreign = _foreign_lexicon(cases)
     _foreign_cache = foreign
     sounds = _foreign_sounds(foreign)
-    built = [e for e in (_build(c, foreign, sounds) for c in cases) if e is not None]
+    built = [
+        e
+        for e in (_build(c, foreign, sounds, langue) for c, langue in par_langue)
+        if e is not None
+    ]
     kept, dropped = _drop_shared_keys(built)
     _entries_cache = tuple(kept)
     _ambiguous_cache = tuple(dropped)

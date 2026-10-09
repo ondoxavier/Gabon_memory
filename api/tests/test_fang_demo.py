@@ -70,12 +70,13 @@ def test_no_duplicate_fang_questions():
 # --- Routage --------------------------------------------------------------
 
 @pytest.mark.parametrize("entry", ROUTABLE, ids=[e.title for e in ROUTABLE])
-def test_fang_question_answers_in_fang(entry: fang_demo.FangEntry):
+def test_vernacular_question_answers_in_its_own_language(entry: fang_demo.FangEntry):
+    """Chaque fiche répond dans SA langue : le corpus est désormais multilingue."""
     out = _chat(entry.question)
     assert out.message == entry.answer
     assert out.spoken == entry.answer
-    assert out.language == "fang"
-    assert out.detectedLanguage == "fang"
+    assert out.language == entry.language
+    assert out.detectedLanguage == entry.language
     assert out.engine == "fang-demo-canned"
 
 
@@ -504,3 +505,72 @@ def test_nasal_spellings_of_the_name_converge(graphie: str):
     a = fang_demo._nasal(fang_demo._phonetic_line("obiang"))
     b = fang_demo._nasal(fang_demo._phonetic_line(graphie))
     assert a == b, f"obiang -> {a} ; {graphie} -> {b}"
+
+
+# --- Moussavou, personnage yipunu ------------------------------------------
+
+MOUSSAVOU = "moussavou_presentation"
+PUNU = Path(__file__).resolve().parents[1] / "knowledge" / "test_punu.json"
+
+
+def _moussavou() -> fang_demo.FangEntry:
+    for entry in fang_demo.reload_fang_demo():
+        if entry.audio_id == MOUSSAVOU:
+            return entry
+    pytest.skip("la fiche Moussavou n'est pas dans le corpus")
+
+
+@pytest.mark.parametrize(
+    "dit", ["Marambura Moussavou", "marambura moussavou", "Moussavou", "Moussavou ?"]
+)
+def test_naming_moussavou_triggers_his_presentation(dit: str):
+    entry = fang_demo.match_entry(dit)
+    assert entry is not None, dit
+    assert entry.audio_id == MOUSSAVOU, dit
+
+
+@pytest.mark.parametrize("dit", ["Marambura", "Marambura!", "Du ma rambuga"])
+def test_a_bare_punu_greeting_does_not_summon_moussavou(dit: str):
+    """« Marambura » ouvre un tour comme « Mbolo » : ce n'est pas un nom."""
+    entry = fang_demo.match_entry(dit)
+    assert entry is None or entry.audio_id != MOUSSAVOU, dit
+
+
+def test_moussavou_answers_in_punu_not_in_fang():
+    """La langue vient de la fiche. Afficher « fang » sur un tour punu serait faux."""
+    entry = _moussavou()
+    assert entry.language == "punu"
+    out = _chat_with_audio(entry.question)
+    assert out.language == "punu"
+    assert out.detectedLanguage == "punu"
+    assert out.message == entry.answer
+
+
+def test_moussavou_serves_his_own_recording():
+    entry = _moussavou()
+    wav = fang_demo.recorded_wav(entry)
+    assert wav is not None and wav.name == f"{MOUSSAVOU}.wav"
+    out = _chat_with_audio(entry.question)
+    assert out.engine == "punu-cabine-wav"  # le moteur nomme la langue de la fiche
+    assert base64.b64decode(out.audio_base64) == wav.read_bytes()
+
+
+def test_the_two_characters_never_answer_for_each_other():
+    """Deux langues, deux personnages : aucun croisement."""
+    fang = fang_demo.match_entry("Mbolo Obiang")
+    punu = fang_demo.match_entry("Marambura Moussavou")
+    assert fang is not None and punu is not None
+    assert fang.audio_id == OBIANG and fang.language == "fang"
+    assert punu.audio_id == MOUSSAVOU and punu.language == "punu"
+
+
+def test_punu_corpus_keeps_the_name_out_of_the_translated_questions():
+    fiche = json.loads(PUNU.read_text(encoding="utf-8"))[0]
+    for champ in ("question_fr", "question_en"):
+        assert "moussavou" not in (fiche.get(champ) or "").lower(), champ
+    assert "moussavou" in fiche["question_fang"].lower()
+
+
+def test_every_corpus_declares_its_language():
+    langues = {e.language for e in fang_demo.reload_fang_demo()}
+    assert langues == {"fang", "punu"}, langues

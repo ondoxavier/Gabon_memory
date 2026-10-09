@@ -20,6 +20,7 @@ from app.nlu import classify_request
 from app.deps import want_audio
 from app import fang_demo, personas
 from app.canned_audio import render as render_recorded
+from app.language_rules import resolve_language
 from app.language import (
     FANG_QUICK_REPLIES,
     FANG_THANKS,
@@ -154,8 +155,26 @@ def canned_values(user_id: str | None, balance: float | None = None) -> dict[str
     return values
 
 
-def _fang_audio(entry: fang_demo.FangEntry, *, include_audio: bool) -> tuple[dict, str]:
-    """Prise de cabine si elle existe, synthèse sinon."""
+def _presentation_entry(language: str) -> fang_demo.FangEntry | None:
+    """Fiche de présentation enregistrée du personnage de cette langue, si elle a son fichier."""
+    persona = personas.for_language(language)
+    audio_id = getattr(persona, "presentation_audio_id", "") if persona else ""
+    if not audio_id:
+        return None
+    for entry in fang_demo.entries():
+        if entry.audio_id == audio_id and fang_demo.recorded_wav(entry) is not None:
+            return entry
+    return None
+
+
+def _vernacular_audio(
+    entry: fang_demo.FangEntry, *, include_audio: bool
+) -> tuple[dict, str]:
+    """Prise de cabine si elle existe, synthèse sinon.
+
+    La synthèse n'est qu'un filet : aucun moteur ne prononce correctement une
+    langue vernaculaire, et c'est bien pourquoi on sert un enregistrement.
+    """
     enabled = want_audio(include_audio)
     if enabled:
         wav = fang_demo.recorded_wav(entry)
@@ -186,16 +205,17 @@ def compose_chat(
         cid = conv_store.ensure(conversation_id, user_id)
         conv_store.append(cid, "user", text, language=native, user_id=user_id)
         conv_store.append(cid, "assistant", canned, language=native, user_id=user_id)
-        audio, engine = _fang_audio(canned_entry, include_audio=include_audio)
+        audio, engine = _vernacular_audio(canned_entry, include_audio=include_audio)
         return _emit(ChatOut(
             message=canned,
             spoken=canned,
             conversationId=cid,
-            # Le fang est parlé en fang ; les autres langues natales répondent en français cadré.
-            language="fang" if native == "fang" else "fr",
+            # La langue vient de la fiche, pas d'une détection : c'est le corpus qui sait
+            # dans quelle langue il répond (un déclencheur punu n'affiche pas « fang »).
+            language=native,
             detectedLanguage=native,
             engine=engine,
-            quickReplies=_quick_replies("fang" if native == "fang" else "fr"),
+            quickReplies=_quick_replies(native),
             mock=True,
             persona=personas.as_payload(personas.for_language(native)),
             **audio,
@@ -209,8 +229,9 @@ def compose_chat(
         text,
         preferred=preferred or (language_hint if language_hint not in ("auto", "") else "fr"),
     )
-    if language_hint in SUPPORTED_LANGS:
-        detected = language_hint  # type: ignore[assignment]
+    # Règle voix : l'indice du client ne fait ni parler AYEM en fang (français
+    # littéral après un tour fang) ni taire OBIANG (question fang avec indice « fr »).
+    detected = resolve_language(text, language_hint, detected)  # type: ignore[assignment]
 
     cid = conv_store.ensure(conversation_id, user_id)
 
@@ -236,6 +257,26 @@ def compose_chat(
                 **audio,
             ))
         if is_greeting_only(text):
+            # Règle voix : une salutation seule reçoit la présentation ENREGISTRÉE du
+            # personnage (« Mbolo » → OBIANG, « Marambura » → MOUSSAVOU), elle-même une
+            # salutation, plutôt qu'un texte synthétisé ou muet.
+            presentation = _presentation_entry(detected)
+            if presentation is not None:
+                conv_store.append(cid, "user", text, language=detected, user_id=user_id)
+                conv_store.append(cid, "assistant", presentation.answer, language=detected, user_id=user_id)
+                audio, engine = _vernacular_audio(presentation, include_audio=include_audio)
+                return _emit(ChatOut(
+                    message=presentation.answer,
+                    spoken=presentation.answer,
+                    conversationId=cid,
+                    language=detected,
+                    detectedLanguage=detected,
+                    persona=personas.as_payload(personas.for_language(detected)),
+                    engine=engine,
+                    quickReplies=_quick_replies(detected),
+                    mock=True,
+                    **audio,
+                ))
             vern = vernacular_stub(detected) or ""
             if detected == "fang":
                 vern = INTRO_FANG

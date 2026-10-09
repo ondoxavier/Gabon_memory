@@ -4,7 +4,7 @@
   "langue": "fang",
   "variete": "fang_ntumu",
   "source_csv": "data/cabine/lot1/fang/locuteurs.csv",
-  "genere_le": "2026-10-01",
+  "genere_le": "2026-10-08",
   "colonnes": [
     "speaker_id",
     "role",

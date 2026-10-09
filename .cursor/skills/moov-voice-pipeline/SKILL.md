@@ -53,6 +53,13 @@ Personnages (`personas.py`) : OBIANG = fang, MOUSSAVOU = yipunu ; `persona` dans
 
 Mode Live (`live_ws.py`, défaut `VOICE_MODE=live`) : l'API découpe les phrases du micro (`live_canned.EnergyVad`), les reconnaît comme en mode tour (`live_canned.plan_for_audio` : modèle audio → Whisper libre → LLM) et, si elles sont natives, sert elle-même texte + audio enregistré + `persona` en coupant la réponse de Gemini (`canned_turn`). Texte tapé pendant le Live : `plan_for`. Whisper (mode tour) = secours quand le Live ne répond pas. `/ws/live` exige un jeton signé par `SESSION_SECRET` partagé front/API.
 
+## Règles voix (8 octobre 2026, voir AGENTS.md)
+
+- Fang : OBIANG, fichier audio, dans les trois modes ; yipunu : MOUSSAVOU.
+- Français littéral : AYEM en français strict, quel que soit l'indice client (`app/language_rules.py`).
+- Voix d'AYEM toujours féminine d'Afrique centrale ; navigateur : voix féminine seulement, jamais pour le natal.
+- Avant de livrer : `pytest api/tests/test_voice_rules.py` puis `python api/scripts/check_voice_rules.py --api <url>`.
+
 ## Hors POC
 
 STT/TTS Fang/Myene complets — suite CDC **si le POC est retenu**.

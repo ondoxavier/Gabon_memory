@@ -13,7 +13,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, W
 from pydantic import BaseModel
 
 from app import audio_faq, phonetic_match, text_faq
-from app.language import french_lexicon_ready, french_share
+from app.language import VERNACULAR_LANGS, french_lexicon_ready, french_share
+from app.language_rules import is_literal_french
 from app.assistant import compose_chat
 from app.deps import guard_ai, want_audio
 from app.language import tts_language
@@ -106,6 +107,11 @@ async def ws_live(websocket: WebSocket, language: str = "fr"):
     await live_voice_session(websocket, language=language)
 
 
+
+def _heard_french(heard: str | None) -> bool:
+    """Ce que le modèle a entendu est du français littéral : la fiche fang qu'il propose est écartée."""
+    return bool(heard and heard.strip()) and is_literal_french(heard) and not _looks_vernacular(heard)
+
 @router.post("/api/stt")
 async def stt(
     file: UploadFile = File(...),
@@ -170,6 +176,12 @@ async def voice_turn(
         except Exception as exc:  # noqa: BLE001
             choice = None
             logger.warning("Choix direct de FAQ indisponible, repli transcription: %s", exc)
+        if choice and choice.confident and _heard_french(choice.heard):
+            # Règle voix : le modèle audio a entendu du français littéral (client qui
+            # repasse au français après un tour fang) : AYEM répond, pas OBIANG.
+            logger.info("Choix direct de FAQ écarté : français entendu (%r)", (choice.heard or "")[:60])
+            choice = None
+            lang = "fr"
         if choice and choice.confident:
             utterance = audio_faq.question_for(choice.faq_id, lang)
             result = await asyncio.to_thread(
@@ -258,6 +270,8 @@ async def voice_turn(
     if lang == "fr" and native and free_transcript:
         transcript = free_transcript  # la transcription libre dit mieux le fang que celle forcée en français
 
+    if choice and choice.confident and _heard_french(choice.heard):
+        choice = None
     if choice and choice.confident and (stt_error is not None or not transcript or native):
         utterance = audio_faq.question_for(choice.faq_id, "fang")
         result = await asyncio.to_thread(
@@ -286,7 +300,7 @@ async def voice_turn(
             payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
             return payload
 
-    if native and transcript and text_faq.enabled():
+    if native and transcript and text_faq.enabled() and not (_heard_french(transcript) and _heard_french(free_transcript or transcript)):
         # Ni le modèle audio ni la phonétique : le LLM de rotation relie
         # les transcriptions déformées à une FAQ du lot 1.
         try:
@@ -313,15 +327,15 @@ async def voice_turn(
             "La prise vocale est indisponible pour le moment : la transcription n'a pas répondu. "
             "Écrivez votre question, ou réessayez dans un instant."
         )
-        return JSONResponse(
-            status_code=503,
-            content={
-                "conversationId": cid, "language": lang, "transcript": "", "message": unavailable,
-                "spoken": unavailable, "engine": "stt_unavailable", "stt_engine": "",
-                "sources": [], "approved": True, "steps": ["stt_failed"], "providers_used": [],
-                "error": "stt_unavailable",
-            },
-        )
+        # Règle « jamais de réponse muette » : le client reçoit un message PARLÉ (voix
+        # d'Ayem par la chaîne de synthèse), plus une erreur qu'il n'afficherait qu'en notice.
+        audio = await asyncio.to_thread(lambda: maybe_tts_b64(unavailable, "fr", enabled=want_audio(includeAudio)))
+        return {
+            "conversationId": cid, "language": "fr", "detectedLanguage": "fr", "transcript": "",
+            "message": unavailable, "spoken": unavailable, "engine": "stt_unavailable", "stt_engine": "",
+            "sources": [], "approved": True, "steps": ["stt_failed"], "providers_used": [],
+            "error": "stt_unavailable", **audio,
+        }
 
     if not transcript:
         empty = (
@@ -351,7 +365,7 @@ async def voice_turn(
     # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé ou reconnu : NLU canned.
     # Le client mémorise la dernière langue reconnue et renvoie « fang » au tour
     # suivant : un client qui repasse au français ne doit pas être forcé en fang.
-    if lang == "fang" and transcript and french_share(transcript) >= 0.6 and not _looks_vernacular(transcript):
+    if lang in VERNACULAR_LANGS and transcript and is_literal_french(transcript) and not _looks_vernacular(transcript):
         logger.info("Indice fang mais transcript français : retour au français")
         lang = "fr"
     if lang == "fang" and transcript:

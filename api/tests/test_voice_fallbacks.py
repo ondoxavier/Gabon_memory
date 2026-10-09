@@ -67,10 +67,15 @@ def test_turn_without_any_engine_says_so(monkeypatch):
     monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
     monkeypatch.setattr(voice_router, "transcribe_audio", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("pas de clé")))
     monkeypatch.setattr(audio_faq, "enabled", lambda: False)
+    spoken: list[str] = []
+    monkeypatch.setattr(voice_router, "maybe_tts_b64", lambda text, lang, enabled=True: spoken.append(text) or {
+        "audio_base64": "UklGRg==", "audio_mime": "audio/wav", "tts_engine": "xai_voice"})
     r = _post_turn(TestClient(app), "fr")
-    assert r.status_code == 503
-    assert r.json()["engine"] == "stt_unavailable"
+    # Jamais de réponse muette : le message d'indisponibilité est dit, pas seulement affiché.
+    assert r.status_code == 200
+    assert r.json()["engine"] == "stt_unavailable" and r.json()["error"] == "stt_unavailable"
     assert "indisponible" in r.json()["message"]
+    assert r.json()["audio_base64"] and spoken == [r.json()["message"]]
 
 
 # --- Détecteur : mots fang appris des corpus ----------------------------------
@@ -206,3 +211,49 @@ def test_without_the_lexicon_the_no_french_rule_is_off(monkeypatch):
     monkeypatch.setattr(text_faq, "choose_faq", lambda texts, language="fang": audio_faq.Choice("FQ-008", 1.0, texts[0], engine="llm"))
     r = _post_turn(TestClient(app), "fr")
     assert r.json()["detectedLanguage"] == "fr"
+
+
+# --- Transcription en chaîne : Groq saturé → OpenAI → Gemini --------------------
+
+def test_stt_falls_through_groq_then_openai_then_gemini(monkeypatch):
+    import httpx as _httpx
+
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("OPENAI_API_KEY", "o")
+    monkeypatch.delenv("FANG_STT_URL", raising=False)
+    voice._VOICE_COOLDOWN.clear()
+    calls: list[str] = []
+
+    def refused(url, key, model, audio, fname, mime, cfg):
+        calls.append(url)
+        req = _httpx.Request("POST", url)
+        raise _httpx.HTTPStatusError("429", request=req, response=_httpx.Response(429, request=req))
+
+    monkeypatch.setattr(voice, "_whisper_request", refused)
+    monkeypatch.setattr(voice, "gemini_configured", lambda: True)
+    monkeypatch.setattr(voice, "_transcribe_gemini", lambda *a, **k: ("Combien coûte un retrait ?", "gemini_stt"))
+    text, engine = voice.transcribe_audio(b"RIFF" + b"\0" * 64, "q.wav", "fr")
+    assert (text, engine) == ("Combien coûte un retrait ?", "gemini_stt")
+    assert ["groq" in calls[0], "openai" in calls[1]] == [True, True]
+    # OpenAI refusé (crédit) : mis en pause, le tour suivant ne l'essaie plus.
+    calls.clear()
+    voice.transcribe_audio(b"RIFF" + b"\0" * 64, "q.wav", "fr")
+    assert len(calls) == 1 and "groq" in calls[0]
+    voice._VOICE_COOLDOWN.clear()
+
+
+def test_stt_second_engine_answers_when_groq_is_saturated(monkeypatch):
+    import httpx as _httpx
+
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("OPENAI_API_KEY", "o")
+    voice._VOICE_COOLDOWN.clear()
+
+    def groq_down(url, *a, **k):
+        if "groq" in url:
+            req = _httpx.Request("POST", url)
+            raise _httpx.HTTPStatusError("429", request=req, response=_httpx.Response(429, request=req))
+        return "Bonjour"
+
+    monkeypatch.setattr(voice, "_whisper_request", groq_down)
+    assert voice.transcribe_audio(b"RIFF" + b"\0" * 64, "q.wav", "fr") == ("Bonjour", "openai_whisper")

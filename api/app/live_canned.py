@@ -65,6 +65,15 @@ def _tts_pcm(text: str, language: str) -> tuple[bytes, int, str]:
         return b"", 0, ""
 
 
+def audible(plan: "LivePlan | None") -> "LivePlan | None":
+    """Règle « jamais de réponse muette » : une réponse native sans aucun audio (ni prise,
+    ni synthèse) n'est pas servie ; le tour reste au modèle, qui, lui, parle."""
+    if plan is not None and not plan.pcm:
+        logger.warning("Live : réponse native sans audio (%s), le tour reste au modèle", plan.engine or plan.language)
+        return None
+    return plan
+
+
 def plan_for_faq(faq_id: str, user_id: str | None = None, language: str = "fang", balance: float | None = None) -> LivePlan | None:
     """Réponse native d'une FAQ du lot 1 désignée (par la correspondance phonétique ou le modèle audio)."""
     from app.assistant import canned_values
@@ -95,6 +104,15 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         return None
 
     entry = fang_demo.match_entry(text)
+    if entry is None:
+        # Salutation fang ou yipunu seule : présentation enregistrée du personnage.
+        from app.assistant import _presentation_entry
+        from app.language import is_greeting_only
+        from app.language_rules import resolve_language
+
+        greeting_lang = language or resolve_language(text, "", detect_language(text))
+        if greeting_lang in ("fang", "punu") and is_greeting_only(text):
+            entry = _presentation_entry(greeting_lang)
     if entry is not None:
         persona = personas.as_payload(personas.for_language(entry.language))
         wav = fang_demo.recorded_wav(entry)
@@ -105,7 +123,7 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
             except (OSError, ValueError, wave.Error) as exc:
                 logger.warning("Prise de cabine illisible (%s) : synthèse", exc)
         pcm, rate, engine = _tts_pcm(entry.answer, entry.language)
-        return LivePlan(entry.language, entry.answer, persona, pcm, rate, engine or f"{entry.language}-demo-canned")
+        return LivePlan(entry.language, entry.answer, persona, pcm, rate, engine or f"{entry.language}-tts")
 
     if (language or detect_language(text)) != "fang":
         return None
@@ -127,7 +145,7 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         except (ValueError, wave.Error) as exc:
             logger.warning("Réponse enregistrée illisible (%s) : synthèse", exc)
     pcm, rate, engine = _tts_pcm(doc.content_fang, "fang")
-    return LivePlan("fang", doc.content_fang.strip(), persona, pcm, rate, engine or "fang-synth")
+    return LivePlan("fang", doc.content_fang.strip(), persona, pcm, rate, engine or "fang-tts")
 
 
 def messages(plan: LivePlan) -> list[dict]:
@@ -182,6 +200,11 @@ class EnergyVad:
         self._buf = bytearray()
         self._speech_ms = 0.0
         self._silence_ms = 0.0
+
+    @property
+    def in_speech(self) -> bool:
+        """Une phrase est-elle en cours (parole entendue, pas encore close) ?"""
+        return self._speech_ms > 0
 
     def _ms(self, pcm: bytes) -> float:
         return len(pcm) / 2 / self.rate * 1000.0
@@ -258,6 +281,11 @@ def plan_for_audio(wav: bytes, user_id: str | None = None, balance: float | None
         try:
             choice = audio_faq.choose_faq(wav, "audio/wav", "fang")
             logger.info("Live audio : modèle audio → %s (%.2f)", choice.faq_id or "aucune", choice.confidence)
+            from app.language_rules import is_literal_french
+
+            if choice.confident and choice.heard and is_literal_french(choice.heard):
+                logger.info("Live audio : français entendu par le modèle audio, le tour reste à Ayem")
+                return None
             if choice.confident:
                 return plan_for_faq(choice.faq_id, user_id, balance=balance) or plan_for(audio_faq.question_for(choice.faq_id, "fang"), user_id, "fang", balance)
         except Exception as exc:  # noqa: BLE001

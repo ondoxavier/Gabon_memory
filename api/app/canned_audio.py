@@ -47,6 +47,7 @@ _TRUE = {"1", "true", "yes", "on"}
 _VAR = re.compile(r"\{([a-z_]+)\}")
 _SPAN = re.compile(r"^\s*([a-z_]+)\s*=\s*([0-9]+(?:[.,][0-9]+)?)\s*-\s*([0-9]+(?:[.,][0-9]+)?)\s*$")
 _JOIN_SILENCE_MS = 60
+_MUTED_VALUE_MS = 350  # plage d'une valeur inconnue ou imprononçable
 _FADE_MS = 12
 
 Speaker = Callable[[str], tuple[bytes, str]]
@@ -366,7 +367,7 @@ def render(
         }
 
     values = values or {}
-    if not rec.renderable or any(not str(values.get(n, "")).strip() for n in names):
+    if not rec.renderable:
         return None
     try:
         pcm, rate = _read_wav_bytes(rec.path.read_bytes())
@@ -376,20 +377,32 @@ def render(
     gap = _silence(rate, _JOIN_SILENCE_MS)
     out = array.array("h")
     cursor = 0
+    # Règle voix : OBIANG répond avec son fichier. Si la valeur est inconnue ou ne
+    # peut être prononcée (quota de synthèse), sa plage devient un court silence et
+    # la valeur reste écrite à l'écran : jamais de resynthèse de toute la réponse,
+    # jamais la valeur d'exemple prononcée pendant l'enregistrement.
+    muted = False
     for name, (t1, t2) in sorted(rec.decoupage.items(), key=lambda x: x[1]):
         if name not in names:
             continue
         a, b = int(t1 * rate), min(int(t2 * rate), len(pcm))
         if a < cursor or a > len(pcm):
             return None
-        try:
-            audio, mime = speak(spoken_value(name, values[name]))
-            vpcm, vrate = decode_audio(audio, mime)
-        except Exception:  # noqa: BLE001
-            return None
+        value_pcm = None
+        if str(values.get(name, "")).strip():
+            try:
+                audio, mime = speak(spoken_value(name, values[name]))
+                vpcm, vrate = decode_audio(audio, mime)
+                value_pcm = _fade(_resample(vpcm, vrate, rate), rate)
+            except Exception:  # noqa: BLE001
+                value_pcm = None
         out.extend(_fade(array.array("h", pcm[cursor:a]), rate))
         out.extend(gap)
-        out.extend(_fade(_resample(vpcm, vrate, rate), rate))
+        if value_pcm is None:
+            muted = True
+            out.extend(_silence(rate, _MUTED_VALUE_MS))
+        else:
+            out.extend(value_pcm)
         out.extend(gap)
         cursor = b
     out.extend(_fade(array.array("h", pcm[cursor:]), rate))
@@ -400,11 +413,11 @@ def render(
         return None
     text = rec.texte_natif
     for name in names:
-        text = text.replace("{" + name + "}", str(values[name]).strip())
+        text = text.replace("{" + name + "}", str(values.get(name, "") or "…").strip())
     return {
         "audio_base64": base64.b64encode(wav).decode("ascii"),
         "audio_mime": "audio/wav",
-        "tts_engine": rec.engine + "+valeur",
+        "tts_engine": rec.engine + ("+valeur_muette" if muted else "+valeur"),
         "text": text,
     }
 
