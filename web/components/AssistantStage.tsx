@@ -31,6 +31,7 @@ import { PersonaFaces, PersonaPeers } from "./PersonaStage";
 import { toUserNotice } from "../lib/user-notice";
 import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
 import { AYEM_FALLBACK_CLIPS, browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
+import { LIVE_AUTH_ERROR, fetchLiveToken } from "../lib/live-token";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
 
 type ChatCard = {
@@ -249,6 +250,9 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
   const liveTokenRef = useRef<string>("");
   const liveStartingRef = useRef(false);
+  /** Une seule reprise automatique après un refus d'accès du Live (jeton neuf). */
+  const liveAuthRetryRef = useRef(false);
+  const startLiveRef = useRef<(() => Promise<void>) | null>(null);
   const liveUserIdRef = useRef("");
   /** Solde du socle au moment du statut, transmis au Live. */
   const liveBalanceRef = useRef<number | undefined>(undefined);
@@ -380,6 +384,18 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     if (textModeRef.current || liveStartingRef.current) return;
     if (liveRef.current?.isActive) return;
     liveStartingRef.current = true;
+    // Jeton neuf à chaque démarrage : celui de l'ouverture de la page expire en 5 min,
+    // et la session web (24 h) est renouvelée si besoin.
+    const fresh = await fetchLiveToken();
+    if (fresh.token) {
+      liveTokenRef.current = fresh.token;
+      if (fresh.userId) liveUserIdRef.current = fresh.userId;
+    } else if (fresh.reason === "session") {
+      liveStartingRef.current = false;
+      notify("Votre session a expiré : reconnectez-vous pour utiliser l'assistant vocal.");
+      setStatus("Session expirée — reconnectez-vous");
+      return;
+    }
     const previous = liveRef.current;
     if (previous) {
       await previous.stop();
@@ -402,6 +418,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     try {
       await session.start("fr", {
         onReady: () => {
+          liveAuthRetryRef.current = false;
           setBackendOnline(true);
           setStatus("Je vous écoute, parlez librement");
           setListening(true);
@@ -520,6 +537,8 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           notify(reason || "Connexion Live interrompue");
         },
         onError: (msg: string) => {
+          // Refus d'accès : la reprise avec un jeton neuf est gérée à l'échec du démarrage.
+          if (LIVE_AUTH_ERROR.test(msg)) return;
           if (/retouchez la bulle|session live termin/i.test(msg)) {
             void stopLive();
             setStatus("Live interrompu — touchez la bulle pour reprendre");
@@ -549,11 +568,24 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Live indisponible";
       const name = error instanceof DOMException ? error.name : "";
-      notify(msg);
       await session.stop();
       liveRef.current = null;
       setLiveActive(false);
       setListening(false);
+      // Jeton refusé (expiré, absent, non reconnu) : une reprise avec un jeton neuf
+      // plutôt que de renvoyer le client en mode tour jusqu'au rechargement de la page.
+      if (LIVE_AUTH_ERROR.test(msg) && !liveAuthRetryRef.current) {
+        liveAuthRetryRef.current = true;
+        liveStartingRef.current = false;
+        setStatus("Reconnexion du Live…");
+        try {
+          await startLiveRef.current?.();
+        } finally {
+          liveAuthRetryRef.current = false;
+        }
+        return;
+      }
+      notify(msg);
       // Micro / geste utilisateur : rester en Live, demander un tap.
       if (name === "NotAllowedError" || /permission|micro|NotAllowed/i.test(msg)) {
         setVoiceMode("live");
@@ -566,6 +598,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       liveStartingRef.current = false;
     }
   }, [notify, stopLive]);
+  startLiveRef.current = startLive;
 
   useEffect(() => {
     let cancelled = false;

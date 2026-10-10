@@ -143,7 +143,17 @@ def verify_live_token(token: str) -> dict[str, Any]:
             raise ValueError("bad scope")
         return payload
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=401, detail="Jeton Live invalide ou expiré") from exc
+        # Raison précise (journalisée par /ws/live, jamais le jeton) : un jeton expiré se
+        # règle côté navigateur (jeton neuf), une signature non reconnue côté configuration
+        # (SESSION_SECRET différent entre Vercel et Railway).
+        reason = str(exc)
+        detail = {
+            "expired": "Jeton Live expiré",
+            "bad sig": "Jeton Live non reconnu (signature)",
+            "bad claims": "Jeton Live d'un autre émetteur",
+            "bad scope": "Jeton Live sans droit d'accès au Live",
+        }.get(reason, "Jeton Live illisible")
+        raise HTTPException(status_code=401, detail=detail) from exc
 
 
 def authorize_request(

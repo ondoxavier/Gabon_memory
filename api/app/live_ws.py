@@ -428,7 +428,10 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     try:
         authorize_websocket(websocket)
     except HTTPException as exc:
-        await _send(websocket, {"type": "error", "message": str(exc.detail)})
+        # Trace du refus (raison seulement, jamais le jeton) : sans elle, un Live refusé
+        # ne laissait aucune ligne dans les journaux de production.
+        logger.warning("Live refusé : %s", exc.detail)
+        await _send(websocket, {"type": "error", "message": str(exc.detail), "code": "auth"})
         await websocket.close(code=1008)
         return
 

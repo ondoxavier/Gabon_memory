@@ -173,3 +173,37 @@ def test_live_voice_session_rejects_when_session_secret_missing(monkeypatch):
 
     assert ws.accepted is True
     assert ws.closed_code == 1008
+
+
+
+# --- Raison précise du refus (diagnostic « Live inactif ») -------------------------
+
+def _reason(token: str) -> str:
+    from app.security import verify_live_token
+
+    try:
+        verify_live_token(token)
+    except HTTPException as exc:
+        return str(exc.detail)
+    return "accepté"
+
+
+def test_live_token_rejections_say_why(monkeypatch):
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    assert _reason(_live_token()) == "accepté"
+    assert _reason(_live_token(ttl=-10)) == "Jeton Live expiré"
+    assert _reason(_live_token(secret="un-autre-secret-de-plus-de-32-caracteres")) == "Jeton Live non reconnu (signature)"
+    assert _reason(_live_token(iss="ailleurs")) == "Jeton Live d'un autre émetteur"
+    assert _reason(_live_token(scope="customer")) == "Jeton Live sans droit d'accès au Live"
+    assert _reason("pas-un-jeton") == "Jeton Live illisible"
+
+
+def test_missing_token_still_requires_authentication(monkeypatch):
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    try:
+        authorize_websocket(FakeWebSocket())
+    except HTTPException as exc:
+        assert exc.status_code == 401 and "Authentification requise" in str(exc.detail)
+    else:
+        raise AssertionError("connexion sans jeton acceptée")
