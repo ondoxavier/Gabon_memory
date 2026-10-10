@@ -108,3 +108,29 @@ export async function verifyConfirmationToken(token: string) {
 
 export const sessionCookie = { name: "moov_session", options: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: 86400 } };
 export const refreshCookie = { name: "moov_refresh", options: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/api/auth", maxAge: 30 * 24 * 60 * 60 } };
+
+/**
+ * Accès super administrateur : jeton distinct de la session client, posé après
+ * saisie du code confidentiel (`SUPER_ADMIN_CODE`) à la connexion. Il est lié à
+ * l'utilisateur connecté et expire au bout de 8 heures.
+ */
+export async function createSuperAdminToken(userId: string, ttl: string = "8h") {
+  return new SignJWT({ sub: userId, scope: "superadmin" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(ttl)
+    .setIssuer("moov-assist")
+    .setAudience("moov-money")
+    .sign(secret());
+}
+
+export async function verifySuperAdminToken(token: string) {
+  const result = await jwtVerify(token, secret(), { issuer: "moov-assist", audience: "moov-money" });
+  if (result.payload.scope !== "superadmin" || !result.payload.sub) throw new Error("Accès super administrateur invalide.");
+  return result.payload.sub;
+}
+
+export const superAdminCookie = {
+  name: "moov_superadmin",
+  options: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/", maxAge: 8 * 3600 },
+};

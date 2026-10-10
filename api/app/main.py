@@ -16,11 +16,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.knowledge import reload_docs
-from app.routers import auth, chat, health, knowledge, voice
+from app import runtime_settings
+from app.routers import admin, auth, chat, health, knowledge, voice
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+# Surcharges posées depuis l'espace super administrateur (après le .env).
+runtime_settings.load()
 
 
 @asynccontextmanager
@@ -53,6 +56,7 @@ app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(voice.router)
 app.include_router(knowledge.router)
+app.include_router(admin.router)
 
 
 # Les traces métier (réponses enregistrées, reconnaissance fang) sont en INFO.

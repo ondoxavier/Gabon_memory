@@ -67,3 +67,6 @@ data/cabine/whisper_adapt_recipe.json
 data/cabine/lot1.zip
 .DS_Store
 web/public/test-audio/
+
+# Réglages super administrateur (surcharges locales)
+api/data/runtime/

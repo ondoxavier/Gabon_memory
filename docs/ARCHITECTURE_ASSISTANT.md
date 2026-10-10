@@ -511,3 +511,10 @@ docs/ARCHITECTURE_ASSISTANT.md   # ce document
 ---
 
 *Dernière alignement code : stack produit Next.js + FastAPI, Live par défaut si clé Gemini, RAG seed + scraped + CSV `data/`.*
+
+## Espace super administrateur
+
+- **Accès** : à l'écran de connexion, « Accès super administrateur », code confidentiel `SUPER_ADMIN_CODE` (variable du web, serveur seulement). Le code est vérifié dès l'envoi de l'OTP ; après vérification, un cookie `moov_superadmin` (JWT `scope=superadmin`, 8 h, lié à l'utilisateur) ouvre l'écran `/superadmin`. La déconnexion le révoque.
+- **Relais** : `web/app/api/superadmin/[...path]` → FastAPI `/api/admin/*` (`api/app/routers/admin.py`), avec un jeton de 5 min signé par `SESSION_SECRET` (le même secret que le Live) et la clé service. Chemins et méthodes en liste blanche.
+- **Quotas** (`api/app/provider_status.py`) : inventaire gratuit des modèles par clé, regroupés par famille ; soldes d'OpenRouter (crédits) et d'ElevenLabs (caractères) ; sonde d'un jeton qui lit les en-têtes `x-ratelimit-*` et reconnaît crédit épuisé, quota du jour, clé refusée, modèle indisponible. Une sonde Gemini consomme une requête du quota journalier de chaque clé.
+- **Réglages à chaud** (`api/app/runtime_settings.py`) : mode vocal par défaut, fournisseurs du Live, ordre de transcription (`STT_PROVIDERS`), synthèse, voix d'Ayem (féminines seulement), rotation et modèle de chaque fournisseur. Écrits dans `os.environ`, effectifs au tour suivant, conservés dans `api/data/runtime/settings.json` (`RUNTIME_SETTINGS_PATH`) jusqu'à la reconstruction du conteneur. Les clés d'API ne sont jamais modifiables.

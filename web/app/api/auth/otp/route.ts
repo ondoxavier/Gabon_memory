@@ -12,6 +12,7 @@ import {
   normalizeOtp,
   passwordMatches,
 } from "../../../../lib/provisional-users";
+import { grantSuperAdmin, superAdminCode, superAdminCodeMatches } from "../../../../lib/server/super-admin";
 
 function hash(code: string) {
   const secret = process.env.OTP_SECRET || process.env.SESSION_SECRET;
@@ -36,6 +37,21 @@ function requireAccessPassword(body: { password?: unknown }): NextResponse | nul
   }
   if (!passwordMatches(body.password)) {
     return NextResponse.json({ error: "Mot de passe d’accès incorrect." }, { status: 401 });
+  }
+  return null;
+}
+
+/**
+ * Code confidentiel super administrateur, facultatif : vérifié dès l'envoi du
+ * code de vérification pour signaler une erreur de saisie avant l'OTP.
+ */
+function checkSuperAdminCode(body: { adminCode?: unknown }): NextResponse | null {
+  if (!String(body.adminCode ?? "").trim()) return null;
+  if (!superAdminCode()) {
+    return NextResponse.json({ error: "Accès super administrateur non configuré." }, { status: 503 });
+  }
+  if (!superAdminCodeMatches(body.adminCode)) {
+    return NextResponse.json({ error: "Code super administrateur incorrect." }, { status: 401 });
   }
   return null;
 }
@@ -65,6 +81,9 @@ export async function POST(request: NextRequest) {
 
   const passwordGate = requireAccessPassword(body);
   if (passwordGate) return passwordGate;
+  const adminGate = checkSuperAdminCode(body);
+  if (adminGate) return adminGate;
+  const superAdmin = Boolean(String(body.adminCode ?? "").trim());
 
   if (provisional && !demoAuthAllowed()) {
     return NextResponse.json({ error: "Les comptes de démonstration sont désactivés." }, { status: 403 });
@@ -81,10 +100,13 @@ export async function POST(request: NextRequest) {
       if (code !== DEMO_OTP) {
         return NextResponse.json({ error: "Code invalide.", verified: false }, { status: 400 });
       }
-      return provisionalSession(provisional.id, request, {
+      const response = await provisionalSession(provisional.id, request, {
         user: provisional,
+        superAdmin,
         hint: `Connecté en tant que ${provisional.displayName}`,
       });
+      if (superAdmin) await grantSuperAdmin(response, provisional.id);
+      return response;
     }
 
     if (!hasDatabase()) {
@@ -113,9 +135,10 @@ export async function POST(request: NextRequest) {
     const accessToken = await createSessionToken(user.id);
     const refreshToken = await createRefreshToken(user.id);
     const mobile = request.headers.get("x-client-type") === "mobile";
-    const response = NextResponse.json({ verified: true, expiresIn: 900, ...(mobile ? { accessToken, refreshToken } : {}) });
+    const response = NextResponse.json({ verified: true, superAdmin, expiresIn: 900, ...(mobile ? { accessToken, refreshToken } : {}) });
     response.cookies.set(sessionCookie.name, accessToken, sessionCookie.options);
     response.cookies.set(refreshCookie.name, refreshToken, refreshCookie.options);
+    if (superAdmin) await grantSuperAdmin(response, user.id);
     return response;
   }
 
