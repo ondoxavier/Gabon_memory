@@ -70,13 +70,33 @@ async function provisionalSession(userId: string, request: NextRequest, extra: R
   return response;
 }
 
+const OTP_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Plafonds anti-abus, sur 10 minutes : 20 requêtes par adresse IP, puis 5 envois
+ * et 5 vérifications par numéro, comptés à part. Une connexion consomme un envoi
+ * et une vérification : l'ancien plafond unique (5 par IP) bloquait dès la
+ * deuxième connexion, alors que l'essai de codes en série reste limité à 5.
+ */
+function otpLimit(request: NextRequest, phone: string, verifying: boolean): NextResponse | null {
+  const checks = [
+    rateLimit(`otp:ip:${clientKey(request)}`, 20, OTP_WINDOW_MS),
+    rateLimit(`otp:${verifying ? "verify" : "send"}:${phone || "?"}`, 5, OTP_WINDOW_MS),
+  ];
+  const blocked = checks.find((check) => !check.allowed);
+  if (!blocked) return null;
+  const minutes = Math.max(1, Math.ceil((blocked.retryAfter ?? 600) / 60));
+  return NextResponse.json(
+    { error: `Trop de tentatives de connexion. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.` },
+    { status: 429, headers: { "Retry-After": String(blocked.retryAfter) } },
+  );
+}
+
 export async function POST(request: NextRequest) {
-  const limit = rateLimit(`otp:${clientKey(request)}`, 5, 10 * 60_000);
-  if (!limit.allowed) {
-    return NextResponse.json({ error: "Trop de tentatives OTP." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
-  }
-  const body = await request.json();
+  const body = await request.json().catch(() => ({}));
   const phone = normalizeGabonPhone(String(body.phone || ""));
+  const limited = otpLimit(request, phone, Boolean(body.code));
+  if (limited) return limited;
   const provisional = lookupProvisional(phone);
 
   const passwordGate = requireAccessPassword(body);
