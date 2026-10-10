@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  Bell, Bot, Gift, Headphones, Home, IdCard, LayoutDashboard, LockKeyhole, LogOut,
+  AudioLines, Bell, Bot, Gauge, Gift, Headphones, Home, IdCard, LayoutDashboard, LockKeyhole, LogOut,
   Menu, Moon, ShieldCheck, Sun, UserRound, WalletCards, X,
 } from "lucide-react";
 import { AuthWorkflow } from "./Workflows";
@@ -25,6 +25,8 @@ import NotificationsModule from "./modules/NotificationsModule";
 import OffersModule from "./modules/OffersModule";
 import ProfileModule from "./modules/ProfileModule";
 import AdminModule from "./modules/AdminModule";
+import SuperAdminModule from "./modules/SuperAdminModule";
+import AhyemeAvatar from "./AhyemeAvatar";
 import { api } from "../lib/api-client";
 import { screenAccess } from "../lib/screens";
 
@@ -43,12 +45,16 @@ const navigation = [
   ["admin", "Administration", LayoutDashboard],
 ] as const;
 
+/** Entrée visible seulement avec l'accès super administrateur (code confidentiel saisi à la connexion). */
+const SUPER_ADMIN_NAV = ["superadmin", "Super administrateur", Gauge] as const;
+
 type SessionUser = {
   id: string;
   displayName: string;
   phone: string;
   initials: string;
   locale?: string;
+  superAdmin?: boolean;
 };
 
 export default function MoovApp({ initialScreen }: { initialScreen: string }) {
@@ -67,7 +73,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   const toastNode = <Toast toast={toast} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} />;
 
   const refreshSession = useCallback(async () => {
-    const result = await api.get<{ authenticated: boolean; user?: { id: string; displayName?: string; phone?: string; initials?: string; locale?: string } }>(
+    const result = await api.get<{ authenticated: boolean; superAdmin?: boolean; user?: { id: string; displayName?: string; phone?: string; initials?: string; locale?: string } }>(
       "/api/auth/me",
     );
     if (!result.ok || !result.data.authenticated || !result.data.user) {
@@ -81,6 +87,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
       phone: account.phone || "",
       initials: account.initials || "MA",
       locale: account.locale,
+      superAdmin: Boolean(result.data.superAdmin),
     });
     return true;
   }, []);
@@ -199,6 +206,36 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             </button>
           </header>
           <div className="content auth-content">
+            <aside className="auth-aside" aria-hidden>
+              <span className="auth-aside-badge">
+                <ShieldCheck size={14} /> Mode démonstration sécurisé
+              </span>
+              <h2>
+                Votre espace <span>Moov Assist</span>
+              </h2>
+              <p>
+                Ayem vous accompagne sur votre identité et votre portefeuille Moov Money, à la voix ou par écrit. Les opérations se confirment
+                uniquement par *555#, jamais par un PIN saisi dans la conversation.
+              </p>
+              <ul>
+                <li>
+                  <LockKeyhole size={17} /> Accès protégé par mot de passe et code de vérification
+                </li>
+                <li>
+                  <AudioLines size={17} /> Conversation vocale en français, en fang et en yipunu
+                </li>
+                <li>
+                  <WalletCards size={17} /> Solde, historique et envois en environnement de démonstration
+                </li>
+              </ul>
+              <div className="auth-aside-ayem">
+                <AhyemeAvatar size={46} ring />
+                <div>
+                  <strong>Ayem</strong>
+                  <small>Assistante virtuelle Moov Money</small>
+                </div>
+              </div>
+            </aside>
             <Suspense fallback={<div className="glass form-card"><p>Chargement…</p></div>}>
               <AuthWorkflow notify={notify} />
             </Suspense>
@@ -239,7 +276,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           </p>
         </div>
         <nav>
-          {navigation.map(([path, label, Icon]) => (
+          {[...navigation, ...(user.superAdmin ? [SUPER_ADMIN_NAV] : [])].map(([path, label, Icon]) => (
             <Link
               key={path}
               href={`/${path}`}
@@ -284,7 +321,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             </button>
             <div>
               <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
-              <h1>{navigation.find(([path]) => path === initialScreen)?.[1]}</h1>
+              <h1>{[...navigation, SUPER_ADMIN_NAV].find(([path]) => path === initialScreen)?.[1]}</h1>
             </div>
             <div className="header-actions">
               <button
@@ -398,6 +435,8 @@ function renderScreen(
       return <ProfileModule notify={notify} initials={user.initials} />;
     case "admin":
       return <AdminModule notify={notify} />;
+    case "superadmin":
+      return <SuperAdminModule notify={notify} allowed={Boolean(user.superAdmin)} />;
     default:
       return <HomeModule displayName={user.displayName} onUnreadChange={setUnread} />;
   }

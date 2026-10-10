@@ -23,6 +23,8 @@ export const SCREEN_ACCESS: Record<string, ScreenAccess> = {
   offers: "sandbox",
   profile: "sandbox",
   admin: "sandbox",
+  // Réglages réels de l'API (quotas, modèles, mode vocal) : accès par code confidentiel.
+  superadmin: "live",
 };
 
 export function screenAccess(screen: string): ScreenAccess {

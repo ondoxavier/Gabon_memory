@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import { ArrowLeft, Check, ChevronRight, KeyRound, Lock, Smartphone } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, KeyRound, Lock, ShieldEllipsis, Smartphone } from "lucide-react";
 import { api } from "../lib/api-client";
 import MoovLogo from "./MoovLogo";
 
@@ -37,6 +37,10 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [biometrics, setBiometrics] = useState(true);
+  /** Code confidentiel facultatif : ouvre l'espace super administrateur. */
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminCode, setAdminCode] = useState("");
+  const [superAdmin, setSuperAdmin] = useState(false);
   const validPhone = /^0[1-7]\d{6,7}$/.test(phone.replace(/\s/g, ""));
 
   useEffect(() => {
@@ -49,7 +53,8 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
 
   const destination = () => {
     const next = searchParams.get("next");
-    return next && next.startsWith("/") ? next : "/assistant";
+    if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+    return superAdmin ? "/superadmin" : "/assistant";
   };
 
   /**
@@ -65,7 +70,7 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
     setLoading(true);
 
     if (step === 0) {
-      const result = await api.post<{ provisional?: boolean }>("/api/auth/otp", { phone, password });
+      const result = await api.post<{ provisional?: boolean }>("/api/auth/otp", { phone, password, adminCode: mode === "login" && adminCode.trim() ? adminCode.trim() : undefined });
       setLoading(false);
       if (!result.ok) return notify(result.error);
       notify("Code de vérification demandé.");
@@ -73,14 +78,20 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
     }
 
     if (step === 1) {
-      const result = await api.post<{ verified: boolean; user?: { displayName?: string } }>("/api/auth/otp", {
+      const result = await api.post<{ verified: boolean; superAdmin?: boolean; user?: { displayName?: string } }>("/api/auth/otp", {
         phone,
         password,
+        adminCode: mode === "login" && adminCode.trim() ? adminCode.trim() : undefined,
         code: otp.replace(/\D/g, ""),
       });
       setLoading(false);
       if (!result.ok || !result.data.verified) return notify(result.ok ? "Code incorrect." : result.error);
-      notify(`Bienvenue ${result.data.user?.displayName ?? ""}`.trim());
+      setSuperAdmin(Boolean(result.data.superAdmin));
+      notify(
+        result.data.superAdmin
+          ? "Accès super administrateur ouvert."
+          : `Bienvenue ${result.data.user?.displayName ?? ""}`.trim(),
+      );
       return setStep(2);
     }
 
@@ -180,6 +191,26 @@ export function AuthWorkflow({ notify }: { notify: Notify }) {
                 />
               </div>
             </Field>
+            {mode === "login" && (
+              <div className={`admin-access ${adminOpen ? "open" : ""}`}>
+                <button type="button" className="admin-access-toggle" aria-expanded={adminOpen} onClick={() => setAdminOpen(!adminOpen)}>
+                  <ShieldEllipsis size={16} />
+                  Accès super administrateur
+                  <ChevronDown size={15} className="admin-access-chevron" />
+                </button>
+                {adminOpen && (
+                  <Field label="Code confidentiel" hint="Réservé à l’équipe technique. Laissez vide pour une connexion ordinaire.">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={adminCode}
+                      onChange={(event) => setAdminCode(event.target.value)}
+                      placeholder="••••••"
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
           </>
         )}
 

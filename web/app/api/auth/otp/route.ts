@@ -12,6 +12,7 @@ import {
   normalizeOtp,
   passwordMatches,
 } from "../../../../lib/provisional-users";
+import { grantSuperAdmin, superAdminCode, superAdminCodeMatches } from "../../../../lib/server/super-admin";
 
 function hash(code: string) {
   const secret = process.env.OTP_SECRET || process.env.SESSION_SECRET;
@@ -40,6 +41,21 @@ function requireAccessPassword(body: { password?: unknown }): NextResponse | nul
   return null;
 }
 
+/**
+ * Code confidentiel super administrateur, facultatif : vérifié dès l'envoi du
+ * code de vérification pour signaler une erreur de saisie avant l'OTP.
+ */
+function checkSuperAdminCode(body: { adminCode?: unknown }): NextResponse | null {
+  if (!String(body.adminCode ?? "").trim()) return null;
+  if (!superAdminCode()) {
+    return NextResponse.json({ error: "Accès super administrateur non configuré." }, { status: 503 });
+  }
+  if (!superAdminCodeMatches(body.adminCode)) {
+    return NextResponse.json({ error: "Code super administrateur incorrect." }, { status: 401 });
+  }
+  return null;
+}
+
 async function provisionalSession(userId: string, request: NextRequest, extra: Record<string, unknown>) {
   const accessToken = await createSessionToken(userId);
   const mobile = request.headers.get("x-client-type") === "mobile";
@@ -54,17 +70,40 @@ async function provisionalSession(userId: string, request: NextRequest, extra: R
   return response;
 }
 
+const OTP_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Plafonds anti-abus, sur 10 minutes : 20 requêtes par adresse IP, puis 5 envois
+ * et 5 vérifications par numéro, comptés à part. Une connexion consomme un envoi
+ * et une vérification : l'ancien plafond unique (5 par IP) bloquait dès la
+ * deuxième connexion, alors que l'essai de codes en série reste limité à 5.
+ */
+function otpLimit(request: NextRequest, phone: string, verifying: boolean): NextResponse | null {
+  const checks = [
+    rateLimit(`otp:ip:${clientKey(request)}`, 20, OTP_WINDOW_MS),
+    rateLimit(`otp:${verifying ? "verify" : "send"}:${phone || "?"}`, 5, OTP_WINDOW_MS),
+  ];
+  const blocked = checks.find((check) => !check.allowed);
+  if (!blocked) return null;
+  const minutes = Math.max(1, Math.ceil((blocked.retryAfter ?? 600) / 60));
+  return NextResponse.json(
+    { error: `Trop de tentatives de connexion. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.` },
+    { status: 429, headers: { "Retry-After": String(blocked.retryAfter) } },
+  );
+}
+
 export async function POST(request: NextRequest) {
-  const limit = rateLimit(`otp:${clientKey(request)}`, 5, 10 * 60_000);
-  if (!limit.allowed) {
-    return NextResponse.json({ error: "Trop de tentatives OTP." }, { status: 429, headers: { "Retry-After": String(limit.retryAfter) } });
-  }
-  const body = await request.json();
+  const body = await request.json().catch(() => ({}));
   const phone = normalizeGabonPhone(String(body.phone || ""));
+  const limited = otpLimit(request, phone, Boolean(body.code));
+  if (limited) return limited;
   const provisional = lookupProvisional(phone);
 
   const passwordGate = requireAccessPassword(body);
   if (passwordGate) return passwordGate;
+  const adminGate = checkSuperAdminCode(body);
+  if (adminGate) return adminGate;
+  const superAdmin = Boolean(String(body.adminCode ?? "").trim());
 
   if (provisional && !demoAuthAllowed()) {
     return NextResponse.json({ error: "Les comptes de démonstration sont désactivés." }, { status: 403 });
@@ -81,10 +120,13 @@ export async function POST(request: NextRequest) {
       if (code !== DEMO_OTP) {
         return NextResponse.json({ error: "Code invalide.", verified: false }, { status: 400 });
       }
-      return provisionalSession(provisional.id, request, {
+      const response = await provisionalSession(provisional.id, request, {
         user: provisional,
+        superAdmin,
         hint: `Connecté en tant que ${provisional.displayName}`,
       });
+      if (superAdmin) await grantSuperAdmin(response, provisional.id);
+      return response;
     }
 
     if (!hasDatabase()) {
@@ -113,9 +155,10 @@ export async function POST(request: NextRequest) {
     const accessToken = await createSessionToken(user.id);
     const refreshToken = await createRefreshToken(user.id);
     const mobile = request.headers.get("x-client-type") === "mobile";
-    const response = NextResponse.json({ verified: true, expiresIn: 900, ...(mobile ? { accessToken, refreshToken } : {}) });
+    const response = NextResponse.json({ verified: true, superAdmin, expiresIn: 900, ...(mobile ? { accessToken, refreshToken } : {}) });
     response.cookies.set(sessionCookie.name, accessToken, sessionCookie.options);
     response.cookies.set(refreshCookie.name, refreshToken, refreshCookie.options);
+    if (superAdmin) await grantSuperAdmin(response, user.id);
     return response;
   }
 

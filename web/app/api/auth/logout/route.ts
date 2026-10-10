@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { refreshCookie, revokeRefreshToken, sessionCookie } from "../../../../lib/server/session";
+import { revokeSuperAdmin } from "../../../../lib/server/super-admin";
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
@@ -22,5 +23,6 @@ export async function POST(request: NextRequest) {
     maxAge: 0,
     expires: new Date(0),
   });
+  revokeSuperAdmin(response);
   return response;
 }

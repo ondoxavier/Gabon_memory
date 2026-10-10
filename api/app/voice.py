@@ -387,8 +387,28 @@ def transcribe_audio(
     if not candidates and not gemini_configured():
         raise RuntimeError("GROQ_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY requis pour le STT")
 
+    # Ordre réglable (`STT_PROVIDERS`, espace super administrateur) ; le modèle fang dédié reste en tête.
+    order = stt_order()
+    rank = {"fang_stt": -1, "groq_whisper": order.index("groq") if "groq" in order else None}
+    rank["fang_whisper"] = rank["groq_whisper"]
+    rank["openai_whisper"] = order.index("openai") if "openai" in order else None
+    steps: list[tuple[int, tuple[str, str, str, str] | None]] = [
+        (rank[c[3]], c) for c in candidates if rank.get(c[3]) is not None
+    ]
+    if gemini_configured() and "gemini" in order:
+        steps.append((order.index("gemini"), None))
+    steps.sort(key=lambda step: step[0])
+
     errors: list[str] = []
-    for url, key, used_model, engine in candidates:
+    for _rank, candidate in steps:
+        if candidate is None:
+            # Transcription par Gemini (audio en entrée), sans Whisper.
+            try:
+                return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"gemini_stt: {safe(exc)[:120]}")
+            continue
+        url, key, used_model, engine = candidate
         try:
             return _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg), engine
         except (httpx.HTTPError, ValueError) as exc:
@@ -397,13 +417,14 @@ def transcribe_audio(
             status = getattr(getattr(exc, "response", None), "status_code", 0)
             if engine == "openai_whisper" and status in (401, 402, 403, 429):
                 _cool_voice("openai_stt", 600.0)  # crédit épuisé : inutile d'insister
-    if gemini_configured():
-        # Dernier recours : transcription par Gemini (audio en entrée), sans Whisper.
-        try:
-            return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"gemini_stt: {safe(exc)[:120]}")
-    raise RuntimeError("STT indisponible : " + " ; ".join(errors))
+    raise RuntimeError("STT indisponible : " + (" ; ".join(errors) or "aucun moteur retenu par STT_PROVIDERS"))
+
+
+def stt_order() -> list[str]:
+    """Moteurs de transcription dans l'ordre (`STT_PROVIDERS`, défaut groq,openai,gemini)."""
+    raw = _env("STT_PROVIDERS", "groq,openai,gemini")
+    order = [p.strip().lower() for p in raw.split(",") if p.strip() in {"groq", "openai", "gemini"}]
+    return order or ["groq", "openai", "gemini"]
 
 
 def _whisper_request(url: str, key: str, model: str, audio_bytes: bytes, fname: str, mime: str, cfg: dict) -> str:
