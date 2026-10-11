@@ -138,7 +138,12 @@ def check_obiang(report: Report, mode: str, case: str, payload: dict, engine: st
     who = persona_name(payload)
     has_audio = bool(payload.get("audio_base64") or payload.get("_audio_bytes"))
     ok = who == expect_persona and is_file_engine(engine) and has_audio
-    report.add(mode, case, ok, f"langue={lang} personnage={who or '—'} audio={engine or 'aucun'}")
+    detail = f"langue={lang} personnage={who or '—'} audio={engine or 'aucun'}"
+    if not ok:
+        # Diagnostic : ce qui a été entendu et le chemin suivi (fiche retenue, moteur).
+        steps = " > ".join(str(s) for s in (payload.get("steps") or [])[:4])
+        detail += f" | entendu « {(payload.get('transcript') or '')[:60]} » stt={payload.get('stt_engine') or '—'} étapes={steps or '—'}"
+    report.add(mode, case, ok, detail)
 
 
 def check_ayem(report: Report, mode: str, case: str, payload: dict, engine: str, text: str) -> None:
