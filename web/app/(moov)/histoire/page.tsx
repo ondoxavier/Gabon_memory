@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
-import OboneStorySlider from "../../components/OboneStorySlider";
+import OboneStorySlider from "../../../components/OboneStorySlider";
 import "./histoire.css";
 
 const outfit = Outfit({
