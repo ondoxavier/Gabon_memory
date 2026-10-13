@@ -9,12 +9,48 @@ function secret() {
   return encoder.encode(value);
 }
 
-export async function createSessionToken(userId: string) {
-  return new SignJWT({ sub: userId, scope: "customer" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("24h").setIssuer("moov-assist").setAudience("moov-money").sign(secret());
+/** Portée des jetons de session navigateur (valeur historique conservée pour ne déconnecter personne). */
+export const SESSION_SCOPE = "customer";
+/** Portée du jeton d'acteur par tour, vérifié par FastAPI (contrat C2). */
+export const ACTOR_SCOPE = "assistant:turn";
+/** Portée du jeton Live, vérifié par FastAPI sur `/ws/live` (contrat C3). */
+export const LIVE_SCOPE = "assistant:live";
+
+export type TokenRole = "CUSTOMER" | "AGENT" | "ADMIN";
+
+function tokenRole(value: unknown): TokenRole | undefined {
+  return value === "CUSTOMER" || value === "AGENT" || value === "ADMIN" ? value : undefined;
 }
 
-export async function createLiveToken(userId: string) {
-  return new SignJWT({ sub: userId, scope: "assistant:live" })
+/**
+ * Jeton de session. Le rôle y figure pour les redirections optimistes des pages
+ * (`proxy.ts`) ; les routes d'API relisent toujours le rôle côté serveur, si
+ * bien qu'un rôle retiré par un administrateur prend effet sans attendre
+ * l'expiration du jeton.
+ */
+export async function createSessionToken(userId: string, role?: TokenRole) {
+  return new SignJWT({ sub: userId, scope: SESSION_SCOPE, ...(role ? { role } : {}) })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("24h")
+    .setIssuer("moov-assist")
+    .setAudience("moov-money")
+    .sign(secret());
+}
+
+/**
+ * Jeton Live (5 min) : l'API prend l'acteur (sub, rôle, téléphone) dans ces
+ * claims et ignore ce que le navigateur envoie dans le message `start`. Le
+ * solde, facultatif, est posé ici côté serveur pour la même raison.
+ */
+export async function createLiveToken(userId: string, claims: { role?: TokenRole; phone?: string; balance?: number } = {}) {
+  return new SignJWT({
+    sub: userId,
+    scope: LIVE_SCOPE,
+    ...(claims.role ? { role: claims.role } : {}),
+    ...(claims.phone ? { phone: claims.phone } : {}),
+    ...(typeof claims.balance === "number" && Number.isFinite(claims.balance) ? { balance: claims.balance } : {}),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("5m")
@@ -23,9 +59,35 @@ export async function createLiveToken(userId: string) {
     .sign(secret());
 }
 
-export async function verifySessionToken(token: string) {
+/**
+ * Jeton d'acteur par tour (contrat C2) : le BFF le crée pour chaque appel à
+ * FastAPI afin que l'API sache qui parle et avec quel rôle, sans jamais se fier
+ * à un identifiant fourni par le navigateur. Durée volontairement courte.
+ */
+export async function createActorToken(actor: { id: string; role: TokenRole; phone: string }) {
+  return new SignJWT({ sub: actor.id, role: actor.role, phone: actor.phone, scope: ACTOR_SCOPE })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setIssuer("moov-assist")
+    .setAudience("moov-money")
+    .sign(secret());
+}
+
+/**
+ * Vérifie un jeton de session et renvoie ses claims. Les autres jetons signés
+ * avec le même secret (Live, super administrateur, acteur) partagent émetteur
+ * et audience : sans contrôle de portée, un jeton Live de 5 minutes ou un jeton
+ * super administrateur vaudrait session complète.
+ */
+export async function verifySessionClaims(token: string): Promise<{ sub: string; role?: TokenRole }> {
   const result = await jwtVerify(token, secret(), { issuer: "moov-assist", audience: "moov-money" });
-  return result.payload.sub;
+  if (result.payload.scope !== SESSION_SCOPE || !result.payload.sub) throw new Error("Jeton de session invalide.");
+  return { sub: result.payload.sub, role: tokenRole(result.payload.role) };
+}
+
+export async function verifySessionToken(token: string) {
+  return (await verifySessionClaims(token)).sub;
 }
 
 function hashRefreshToken(token: string) {
@@ -39,10 +101,15 @@ export async function createRefreshToken(userId: string) {
 }
 
 export async function rotateRefreshToken(token: string) {
-  const record = await db().refreshToken.findUnique({ where: { tokenHash: hashRefreshToken(token) } });
+  const record = await db().refreshToken.findUnique({ where: { tokenHash: hashRefreshToken(token) }, include: { user: { select: { role: true } } } });
   if (!record || record.revokedAt || record.expiresAt <= new Date()) throw new Error("Jeton de renouvellement invalide ou expiré.");
   await db().refreshToken.update({ where: { id: record.id }, data: { revokedAt: new Date(), lastUsedAt: new Date() } });
-  return { userId: record.userId, refreshToken: await createRefreshToken(record.userId), accessToken: await createSessionToken(record.userId) };
+  // Le rôle est relu en base à chaque renouvellement : un changement de rôle se propage au jeton suivant.
+  return {
+    userId: record.userId,
+    refreshToken: await createRefreshToken(record.userId),
+    accessToken: await createSessionToken(record.userId, record.user.role),
+  };
 }
 
 export async function revokeRefreshToken(token: string) {

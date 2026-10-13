@@ -1,0 +1,425 @@
+/*
+ * Styles des espaces par rôle (client, conseiller, administrateur).
+ * Module local : la feuille globale appartient au lot interface ; seules les
+ * variables de thème (--panel, --line, --accent…) y sont reprises.
+ */
+
+/* ——— En-tête et navigation ——— */
+
+.roleBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 87, 184, 0.28);
+  background: rgba(0, 87, 184, 0.08);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+:global(:root[data-theme="dark"]) .roleBadge {
+  color: #9cc4ff;
+  border-color: rgba(156, 196, 255, 0.3);
+  background: rgba(156, 196, 255, 0.08);
+}
+
+.navSection {
+  margin: 14px 14px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.advisorButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 106, 0, 0.3);
+  background: rgba(255, 106, 0, 0.08);
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.advisorButton:hover {
+  background: rgba(255, 106, 0, 0.14);
+}
+
+/* ——— Espace conseiller ——— */
+
+.agentLayout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.6fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.queue {
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.scopeTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scopeTabs button {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.scopeTabs button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: rgba(255, 106, 0, 0.35);
+  background: rgba(255, 106, 0, 0.1);
+}
+
+.queueItem {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.queueItem:hover {
+  border-color: rgba(255, 106, 0, 0.3);
+}
+
+.queueItem[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(255, 106, 0, 0.12);
+}
+
+.queueHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.queueMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.priority {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--panel2);
+  color: var(--muted);
+}
+
+.priorityHIGH {
+  background: rgba(255, 106, 0, 0.12);
+  color: var(--accent);
+}
+
+.priorityURGENT {
+  background: rgba(214, 48, 49, 0.12);
+  color: #d63031;
+}
+
+.overdue {
+  color: #d63031;
+  font-weight: 700;
+}
+
+.detail {
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.detailHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detailHead h2 {
+  margin: 4px 0 0;
+  font-size: 24px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--panel2);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.card p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ——— Fil d'échanges (conseiller et client) ——— */
+
+.thread {
+  display: grid;
+  gap: 10px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.message {
+  max-width: 88%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.message small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.message p {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.messageMine {
+  justify-self: end;
+  background: rgba(255, 106, 0, 0.09);
+  border-color: rgba(255, 106, 0, 0.25);
+}
+
+.messageInternal {
+  border-style: dashed;
+  background: rgba(255, 183, 3, 0.08);
+  border-color: rgba(255, 183, 3, 0.4);
+}
+
+.messageAssistant {
+  background: rgba(0, 87, 184, 0.06);
+  border-color: rgba(0, 87, 184, 0.2);
+}
+
+.composer {
+  display: grid;
+  gap: 10px;
+}
+
+.composer textarea {
+  width: 100%;
+  min-height: 110px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 12px 14px;
+  font: inherit;
+  resize: vertical;
+}
+
+.composer textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.composerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.visibility {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.visibility button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.visibility button[aria-pressed="true"] {
+  background: rgba(255, 106, 0, 0.12);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.draftNote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(0, 87, 184, 0.35);
+  background: rgba(0, 87, 184, 0.05);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sources {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.statusRow select,
+.statusRow input {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 10px 12px;
+  font: inherit;
+  min-width: 0;
+}
+
+.statusRow input {
+  flex: 1 1 200px;
+}
+
+/* ——— Administration : utilisateurs et rôles ——— */
+
+.userRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.userRow:last-child {
+  border-bottom: 0;
+}
+
+.userRow > div {
+  display: grid;
+  gap: 4px;
+}
+
+.userRow small {
+  color: var(--muted);
+}
+
+.userRow select {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 9px 12px;
+  font: inherit;
+}
+
+.adminLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 900px) {
+  .agentLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail {
+    padding: 18px;
+  }
+
+  .message {
+    max-width: 100%;
+  }
+}

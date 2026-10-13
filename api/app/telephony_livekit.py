@@ -17,6 +17,11 @@ La bascule se déclenche sur une erreur non récupérable du modèle ou sur un
 silence prolongé en état « réflexion » (`TELEPHONY_STALL_SECONDS`). Un son
 discret couvre les temps de réflexion (`TELEPHONY_THINKING_SOUND`).
 
+Contrôles : chaque phrase de l'appelant est jugée sur sa transcription finale ;
+chaque réplique du modèle l'est « au mieux », une fois versée à l'historique,
+quand une partie de l'audio a pu être entendue. Ce n'est pas un coupe-circuit
+garanti : un dérapage est interrompu puis remplacé par la formule de refus.
+
 Lancement :
 
     cd api && .venv/bin/python -m app.telephony_livekit dev     # local
@@ -48,6 +53,7 @@ from livekit.agents import (  # noqa: E402
     BackgroundAudioPlayer,
     BuiltinAudioClip,
     CloseEvent,
+    ConversationItemAddedEvent,
     ErrorEvent,
     JobContext,
     JobProcess,
@@ -64,6 +70,8 @@ from livekit.agents.voice.events import CloseReason  # noqa: E402
 from livekit.plugins import google  # noqa: E402
 
 from app import telephony  # noqa: E402
+from app.live_ws import live_temperature  # noqa: E402
+from app.logsafe import safe  # noqa: E402
 from app.knowledge import reload_docs  # noqa: E402
 from app.language import LANGUAGE_LABEL, VERNACULAR_LANGS, detect_language  # noqa: E402
 
@@ -136,7 +144,7 @@ class AyemPhoneAgent(Agent):
         Args:
             question: La question du client, reformulée en français simple.
         """
-        block = await asyncio.to_thread(telephony.knowledge_lookup, question, self.language)
+        block = await asyncio.to_thread(telephony.knowledge_lookup, question, self.language, self.user_id)
         return block or "Aucune information trouvée dans le corpus : dis-le et propose un conseiller."
 
     @function_tool
@@ -265,7 +273,8 @@ def build_tiers(language: str, vad: Any) -> list[tuple[str, TierFactory]]:
                     voice=_gemini_voice(language),
                     language=_lang_code(language),
                     api_key=api_key,
-                    temperature=0.6,
+                    # Température basse et explicite, comme le Live navigateur.
+                    temperature=live_temperature(),
                     conn_options=GEMINI_CONN,
                     # Fenêtre glissante : évite l'épuisement du contexte sur un long appel.
                     context_window_compression=types.ContextWindowCompressionConfig(
@@ -403,7 +412,7 @@ async def run_call(ctx: JobContext, language: str, user_id: str | None) -> None:
                 ev.error.type,
                 _name,
                 ev.error.recoverable,
-                getattr(ev.error, "error", ev.error),
+                safe(getattr(ev.error, "error", ev.error))[:300],
             )
 
         def _stall_fire(_session=session, _name=name) -> None:
@@ -419,17 +428,44 @@ async def run_call(ctx: JobContext, language: str, user_id: str | None) -> None:
             if ev.new_state == "thinking":
                 stall_timer["h"] = loop.call_later(stall, _stall_fire)
 
-        def _on_user_transcript(ev: UserInputTranscribedEvent) -> None:
+        def _on_user_transcript(ev: UserInputTranscribedEvent, _session=session) -> None:
             if not ev.is_final or not ev.transcript.strip():
                 return
             detected = detect_language(ev.transcript)
             if detected in VERNACULAR_LANGS:
                 logger.info("Langue détectée : %s", LANGUAGE_LABEL.get(detected, detected))
+            # Contrôle d'entrée : une phrase refusée n'est pas traitée par le modèle,
+            # qui reçoit à la place la consigne de dire la formule de refus.
+            refusal = telephony.screen_caller_turn(ev.transcript, language, ctx.room.name, user_id)
+            if refusal:
+                try:
+                    _session.interrupt()
+                    _session.generate_reply(instructions=refusal)
+                except Exception:  # noqa: BLE001
+                    logger.warning("Refus téléphonique non remis", exc_info=True)
+
+        def _on_item(ev: ConversationItemAddedEvent, _session=session) -> None:
+            """Contrôle de sortie « au mieux » : la réplique est jugée dès qu'elle est versée
+            à l'historique, quand une partie de l'audio a déjà pu être entendue. Ce
+            n'est pas un coupe-circuit garanti : un dérapage est interrompu puis
+            remplacé par la formule de refus du catalogue."""
+            item = getattr(ev, "item", None)
+            if getattr(item, "role", "") != "assistant":
+                return
+            text = getattr(item, "text_content", "") or ""
+            refusal = telephony.screen_agent_reply(text, language, user_id, instructions, ctx.room.name)
+            if refusal:
+                try:
+                    _session.interrupt()
+                    _session.generate_reply(instructions=refusal)
+                except Exception:  # noqa: BLE001
+                    logger.warning("Coupe-circuit téléphonique non appliqué", exc_info=True)
 
         session.on("close", _on_close)
         session.on("error", _on_error)
         session.on("agent_state_changed", _on_state)
         session.on("user_input_transcribed", _on_user_transcript)
+        session.on("conversation_item_added", _on_item)
 
         player: BackgroundAudioPlayer | None = None
         thinking: ThinkingSound | None = None
@@ -493,6 +529,12 @@ async def entrypoint(ctx: JobContext) -> None:
     else:
         logger.info("Participant non SIP : %s", participant.identity)
         user_id = telephony.caller_user_id(None)
+    # Le numéro présenté n'est pas une preuve d'identité : hors démonstration
+    # explicite (TELEPHONY_DEMO_MODE=1), aucun portefeuille n'est chargé.
+    logger.info(
+        "Portefeuille rattaché à l'appel : %s",
+        "oui (démonstration)" if user_id else "non (questions générales et conseiller)",
+    )
 
     await run_call(ctx, language, user_id)
 

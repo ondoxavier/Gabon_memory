@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import Header, HTTPException, Request
 
-from app.security import authorize_request, verify_access_token
+from app.security import Actor, authorize_request, verify_access_token
 from app.users import lookup_user, normalize_phone
 
 # Sessions legacy (uuid) — complétées par les JWT HMAC durables.
@@ -18,12 +18,51 @@ def guard_ai(
     request: Request,
     x_assistant_api_key: Annotated[str | None, Header(alias="X-Assistant-Api-Key")] = None,
     authorization: Annotated[str | None, Header()] = None,
-):
+) -> Actor:
+    """Garde commune : clé de service et jeton d'acteur (voir `authorize_request`)."""
     return authorize_request(
         request,
         x_assistant_api_key=x_assistant_api_key,
         authorization=authorization,
     )
+
+
+def require_actor(
+    request: Request,
+    x_assistant_api_key: Annotated[str | None, Header(alias="X-Assistant-Api-Key")] = None,
+    authorization: Annotated[str | None, Header()] = None,
+) -> Actor:
+    """Acteur réel de l'appel (contrat C2) : à combiner avec `Actor.for_claimed`
+    pour retenir, sans jeton, le userId annoncé par un appel de service."""
+    return guard_ai(request, x_assistant_api_key, authorization)
+
+
+def require_service(
+    request: Request,
+    x_assistant_api_key: Annotated[str | None, Header(alias="X-Assistant-Api-Key")] = None,
+    authorization: Annotated[str | None, Header()] = None,
+) -> Actor:
+    """Réservé aux appels de service (clé seule) ou au jeton super administrateur.
+
+    Synthèse libre et synchronisation du corpus ne sont pas des actions d'un
+    utilisateur : un jeton d'acteur par tour (client, conseiller) y est refusé.
+    """
+    actor = guard_ai(request, x_assistant_api_key, authorization)
+    if actor.source not in ("service", "superadmin"):
+        raise HTTPException(status_code=403, detail="Accès réservé au service.")
+    return actor
+
+
+def require_operations(
+    request: Request,
+    x_assistant_api_key: Annotated[str | None, Header(alias="X-Assistant-Api-Key")] = None,
+    authorization: Annotated[str | None, Header()] = None,
+) -> Actor:
+    """Indicateurs agrégés : service, super administrateur ou rôle ADMIN."""
+    actor = guard_ai(request, x_assistant_api_key, authorization)
+    if actor.source == "token" and actor.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="Accès réservé à l'administration.")
+    return actor
 
 
 def resolve_user(authorization: str | None) -> dict | None:

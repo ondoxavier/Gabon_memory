@@ -4,7 +4,9 @@ import { db, hasDatabase } from "./db";
 import { audit } from "./audit";
 import { notify } from "./notifications";
 import { liveEndpoint, liveHeaders, requireMode } from "./providers";
-import { sandboxAccountSeed } from "../sandbox-dataset";
+import { DomainError } from "./route";
+import { SANDBOX_DATASET, sandboxAccountSeed } from "../sandbox-dataset";
+import type { UserRole } from "../provisional-users";
 
 const DOMAIN = "kyc" as const;
 
@@ -93,9 +95,23 @@ function toView(application: ApplicationRecord, simulated: boolean): KycApplicat
   };
 }
 
+/**
+ * Dossiers et décisions du mode démonstration sans base : comme le
+ * portefeuille simulé, une projection en mémoire du processus. Elle rend la
+ * revue d'identité démontrable sur un poste sans Postgres ; avec
+ * `DATABASE_URL`, la base fait foi.
+ */
+const memoryApplications = new Map<string, KycApplicationView & { customerPhone: string; customerName: string }>();
+
 function seedApplication(customerId: string, simulated: boolean): KycApplicationView | null {
   const seed = sandboxAccountSeed(customerId);
-  if (!seed?.kyc) return null;
+  if (!seed) return null;
+  const stored = memoryApplications.get(seed.phone);
+  if (stored) {
+    const { customerPhone: _phone, customerName: _name, ...view } = stored;
+    return { ...view, simulated };
+  }
+  if (!seed.kyc) return null;
   const createdAt = new Date(Date.now() - seed.kyc.ageHours * 3600 * 1000);
   return {
     id: seed.kyc.reference,
@@ -117,6 +133,43 @@ function seedApplication(customerId: string, simulated: boolean): KycApplication
   };
 }
 
+function rememberApplication(customerPhone: string, view: KycApplicationView) {
+  const seed = sandboxAccountSeed(customerPhone);
+  memoryApplications.set(seed?.phone ?? customerPhone, { ...view, customerPhone: seed?.phone ?? customerPhone, customerName: seed?.displayName ?? "Client Moov Money" });
+}
+
+/** Réservé aux tests : oublie les dossiers et décisions du mode démonstration. */
+export function resetMemoryKyc() {
+  memoryApplications.clear();
+}
+
+/** Dossiers en attente de revue du mode démonstration (tableau de bord sans base). */
+export function memoryPendingKyc() {
+  return SANDBOX_DATASET.accounts
+    .map((account) => {
+      const view = seedApplication(account.phone, true);
+      return view ? { view, customer: account.displayName } : null;
+    })
+    .filter((entry): entry is { view: KycApplicationView; customer: string } => Boolean(entry && entry.view.status === "PENDING_REVIEW"))
+    .map(({ view, customer }) => ({
+      id: view.id,
+      reference: view.reference,
+      documentType: view.documentType,
+      confidence: view.confidence,
+      customer,
+      createdAt: view.createdAt,
+    }));
+}
+
+/** Statut d'identité seul, pour la fiche minimisée d'un conseiller. */
+export async function kycStatusFor(customerPhone: string): Promise<string | null> {
+  try {
+    return (await getKycApplication(customerPhone))?.status ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function submitKyc(input: KycSubmission): Promise<KycApplicationView> {
   const mode = requireMode(DOMAIN);
   const ref = reference();
@@ -131,7 +184,7 @@ export async function submitKyc(input: KycSubmission): Promise<KycApplicationVie
 
   if (!hasDatabase()) {
     const now = new Date().toISOString();
-    return {
+    const view: KycApplicationView = {
       id: ref,
       reference: ref,
       status: "PENDING_REVIEW",
@@ -148,6 +201,8 @@ export async function submitKyc(input: KycSubmission): Promise<KycApplicationVie
       events: [{ status: "PENDING_REVIEW", note: "Dossier soumis, en attente de revue.", createdAt: now }],
       simulated: mode === "sandbox",
     };
+    rememberApplication(input.customerId, view);
+    return view;
   }
 
   const user = await db().user.upsert({ where: { phone: input.customerId }, update: {}, create: { phone: input.customerId } });
@@ -195,18 +250,43 @@ export async function getKycApplication(customerId: string): Promise<KycApplicat
   return application ? toView(application, mode === "sandbox") : null;
 }
 
-export async function reviewKycApplication(applicationId: string, status: KycStatus, note: string) {
+export type KycReviewer = { id: string; role: UserRole };
+
+export async function reviewKycApplication(applicationId: string, status: KycStatus, note: string, actor: KycReviewer) {
   requireMode(DOMAIN);
-  if (!hasDatabase()) throw new Error("La revue d’un dossier nécessite une base de données.");
+  if (!hasDatabase()) {
+    const account = SANDBOX_DATASET.accounts.find((entry) => seedApplication(entry.phone, true)?.id === applicationId);
+    const current = account ? seedApplication(account.phone, true) : null;
+    if (!account || !current) throw new DomainError("Dossier d’identité introuvable.", 404);
+    const now = new Date().toISOString();
+    const view: KycApplicationView = {
+      ...current,
+      status,
+      reviewNote: note,
+      updatedAt: now,
+      events: [...current.events, { status, note, createdAt: now }],
+    };
+    rememberApplication(account.phone, view);
+    await audit("kyc.review", "kyc_application", status.toLowerCase(), { actor, resourceId: view.id, metadata: { reference: view.reference } });
+    await notify(account.phone, {
+      type: "kyc",
+      title: `Dossier ${view.reference} : ${KYC_STATUS_LABELS[status] ?? status}`,
+      body: note,
+      link: "/kyc",
+      severity: status === "APPROVED" ? "success" : status === "REJECTED" ? "critical" : "warning",
+    });
+    return view;
+  }
   const application = await db().kycApplication.update({
     where: { id: applicationId },
     data: { status, reviewNote: note, reviewedAt: new Date(), events: { create: [{ status, note }] } },
     include: { user: { select: { phone: true } }, documents: true, events: { orderBy: { createdAt: "asc" } } },
   });
-  await audit("kyc.review", "kyc_application", status.toLowerCase(), { resourceId: application.id, metadata: { reference: application.reference, note } });
+  // L'acteur est tracé ; la note de revue, qui peut décrire la pièce, reste hors du journal.
+  await audit("kyc.review", "kyc_application", status.toLowerCase(), { actor, resourceId: application.id, metadata: { reference: application.reference } });
   await notify(application.user.phone, {
     type: "kyc",
-    title: `Dossier ${application.reference} — ${KYC_STATUS_LABELS[status] ?? status}`,
+    title: `Dossier ${application.reference} : ${KYC_STATUS_LABELS[status] ?? status}`,
     body: note,
     link: "/kyc",
     severity: status === "APPROVED" ? "success" : status === "REJECTED" ? "critical" : "warning",

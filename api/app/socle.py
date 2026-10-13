@@ -62,3 +62,54 @@ def create_ticket(
     except Exception as exc:  # noqa: BLE001
         print(f"[socle] escalade non transmise : {exc}")
         return None
+
+
+# Lecture des dossiers d'un client (contrat C5). Délai court : la lecture se fait
+# pendant un tour de conversation, qui ne doit pas attendre le socle 8 secondes.
+LIST_TIMEOUT_SECONDS = 3.0
+
+
+def list_tickets(customer_id: str) -> list[dict[str, Any]] | None:
+    """Dossiers du client via `GET /api/service/tickets?customerId=…`.
+
+    Renvoie la liste (éventuellement vide) lue dans le socle, ou None si le
+    socle n'est pas configuré ou ne répond pas : l'appelant garde alors le jeu
+    de démonstration. Aucune note interne n'en sort, seulement le statut et la
+    dernière réponse publique de l'équipe. Le journal ne cite pas le client.
+    """
+    if not configured() or not customer_id:
+        return None
+    try:
+        response = httpx.get(
+            f"{base_url()}/api/service/tickets",
+            params={"customerId": customer_id[:120]},
+            headers={"X-Service-Key": service_key()},
+            timeout=LIST_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        rows = (response.json() or {}).get("tickets")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[socle] lecture des dossiers impossible : {type(exc).__name__}")
+        return None
+    if not isinstance(rows, list):
+        return None
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("reference"):
+            continue
+        reply = row.get("lastAgentReply") if isinstance(row.get("lastAgentReply"), dict) else None
+        out.append(
+            {
+                "reference": str(row.get("reference") or "")[:40],
+                "status": str(row.get("status") or "OPEN"),
+                "statusLabel": str(row.get("statusLabel") or ""),
+                "category": str(row.get("category") or ""),
+                "updatedAt": str(row.get("updatedAt") or ""),
+                "lastAgentReply": (
+                    {"text": str(reply.get("text") or "")[:600], "at": str(reply.get("at") or "")}
+                    if reply
+                    else None
+                ),
+            }
+        )
+    return out

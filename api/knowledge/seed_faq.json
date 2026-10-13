@@ -24,7 +24,8 @@
     "source_url": "https://www.moov-africa.ga/particulier/mobile/services/Forfaits_voix/Pages/Heures-liberte.aspx",
     "content": "Les forfaits Heures Liberté permettent des appels vers tous les réseaux au Gabon, avec data et SMS. Exemples : 150 F (8 min, 10 Mo, 45 SMS, 1 jour), 500 F (30 min, 200 Mo, 70 SMS, 3 jours), 2000 F (3,5 h, 1 Go, 200 SMS, 14 jours), 5000 F (8 h, 3 Go, 600 SMS, 30 jours), 10000 F (17 h, 8 Go, 1000 SMS, 30 jours). Activation : *222*3*1# ou Moov Money *555*4*2#.",
     "content_en": "Heures Liberté plans include calls to all Gabon networks, plus data and SMS. Examples: 150 XAF (8 min, 10 MB, 45 SMS, 1 day), 500 XAF (30 min, 200 MB, 70 SMS, 3 days), 2000 XAF (3.5 h, 1 GB, 200 SMS, 14 days), 5000 XAF (8 h, 3 GB, 600 SMS, 30 days), 10000 XAF (17 h, 8 GB, 1000 SMS, 30 days). Activate via *222*3*1# or Moov Money *555*4*2#.",
-    "content_fang": "Be forfaits Heures Liberté ba ve o kobo ngoura Gabon, yafah data to SMS. Exemples : 150 F (8 min, 10 Mo, 45 SMS, 1 jour), 500 F (30 min, 200 Mo, 70 SMS, 3 jours), 2000 F (3,5 h, 1 Go, 200 SMS, 14 jours), 5000 F (8 h, 3 Go, 600 SMS, 30 jours), 10000 F (17 h, 8 Go, 1000 SMS, 30 jours). Activation : *222*3*1# to Moov Money *555*4*2#."
+    "content_fang": "Be forfaits Heures Liberté ba ve o kobo ngoura Gabon, yafah data to SMS. Exemples : 150 F (8 min, 10 Mo, 45 SMS, 1 jour), 500 F (30 min, 200 Mo, 70 SMS, 3 jours), 2000 F (3,5 h, 1 Go, 200 SMS, 14 jours), 5000 F (8 h, 3 Go, 600 SMS, 30 jours), 10000 F (17 h, 8 Go, 1000 SMS, 30 jours). Activation : *222*3*1# to Moov Money *555*4*2#.",
+    "scope": "telecom"
   },
   {
     "title": "Moov Money — Mobile Money",
@@ -42,7 +43,8 @@
     "source_url": "https://www.moov-africa.ga/particulier",
     "content": "Moov Africa Gabon Telecom propose mobile (prépayé et postpayé), fixe, internet 4G+, ADSL/Wi‑Fi et fibre FTTH. Un simulateur d’offres est sur moov-africa.ga selon votre budget en FCFA.",
     "content_en": "Moov Africa Gabon Telecom offers mobile (prepaid/postpaid), fixed line, 4G+ internet, ADSL/Wi‑Fi and FTTH fiber. An offer simulator is on moov-africa.ga based on your XAF budget.",
-    "content_fang": "Moov Africa Gabon Telecom a bele mobile, fixe, internet 4G+ to fibre FTTH. O yen simulateur ai moov-africa.ga nge o nsua forfait ai budget FCFA."
+    "content_fang": "Moov Africa Gabon Telecom a bele mobile, fixe, internet 4G+ to fibre FTTH. O yen simulateur ai moov-africa.ga nge o nsua forfait ai budget FCFA.",
+    "scope": "telecom"
   },
   {
     "title": "Espace client, e-facture et SMS",
@@ -51,7 +53,8 @@
     "source_url": "https://www.moov-africa.ga",
     "content": "Sur moov-africa.ga, l’Espace client permet de gérer votre ligne. E-facture et Envoi SMS permettent de consulter factures et d’envoyer des SMS. Un chat relie aussi un conseiller.",
     "content_en": "On moov-africa.ga, the Customer Area lets you manage your line. E-invoice and SMS services let you view bills and send SMS. Online chat also connects you with an agent.",
-    "content_fang": "Ai moov-africa.ga, Espace client e ne o yen ligne. E-facture to SMS e ne o yen factures to o lôme SMS. Chat e ne o kobo conseiller."
+    "content_fang": "Ai moov-africa.ga, Espace client e ne o yen ligne. E-facture to SMS e ne o yen factures to o lôme SMS. Chat e ne o kobo conseiller.",
+    "scope": "telecom"
   },
   {
     "title": "Couverture réseau et agences",
@@ -60,7 +63,8 @@
     "source_url": "https://www.moov-africa.ga",
     "content": "Consultez la couverture réseau et les agences Moov Africa Gabon Telecom sur le site officiel. Pour une aide locale, allez en boutique ou composez le 222.",
     "content_en": "Check network coverage and Moov Africa Gabon Telecom agencies on the official website. For local help, visit a store or dial 222.",
-    "content_fang": "Couverture réseau be agences Moov Africa Gabon Telecom be ne site moov-africa.ga. Nge o wa koumou ne be vouale wah, one sôh e sôpe, ngue ki o louaih 222."
+    "content_fang": "Couverture réseau be agences Moov Africa Gabon Telecom be ne site moov-africa.ga. Nge o wa koumou ne be vouale wah, one sôh e sôpe, ngue ki o louaih 222.",
+    "scope": "telecom"
   },
   {
     "title": "Qui est Moov Africa Gabon Telecom ?",
@@ -69,7 +73,8 @@
     "source_url": "https://moovafrica.ga/",
     "content": "Moov Africa Gabon Telecom est l’opérateur issu de Gabon Telecom : mobile, fixe, internet et services digitaux au Gabon. Portails : moovafrica.ga / moov-africa.ga ; le site officiel de Moov Money est moovmoney.ga. Moov Assist (Ayem) est l’assistante vocale de Moov Money pour les questions des usagers.",
     "content_en": "Moov Africa Gabon Telecom is the operator from Gabon Telecom: mobile, fixed, internet and digital services in Gabon. Portals: moovafrica.ga / moov-africa.ga; the official Moov Money website is moovmoney.ga. Moov Assist (Ayem) is Moov Money's voice assistant for customer questions.",
-    "content_fang": "Moov Africa Gabon Telecom e ne opérateur ya Gabon Telecom : mobile, fixe, internet ya services digitaux. Site : moovafrica.ga. Moov Assist, Ayem, e ne assistance vocale."
+    "content_fang": "Moov Africa Gabon Telecom e ne opérateur ya Gabon Telecom : mobile, fixe, internet ya services digitaux. Site : moovafrica.ga. Moov Assist, Ayem, e ne assistance vocale.",
+    "scope": "telecom"
   },
   {
     "title": "Langues supportées par Ayem (Moov Assist)",
@@ -96,7 +101,8 @@
     "source_url": "https://www.facebook.com/MoovAfricaGabonTelecom",
     "content": "Suivez Moov Africa Gabon Telecom sur Facebook, X, LinkedIn et YouTube. Les infos officielles restent sur moov-africa.ga. Pour une réclamation urgente : 222 ou chat du site.",
     "content_en": "Follow Moov Africa Gabon Telecom on Facebook, X, LinkedIn and YouTube. Official info stays on moov-africa.ga. For urgent claims: 222 or website chat.",
-    "content_fang": "Moov Africa Gabon Telecom e ne Facebook, X, LinkedIn, YouTube. Informations officielles : moov-africa.ga. Nge réclamation e ne abui, o kobo 222."
+    "content_fang": "Moov Africa Gabon Telecom e ne Facebook, X, LinkedIn, YouTube. Informations officielles : moov-africa.ga. Nge réclamation e ne abui, o kobo 222.",
+    "scope": "telecom"
   },
   {
     "title": "Recharger et consulter le solde",
@@ -141,7 +147,8 @@
     "source_url": "https://www.moov-africa.ga",
     "content": "Si vous venez d’arriver à Libreville et avez besoin d’internet pour vous orienter, joindre votre famille ou utiliser une application de mobilité : activez un Pass Data via Moov Money *555*4# (ou l’application), ou un forfait voix+data via *222#. Ayem peut vous guider sur l’offre adaptée. Les services de transport (taxi) ne sont pas fournis par Moov Assist — une fois connectée, utilisez l’application de votre choix. En difficulté : 222 ou « Parler à un agent ».",
     "content_en": "If you just arrived in Libreville and need internet to get around, reach your family or use a mobility app: activate a Data Pass via Moov Money *555*4# (or the app), or a voice+data plan via *222#. Ayem can guide you to a suitable offer. Transport (taxi) is not provided by Moov Assist — once online, use the app of your choice. If stuck: dial 222 or tap “Talk to an agent”.",
-    "content_fang": "gue wa so Libreville, wa dzegne avale one yiane metwa ya fa kobo internet evah (famille, application), o ne some Pass Data  Moov Money *555*4# gue ki  forfait effaah *222#. Ayem e ne o yalan forfait. Taxi a se ki service Moov Assist. Sile me dzame : e 222  « We Kobo yà agent »."
+    "content_fang": "gue wa so Libreville, wa dzegne avale one yiane metwa ya fa kobo internet evah (famille, application), o ne some Pass Data  Moov Money *555*4# gue ki  forfait effaah *222#. Ayem e ne o yalan forfait. Taxi a se ki service Moov Assist. Sile me dzame : e 222  « We Kobo yà agent ».",
+    "scope": "telecom"
   },
   {
     "title": "Activer un Pass Data (*555*4#)",

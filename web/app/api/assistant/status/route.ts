@@ -1,21 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBalance } from "../../../../lib/server/moov-money";
 import { moovApiBase } from "../../../../lib/server/moov-api";
-import { authenticatedUser, authenticationStatus } from "../../../../lib/server/auth";
+import { requireSession } from "../../../../lib/server/rbac";
+import { DomainError } from "../../../../lib/server/route";
 import { createLiveToken } from "../../../../lib/server/session";
 
 /** Santé FastAPI + URL WebSocket Live pour le client navigateur. */
 export async function GET(request: NextRequest) {
   let liveToken = "";
   let userId = "";
+  let balance: number | undefined;
   try {
-    const user = await authenticatedUser(request);
+    const user = await requireSession(request);
     userId = user.id;
-    liveToken = await createLiveToken(user.id);
+    // Le solde voyage dans le jeton signé (contrat C3) ; l'API ignore celui du navigateur.
+    balance = user.role === "AGENT" ? undefined : await knownBalance(user.id);
+    liveToken = await createLiveToken(user.id, { role: user.role, phone: user.phone, balance });
   } catch (error) {
     return NextResponse.json(
       { online: false, error: "Authentification requise" },
-      { status: authenticationStatus(error) },
+      { status: error instanceof DomainError ? error.status : 500 },
     );
   }
   const base = moovApiBase();
@@ -41,13 +45,11 @@ export async function GET(request: NextRequest) {
       live_ws: data.live_ws || "/ws/live",
       api_url: base,
       ws_url: `${wsOrigin}/ws/live`,
-      live_model: data.live_model,
-      llm_providers: data.llm_providers,
-      service: data.service,
+      // Ni modèle ni fournisseurs : ces informations restent côté serveur (contrat C4).
       live_token: liveToken,
       userId,
-      // Solde du socle : transmis au Live pour les réponses enregistrées à variable.
-      balance: await knownBalance(userId),
+      // Solde du socle, aussi présent dans le jeton Live signé qui fait foi côté API.
+      balance,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "API indisponible";

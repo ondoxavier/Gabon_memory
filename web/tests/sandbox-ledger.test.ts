@@ -11,9 +11,20 @@ beforeEach(() => {
 });
 
 describe("jeu de données du mode démonstration", () => {
-  it("expose trois comptes cohérents avec les identifiants documentés", () => {
-    expect(SANDBOX_DATASET.accounts.map((account) => account.phone)).toEqual(["06123456", "06123457", "06123458"]);
+  it("expose quatre comptes cohérents avec les identifiants documentés", () => {
+    expect(SANDBOX_DATASET.accounts.map((account) => account.phone)).toEqual(["06123456", "06123457", "06123458", "06123459"]);
     expect(SANDBOX_DATASET.demoOtp).toBe("241897653");
+  });
+
+  it("répartit les rôles : deux clients, un administrateur, une conseillère de démonstration", () => {
+    const roles = Object.fromEntries(SANDBOX_DATASET.accounts.map((account) => [account.id, account.role]));
+    expect(roles).toEqual({
+      "user-jean-direl": "CUSTOMER",
+      "user-christian-beyeme": "ADMIN",
+      "user-xavier-ondo": "CUSTOMER",
+      "user-conseiller-demo": "AGENT",
+    });
+    expect(sandboxAccountSeed("06123459")?.displayName).toBe("Conseillère Moov Money (démo)");
   });
 
   it("retrouve un compte par identifiant, numéro local ou format international", () => {

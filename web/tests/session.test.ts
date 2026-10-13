@@ -9,6 +9,17 @@ describe("session tokens", () => {
     await expect(verifySessionToken(token)).resolves.toBe("customer-123");
   });
 
+  it("refuse comme session tout jeton d'une autre portée (Live, super administrateur, acteur)", async () => {
+    const { createActorToken, createLiveToken, createSuperAdminToken } = await import("../lib/server/session");
+    for (const token of [
+      await createLiveToken("customer-123", { role: "CUSTOMER", phone: "06123456" }),
+      await createSuperAdminToken("customer-123"),
+      await createActorToken({ id: "customer-123", role: "CUSTOMER", phone: "06123456" }),
+    ]) {
+      await expect(verifySessionToken(token)).rejects.toThrow();
+    }
+  });
+
   it("binds a strong confirmation to the exact transaction context", async () => {
     const context = { type: "transfer", recipient: "06123456", amount: 2500 };
     const token = await createConfirmationToken("customer-123", context);

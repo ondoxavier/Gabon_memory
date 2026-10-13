@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, IdCard, RefreshCw, ScrollText, ShieldAlert, Ticket } from "lucide-react";
+import { CheckCircle2, Gauge, Headphones, IdCard, RefreshCw, ScrollText, ShieldAlert, Ticket, UsersRound } from "lucide-react";
 import { api, formatDateTime, formatRelative, formatXaf } from "../../lib/api-client";
 import { TICKET_STATUSES } from "../../lib/schemas/support";
 import { KYC_REVIEW_STATUSES } from "../../lib/schemas/identity";
 import SandboxBadge from "../SandboxBadge";
 import { EmptyState, ErrorState, LoadingState } from "../StateViews";
+import styles from "./RoleSpaces.module.css";
 
 type Notify = (message: string) => void;
 
@@ -23,12 +25,40 @@ type Overview = {
     sourcedRate?: number;
     topEngines?: { engine: string; count: number }[];
   };
-  tickets: { id: string; reference: string; category: string; status: string; customer: string; updatedAt: string }[];
+  tickets: { id: string; reference: string; category: string; status: string; customer: string; updatedAt: string; priority?: string; assignedTo?: string | null }[];
   kyc: { id: string; reference: string; documentType: string; confidence: number | null; customer: string; createdAt: string }[];
-  audit: { id: string; action: string; resource: string; outcome: string; createdAt: string; hash: string }[];
+  audit: { id: string; action: string; resource: string; outcome: string; createdAt: string; hash: string; actor?: string | null }[];
   providers: Record<string, string>;
   sandbox: boolean;
   persisted: boolean;
+};
+
+type Role = "CUSTOMER" | "AGENT" | "ADMIN";
+type UserEntry = { id: string; displayName: string; phoneMasked: string; role: Role; self: boolean; demo: boolean };
+
+const ROLE_LABELS: Record<Role, string> = { CUSTOMER: "Client", AGENT: "Conseiller", ADMIN: "Administrateur" };
+
+const STATUS_LABELS: Record<string, string> = {
+  OPEN: "Ouvert",
+  IN_PROGRESS: "En cours",
+  WAITING_CUSTOMER: "En attente du client",
+  RESOLVED: "Résolu",
+  CLOSED: "Clôturé",
+};
+
+/** Libellés lisibles des actions du journal ; une action inconnue s'affiche telle quelle. */
+const AUDIT_LABELS: Record<string, string> = {
+  "auth.login": "Connexion",
+  "ticket.create": "Réclamation ouverte",
+  "ticket.view": "Dossier consulté",
+  "ticket.claim": "Dossier pris en charge",
+  "ticket.message": "Message sur un dossier",
+  "ticket.status": "Statut de dossier modifié",
+  "customer.view": "Fiche client consultée",
+  "kyc.submit": "Dossier d’identité déposé",
+  "kyc.review": "Dossier d’identité traité",
+  "user.role": "Rôle modifié",
+  "knowledge.sync": "Synchronisation du corpus",
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -40,22 +70,40 @@ const PROVIDER_LABELS: Record<string, string> = {
   notifications: "Notifications",
 };
 
-export default function AdminModule({ notify }: { notify: Notify }) {
+export default function AdminModule({ notify, superAdmin = false }: { notify: Notify; superAdmin?: boolean }) {
   const [overview, setOverview] = useState<Overview>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [users, setUsers] = useState<UserEntry[]>([]);
+  const [usersError, setUsersError] = useState<string>();
 
   const load = useCallback(async () => {
-    const result = await api.get<Overview>("/api/admin/metrics");
+    const [result, people] = await Promise.all([api.get<Overview>("/api/admin/metrics"), api.get<{ items: UserEntry[] }>("/api/admin/users")]);
     if (result.ok) {
       setOverview(result.data);
       setError(undefined);
     } else {
       setError(result.error);
     }
+    if (people.ok) {
+      setUsers(people.data.items ?? []);
+      setUsersError(undefined);
+    } else {
+      setUsersError(people.error);
+    }
     setLoading(false);
   }, []);
+
+  const changeRole = async (user: UserEntry, role: Role) => {
+    if (role === user.role) return;
+    setBusy(true);
+    const result = await api.patch<UserEntry>("/api/admin/users", { userId: user.id, role });
+    setBusy(false);
+    if (!result.ok) return notify(result.error);
+    notify(`${user.displayName} : rôle ${ROLE_LABELS[role].toLowerCase()} enregistré.`);
+    void load();
+  };
 
   useEffect(() => {
     void load();
@@ -103,6 +151,17 @@ export default function AdminModule({ notify }: { notify: Notify }) {
         <button type="button" className="secondary" onClick={load} disabled={busy}>
           <RefreshCw size={16} /> Actualiser
         </button>
+      </div>
+
+      <div className={styles.adminLinks}>
+        <Link href="/conseiller" className="secondary">
+          <Headphones size={16} /> Espace conseiller
+        </Link>
+        {superAdmin && (
+          <Link href="/superadmin" className="secondary">
+            <Gauge size={16} /> Super administrateur
+          </Link>
+        )}
       </div>
 
       <div className="metric-grid">
@@ -169,17 +228,18 @@ export default function AdminModule({ notify }: { notify: Notify }) {
                 </b>
                 <small>
                   {ticket.category} · mis à jour {formatRelative(ticket.updatedAt)}
+                  {ticket.assignedTo ? ` · pris en charge par ${ticket.assignedTo}` : " · non attribué"}
                 </small>
               </div>
               <select
                 value={ticket.status}
-                disabled={busy || !overview.persisted}
+                disabled={busy}
                 onChange={(event) => updateTicket(ticket.id, event.target.value)}
                 aria-label={`Statut de ${ticket.reference}`}
               >
                 {TICKET_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {STATUS_LABELS[status] ?? status}
                   </option>
                 ))}
               </select>
@@ -216,13 +276,54 @@ export default function AdminModule({ notify }: { notify: Notify }) {
                     key={status}
                     type="button"
                     className={status === "APPROVED" ? "secondary" : "secondary danger"}
-                    disabled={busy || !overview.persisted}
+                    disabled={busy}
                     onClick={() => reviewKyc(application.id, status)}
                   >
                     {status === "APPROVED" ? "Valider" : "Refuser"}
                   </button>
                 ))}
               </div>
+            </div>
+          ))
+        )}
+      </section>
+
+      <section className="glass">
+        <div className="section-title">
+          <h3>
+            <UsersRound size={17} /> Utilisateurs et rôles
+          </h3>
+          <span>chaque changement est journalisé</span>
+        </div>
+        {usersError ? (
+          <ErrorState message={usersError} onRetry={load} />
+        ) : users.length === 0 ? (
+          <EmptyState title="Aucun utilisateur" />
+        ) : (
+          users.map((user) => (
+            <div className={styles.userRow} key={user.id}>
+              <div>
+                <b>
+                  {user.displayName}
+                  {user.self ? " (vous)" : ""}
+                </b>
+                <small>
+                  {user.phoneMasked}
+                  {user.demo ? " · compte de démonstration" : ""}
+                </small>
+              </div>
+              <select
+                value={user.role}
+                disabled={busy}
+                aria-label={`Rôle de ${user.displayName}`}
+                onChange={(event) => void changeRole(user, event.target.value as Role)}
+              >
+                {(Object.keys(ROLE_LABELS) as Role[]).map((role) => (
+                  <option key={role} value={role} disabled={user.self && role !== "ADMIN"}>
+                    {ROLE_LABELS[role]}
+                  </option>
+                ))}
+              </select>
             </div>
           ))
         )}
@@ -262,9 +363,10 @@ export default function AdminModule({ notify }: { notify: Notify }) {
             overview.audit.map((event) => (
               <div className="row" key={event.id}>
                 <div>
-                  <b>{event.action}</b>
+                  <b>{AUDIT_LABELS[event.action] ?? event.action}</b>
                   <small>
-                    {event.resource} · {formatDateTime(event.createdAt)} · {event.hash}…
+                    {event.actor ? `${event.actor} · ` : ""}
+                    {formatDateTime(event.createdAt)} · {event.hash}…
                   </small>
                 </div>
                 <span className={`pill ${event.outcome === "success" ? "good" : "warning"}`}>

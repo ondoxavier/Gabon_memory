@@ -207,3 +207,85 @@ def test_missing_token_still_requires_authentication(monkeypatch):
         assert exc.status_code == 401 and "Authentification requise" in str(exc.detail)
     else:
         raise AssertionError("connexion sans jeton acceptée")
+
+
+# --- Contrat C3 : l'acteur du Live vient du jeton, jamais du navigateur ----------
+
+def _live_token_with(claims: dict, *, ttl: int = 300) -> str:
+    now = int(time.time())
+    header_b64 = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    payload_b64 = _b64url(
+        json.dumps({"iss": "moov-assist", "aud": "moov-money", "scope": "assistant:live",
+                    "iat": now, "exp": now + ttl, **claims}).encode()
+    )
+    sig_b64 = _b64url(hmac.new(SECRET.encode(), f"{header_b64}.{payload_b64}".encode(), hashlib.sha256).digest())
+    return f"{header_b64}.{payload_b64}.{sig_b64}"
+
+
+class StartingWebSocket(FakeWebSocket):
+    """Envoie un message « start » qui annonce un autre client que le jeton."""
+
+    def __init__(self, query_params: dict[str, str], start: dict):
+        super().__init__(query_params)
+        self._start = json.dumps(start)
+
+    async def receive_text(self) -> str:
+        if self._start:
+            raw, self._start = self._start, ""
+            return raw
+        raise WebSocketDisconnect()
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_live_token_role_is_normalized(monkeypatch):
+    from app.security import verify_live_token
+
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    assert verify_live_token(_live_token_with({"sub": "u", "role": "AGENT"}))["role"] == "AGENT"
+    assert verify_live_token(_live_token_with({"sub": "u", "role": "ROOT"}))["role"] == "CUSTOMER"
+    assert verify_live_token(_live_token_with({"sub": "u"}))["role"] == "CUSTOMER"
+
+
+def _run_until_prompt(monkeypatch, token: str, start: dict) -> dict:
+    """Ouvre une session jusqu'à la construction du prompt système, puis l'arrête."""
+    from app import live_ws
+
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    monkeypatch.delenv("ASSISTANT_API_KEY", raising=False)
+    monkeypatch.setattr(live_ws, "primary_key", lambda: "fake-key")
+    seen: dict = {}
+
+    def capture(language, knowledge_snippet="", wallet_snippet="", caller=""):
+        seen.update(language=language, wallet=wallet_snippet, caller=caller)
+        raise _Stop()
+
+    monkeypatch.setattr(live_ws, "_system_instruction", capture)
+    ws = StartingWebSocket({"access_token": token}, start)
+    try:
+        asyncio.run(live_voice_session(ws))
+    except _Stop:
+        pass
+    return seen
+
+
+def test_live_session_uses_the_token_sub_not_the_start_message(monkeypatch):
+    token = _live_token_with({"sub": "user-xavier-ondo", "role": "CUSTOMER"})
+    seen = _run_until_prompt(
+        monkeypatch, token, {"type": "start", "language": "fr", "userId": "user-jean-direl", "balance": 999999}
+    )
+    assert "Xavier" in seen["wallet"]
+    assert "Jean" not in seen["wallet"]
+    assert "Prénom : Xavier" in seen["caller"]
+
+
+def test_live_session_for_an_agent_has_no_wallet(monkeypatch):
+    token = _live_token_with({"sub": "user-conseiller-demo", "role": "AGENT"})
+    seen = _run_until_prompt(
+        monkeypatch, token, {"type": "start", "language": "fr", "userId": "user-jean-direl"}
+    )
+    assert "Aucun portefeuille personnel" in seen["wallet"]
+    assert "Jean" not in seen["wallet"]
+    assert "conseiller" in seen["caller"].lower()

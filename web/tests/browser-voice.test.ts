@@ -16,8 +16,14 @@ describe("repli vocal du navigateur : Ayem a une voix de femme", () => {
     expect(pickAyemVoice([v("Amélie", "fr-FR"), v("Marie", "fr-CM")])?.voice.lang).toBe("fr-CM");
   });
 
-  it("relève la hauteur d'une voix au genre inconnu et se tait s'il n'y a que des hommes", () => {
-    expect(pickAyemVoice([v("fr-fr-x-frc-local")])).toMatchObject({ pitch: 1.25 });
+  it("refuse une voix française au genre inconnu, même seule disponible", () => {
+    expect(pickAyemVoice([v("fr-fr-x-frc-local")])).toBeNull();
+    expect(pickAyemVoice([v("Microsoft Online (Natural) - French"), v("fr-CA-language")])).toBeNull();
+    // Une voix féminine connue est retenue même si une voix inconnue la précède.
+    expect(pickAyemVoice([v("fr-fr-x-frc-local"), v("Audrey")])).toMatchObject({ voice: { name: "Audrey" }, pitch: 1 });
+  });
+
+  it("se tait s'il n'y a que des hommes", () => {
     expect(pickAyemVoice([v("Thomas"), v("Daniel", "fr-CA"), v("Eddy (French (France))")])).toBeNull();
     expect(pickAyemVoice([v("Samantha", "en-US")])).toBeNull();
   });

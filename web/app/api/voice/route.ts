@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getBalance } from "../../../lib/server/moov-money";
 import { IntegrationError } from "../../../lib/server/http";
 import { clientKey, rateLimit } from "../../../lib/server/rate-limit";
-import { moovApiVoiceTurn } from "../../../lib/server/moov-api";
-import { authenticatedUser, authenticationStatus } from "../../../lib/server/auth";
+import { browserReply, moovApiVoiceTurn } from "../../../lib/server/moov-api";
+import { requireSession } from "../../../lib/server/rbac";
+import { DomainError } from "../../../lib/server/route";
 
+/**
+ * Tour vocal (Whisper, ReAct, synthèse ou fichier enregistré). Même règle que
+ * le tour texte : session obligatoire, acteur signé vers FastAPI, et réponse
+ * filtrée avant de repartir vers le navigateur.
+ */
 export async function POST(request: NextRequest) {
   try {
     const limit = rateLimit(`voice:${clientKey(request)}`, 20, 60_000);
@@ -15,8 +21,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const actor = await requireSession(request);
     const incoming = await request.formData();
-    const user = await authenticatedUser(request);
     const file = incoming.get("file");
     if (!(file instanceof Blob) || file.size === 0) {
       return NextResponse.json({ error: "Audio manquant" }, { status: 400 });
@@ -31,32 +37,28 @@ export async function POST(request: NextRequest) {
     if (incoming.get("conversationId")) {
       form.append("conversationId", String(incoming.get("conversationId")));
     }
-    form.append("userId", user.id);
     form.append("includeAudio", String(incoming.get("includeAudio") ?? "true"));
     // Solde du socle : l'API ne connaît pas les comptes de production, et la réponse
     // enregistrée sur le solde a besoin du montant à prononcer.
-    try {
-      const bal = await getBalance(user.id);
-      if (typeof bal.available === "number") form.append("balance", String(bal.available));
-    } catch {
-      /* sans solde, l'API répond en synthèse */
+    if (actor.role !== "AGENT") {
+      try {
+        const bal = await getBalance(actor.id);
+        if (typeof bal.available === "number") form.append("balance", String(bal.available));
+      } catch {
+        /* sans solde, l'API répond en synthèse */
+      }
     }
 
-    const result = await moovApiVoiceTurn(form);
-    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+    const result = await moovApiVoiceTurn(form, { id: actor.id, role: actor.role, phone: actor.phone });
+    return NextResponse.json(browserReply(result, { withTranscript: true }), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const status =
-      error instanceof IntegrationError
-        ? error.status
-        : authenticationStatus(error) === 401
-          ? 401
-          : 502;
+    if (error instanceof DomainError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    const status = error instanceof IntegrationError ? error.status : 502;
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "API voice Moov Assist indisponible. Lancez ./scripts/run_api.sh",
+        error: error instanceof Error ? error.message : "Le service vocal est momentanément indisponible. Réessayez dans un instant.",
       },
       { status },
     );

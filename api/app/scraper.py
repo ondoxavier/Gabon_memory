@@ -140,7 +140,11 @@ def sync_website(paths: list[str] | None = None, base: str | None = None) -> dic
         if not html:
             failed += 1
             continue
-        text = extract_text(html)
+        # Neutralisation dès la collecte : une page compromise (consigne cachée,
+        # caractères invisibles, lien tiers) n'entre jamais telle quelle au corpus.
+        from app.guardrails import sanitize_corpus_text
+
+        text = sanitize_corpus_text(extract_text(html), max_len=4000)
         if len(text) < 80:
             failed += 1
             continue
@@ -176,6 +180,8 @@ def sync_website(paths: list[str] | None = None, base: str | None = None) -> dic
                 "tags": "social instagram facebook twitter linkedin youtube actualites",
                 "source_url": url,
                 "source_type": "social",
+                # Hors périmètre des réponses françaises et anglaises (knowledge.in_scope).
+                "scope": "external",
             }
         )
 

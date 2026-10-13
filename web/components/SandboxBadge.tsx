@@ -12,7 +12,7 @@ export default function SandboxBadge({ detail }: { detail?: string }) {
       <FlaskConical size={15} aria-hidden />
       <span>
         <b>Mode démonstration</b>
-        {detail ? ` — ${detail}` : " — données simulées, aucune opération réelle."}
+        {detail ? ` : ${detail}` : " : données simulées, aucune opération réelle."}
       </span>
     </div>
   );

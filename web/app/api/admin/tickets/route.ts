@@ -6,9 +6,11 @@ import { updateTicketSchema } from "../../../../lib/schemas/support";
 
 export async function PATCH(request: NextRequest) {
   try {
-    await requireAdmin(request);
+    const actor = await requireAdmin(request);
     const input = await parseBody(request, updateTicketSchema);
-    return NextResponse.json(await updateTicketStatus(input.ticketId, input.status, input.note));
+    return NextResponse.json(
+      await updateTicketStatus(input.ticketId, input.status, input.note, { id: actor.id, role: actor.role, displayName: actor.displayName }),
+    );
   } catch (error) {
     return errorResponse(error);
   }

@@ -63,6 +63,9 @@ FRENCH_TEXTS = (
     "Combien coûte un retrait ?",
     "Je veux parler à un conseiller.",
     "Comment changer mon code secret ?",
+    # Le nom de l'assistante vient du fang : ces phrases partaient chez OBIANG.
+    "Ayem, combien coûte un retrait ?",
+    "Bonjour Ayem",
 )
 
 
