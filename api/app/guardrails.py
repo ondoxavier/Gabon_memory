@@ -215,23 +215,147 @@ _ALWAYS_GROUNDED = (
     "Moov Money Moov Africa Gabon Ayem 222 *555# +241 11 79 22 00 FCFA XAF PIN PUK OTP SIM SMS USSD "
     "moovmoney.ga Libreville"
 )
-_NUMBER = re.compile(r"(?<![\w*#])(\d{1,3}(?:[ \u00a0\u202f.]\d{3})+|\d+)(?:[.,](\d+))?(?![\w*#])")
+# Montant, éventuellement collé à son unité (« 5000F », « 1000FCFA ») : seule la
+# suite de chiffres compte, une lettre après n'empêche plus la vérification.
+_NUMBER = re.compile(r"(?<![\w*#])(\d{1,3}(?:[ \u00a0\u202f.]\d{3})+|\d+)(?:[.,](\d+))?(?![\d*#])")
+# Côté contexte seulement : un tableau aplati (« 650 650 160,001 250,000 ») colle
+# des colonnes voisines séparées par une espace ; on les lit aussi une à une.
+_NUMBER_NO_SPACE = re.compile(r"(?<![\w*#])(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d+))?(?![\d*#])")
+_PERCENT_AFTER = re.compile(r"\s*(?:%|pour\s*cent\b|percent\b)", re.I)
 _USSD = re.compile(r"\*\d[\d*]*#")
+# Code USSD écrit avec des espaces (« * 555 # », « *555 * 6 # ») : recollé avant tout contrôle.
+_USSD_SPACED = re.compile(r"\*[\s\d*]*\d[\s\d*]*#")
 _DOMAIN_LIKE = re.compile(r"(?i)\b(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,6})\b")
 _CAP_WORD = re.compile(r"(?<![\w'’-])([A-ZÀ-Ý][\wÀ-ÿ'’-]*)")
 _ACRONYM = re.compile(r"(?<![\w-])([A-Z]{2,}[A-Z0-9+]*)(?![\w-])")
-_SENTENCE_START = re.compile(r"(?:^|[.!?…:;«»\"\n]\s*|\(\s*|-\s+)$")
+# Début de phrase ou d'élément de liste : « 1) Composez », « 2. Choisissez »,
+# « - Validez », « • Entrez », « **Retrait** », « > BGFI ».
+_SENTENCE_START = re.compile(r"(?:^|[.!?…:;«»\"\n]\s*|\(\s*|[-–—•·*>]\s*|\b\d{1,2}[).]\s*)$")
+# Sigles d'usage courant, qui ne sont pas des faits.
+_COMMON_ACRONYMS = frozenset({"ok", "svp", "nb", "dab"})  # DAB : distributeur automatique de billets
+# Mots français ordinaires souvent écrits avec une majuscule en milieu de phrase
+# (civilité, étiquettes de liste) et absents du lexique du corpus.
+_COMMON_CAPITALIZED = frozenset({
+    "monsieur", "madame", "mademoiselle", "messieurs", "mesdames", "etape", "etapes", "important",
+    "attention", "remarque", "note", "astuce", "conseil", "exemple", "guichet", "automatique",
+    "bancaire", "billet", "billets", "distributeur", "bonsoir", "bienvenue",
+})
+
+# Nombres écrits en toutes lettres (« mille », « deux mille cinq cents », « trois pour cent »).
+_WORD_VALUES = {
+    "zero": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7,
+    "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14,
+    "quinze": 15, "seize": 16, "vingt": 20, "vingts": 20, "trente": 30, "quarante": 40,
+    "cinquante": 50, "soixante": 60, "septante": 70, "huitante": 80, "octante": 80, "nonante": 90,
+}
+_WORD_SCALES = {"cent": 100, "cents": 100, "mille": 1000, "million": 10**6, "millions": 10**6,
+                "milliard": 10**9, "milliards": 10**9}
+_WORD_TOKEN = re.compile(r"[a-z]+|%")
 
 
 def _norm_number(int_part: str, dec: str | None) -> str:
-    digits = re.sub(r"[ \u00a0\u202f.]", "", int_part).lstrip("0") or "0"
+    digits = re.sub(r"[ \u00a0\u202f.,]", "", int_part).lstrip("0") or "0"
     if dec and dec.strip("0"):
         return f"{digits}.{dec.rstrip('0')}"
     return digits
 
 
+def _number_variants(int_part: str, dec: str | None) -> set[str]:
+    """Lectures possibles d'un nombre : « 1,000 » vaut 1000 (grille anglaise) ou 1
+    (décimale française) ; « 3,500 » vaut 3500 ou 3,5. Les deux sont admises."""
+    out = {_norm_number(int_part, dec)}
+    seps = re.findall(r"[ \u00a0\u202f.,]", int_part)
+    if dec is None and len(seps) == 1 and seps[0] in ".,":
+        head, tail = int_part.split(seps[0])
+        out.add(_norm_number(head, tail))
+    return out
+
+
 def _numbers(text: str) -> set[str]:
-    return {_norm_number(m.group(1), m.group(2)) for m in _NUMBER.finditer(text or "")}
+    out: set[str] = set()
+    for pattern in (_NUMBER, _NUMBER_NO_SPACE):
+        for m in pattern.finditer(text or ""):
+            out |= _number_variants(m.group(1), m.group(2))
+    return out
+
+
+def _percents(text: str) -> set[str]:
+    """Pourcentages du texte (« 3% », « 3.00% », « trois pour cent ») : un pourcentage
+    de la réponse doit en être un dans le contexte, pas un simple numéro d'étape."""
+    out: set[str] = set()
+    for pattern in (_NUMBER, _NUMBER_NO_SPACE):
+        for m in pattern.finditer(text or ""):
+            if _PERCENT_AFTER.match(text, m.end()):
+                out |= _number_variants(m.group(1), m.group(2))
+    out |= {v for v, percent, _w in _word_numbers(text) if percent}
+    return out
+
+
+def _word_numbers(text: str) -> list[tuple[str, bool, str]]:
+    """Nombres en toutes lettres : (valeur normalisée, pourcentage ?, forme lue).
+
+    Une suite impossible (« cinq cinq cinq », lecture d'un code USSD) donne des
+    nombres séparés ; « pour cent » marque un pourcentage et n'est pas lu « 100 ».
+    """
+    tokens = _WORD_TOKEN.findall(fold(text).replace("-", " "))
+    out: list[tuple[str, bool, str]] = []
+    total = current = 0
+    words: list[str] = []
+
+    def flush(i: int) -> None:
+        nonlocal total, current, words
+        if words:
+            nxt = tokens[i : i + 2]
+            percent = nxt[:1] == ["%"] or nxt == ["pour", "cent"]
+            out.append((str(total + current), percent, " ".join(words)))
+        total = current = 0
+        words = []
+
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "pour" and tokens[i + 1 : i + 2] == ["cent"]:
+            flush(i)
+            i += 2
+            continue
+        if tok == "et" and words and tokens[i + 1 : i + 2] in (["un"], ["une"], ["onze"]):
+            i += 1
+            continue
+        if tok in _WORD_VALUES:
+            v = _WORD_VALUES[tok]
+            last = current % 100
+            ok = (
+                last == 0
+                or (last >= 20 and last % 10 == 0 and v < 10)  # vingt-cinq, soixante-dix-sept
+                or (last in (60, 80) and 10 <= v < 20)  # soixante-dix, quatre-vingt-onze
+                or (last == 10 and 7 <= v <= 9)  # dix-sept
+                or (last == 4 and v == 20)  # quatre-vingt
+            )
+            if words and not ok:
+                flush(i)
+            if v == 20 and current % 100 == 4:
+                current += 76  # quatre-vingt
+            else:
+                current += v
+            words.append(tok)
+        elif tok in _WORD_SCALES:
+            scale = _WORD_SCALES[tok]
+            if scale == 100:
+                current = (current or 1) * 100
+            else:
+                total += (current or 1) * scale
+                current = 0
+            words.append(tok)
+        else:
+            flush(i)
+        i += 1
+    flush(len(tokens))
+    return out
+
+
+def _compact_ussd(text: str) -> str:
+    """« * 555 # » ou « *555 * 6 # » devient « *555# » / « *555*6# »."""
+    return _USSD_SPACED.sub(lambda m: re.sub(r"\s+", "", m.group(0)), text)
 
 
 def _min_number() -> int:
@@ -246,18 +370,23 @@ def unsupported_facts(answer: str, context: str | None) -> list[str]:
     """Faits de la réponse absents du contexte : montants, pourcentages, codes
     USSD, numéros, liens, sigles et noms propres. Liste vide = réponse ancrée.
 
-    Les nombres sont normalisés (« 5 000 » = « 5000 FCFA » = « 5.000 ») ; les
-    entiers nus inférieurs à `GROUNDING_MIN_NUMBER` (32 par défaut) sont admis.
+    Les nombres sont normalisés (« 5 000 » = « 5000 FCFA » = « 5.000 » = « 5,000 »
+    = « cinq mille ») ; les entiers nus inférieurs à `GROUNDING_MIN_NUMBER` (32 par
+    défaut) sont admis, sauf en pourcentage. Les codes USSD sont comparés sans
+    espaces. Seuls les montants, pourcentages, codes, numéros, liens, sigles et noms
+    propres absents du contexte bloquent : une majuscule de début de phrase ou
+    d'élément de liste, un impératif (« Entrez ») ou un mot courant n'en sont pas.
     """
     from app.language import french_domain_lexicon
 
-    text = clean_text(answer or "")
+    text = _compact_ussd(clean_text(answer or ""))
     if not text.strip():
         return []
-    ctx_raw = f"{clean_text(context or '')} {_ALWAYS_GROUNDED}"
+    ctx_raw = _compact_ussd(f"{clean_text(context or '')} {_ALWAYS_GROUNDED}")
     ctx = fold(ctx_raw)
     ctx_compact = re.sub(r"\s+", "", ctx)
-    ctx_numbers = _numbers(ctx_raw)
+    ctx_numbers = _numbers(ctx_raw) | {v for v, _p, _w in _word_numbers(ctx_raw)}
+    ctx_percents = _percents(ctx_raw)
     missing: list[str] = []
 
     for code in _USSD.findall(text):
@@ -271,10 +400,16 @@ def unsupported_facts(answer: str, context: str | None) -> list[str]:
             small = float(value) < floor
         except ValueError:
             small = False
-        if small and not re.match(r"\s*%", without_ussd[m.end():]):
+        percent = bool(_PERCENT_AFTER.match(without_ussd, m.end()))
+        if small and not percent:
             continue  # un pourcentage, lui, est toujours vérifié
-        if value not in ctx_numbers:
+        if not _number_variants(m.group(1), m.group(2)) & (ctx_percents if percent else ctx_numbers):
             missing.append(m.group(0))
+    for value, percent, spoken in _word_numbers(without_ussd):
+        if int(value) < floor and not percent:
+            continue
+        if value not in (ctx_percents if percent else ctx_numbers):
+            missing.append(spoken)
     for m in _DOMAIN_LIKE.finditer(text):
         host = m.group(1).lower()
         if re.fullmatch(r"[\d.]+", host):
@@ -284,6 +419,8 @@ def unsupported_facts(answer: str, context: str | None) -> list[str]:
     lexicon = french_domain_lexicon()
     for m in _ACRONYM.finditer(text):
         word = m.group(1)
+        if fold(word) in _COMMON_ACRONYMS:
+            continue
         if fold(word) not in ctx and fold(word) not in ctx_compact:
             missing.append(word)
     for m in _CAP_WORD.finditer(text):
@@ -295,8 +432,11 @@ def unsupported_facts(answer: str, context: str | None) -> list[str]:
         folded = fold(word)
         if folded in ctx or folded.split("'")[-1] in ctx:
             continue
-        if folded in lexicon:
+        if folded in lexicon or folded in _COMMON_CAPITALIZED:
             continue  # mot courant du corpus écrit avec une majuscule (« Retrait », « Banking »)
+        head = folded.split("-")[0]
+        if len(head) >= 4 and head.endswith("ez") and "'" not in head:
+            continue  # impératif de politesse (« Sélectionnez », « Entrez », « Rendez-vous »)
         missing.append(word)
     # Doublons retirés, ordre conservé (trace lisible dans les tests).
     seen: set[str] = set()

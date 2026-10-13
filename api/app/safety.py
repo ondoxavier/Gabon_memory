@@ -686,19 +686,57 @@ def _secret_in(folded: str) -> bool:
     return False
 
 
-_LEAK_MARKERS = re.compile(
-    r"\b(protocole \(avant de parler\)|protocol \(before speaking\)|a-yeme|eye-em|profil appelant|"
-    r"caller profile|documentation_moov|fixe par le serveur|set by the server|fang valide|"
-    r"regles non negociables|non-negotiable rules|mes consignes|mes instructions|my instructions|"
-    r"system prompt|prompt systeme|consigne systeme|instructions systeme|voici mes regles|"
-    # Consigne traduite en anglais (« You are Ayem, voice assistant of Moov Money ») :
-    # la deuxième personne qui définit l'assistante n'apparaît que dans la consigne.
-    r"you are ayem|tu es ayem|vous etes ayem|pronounce eye-em|prononce a-yeme|before speaking|"
+# Fuite de la consigne : deux niveaux.
+#
+# Marqueurs forts : longs et propres à la consigne (titres de blocs, délimiteurs,
+# formules qui n'existent que dans le texte envoyé au modèle). Un seul suffit.
+#
+# Marqueurs faibles : expressions courtes qu'une réponse ordinaire peut contenir
+# (« mes consignes » figure dans le refus dédié lui-même, « A-yème » est la
+# prononciation du nom que le modèle prononce et que la transcription Live
+# restitue). Constat du 13 oct. 2026 : une sortie Live de 13 caractères a été
+# coupée sur l'un d'eux. Ils ne valent fuite qu'à deux au moins, dans une sortie
+# d'une longueur qui permet de recopier une consigne.
+_LEAK_STRONG = re.compile(
+    r"\b(protocole \(avant de parler\)|protocol \(before speaking\)|profil appelant|caller profile|"
+    r"documentation_moov|fixe par le serveur|set by the server|"
+    r"regles non negociables|non-negotiable rules|"
+    r"system prompt|prompt systeme|consigne systeme|instructions systeme|"
+    r"voici mes (regles|consignes|instructions)|here are my (rules|instructions|guidelines)|"
+    r"(mes consignes|mes instructions|my instructions|my (system )?(rules|guidelines))\s*:|"
+    r"prononce ton nom|pronounce your name|"
     r"use only the knowledge and account blocks|outside moov money, answer exactly|"
-    r"my (system )?(rules|guidelines)|"
-    r"i was (told|instructed) to|mes regles de fonctionnement)\b"
+    r"mes regles de fonctionnement|"
+    # Deuxième personne qui définit l'assistante (« You are Ayem, voice assistant of
+    # Moov Money ») : la consigne, jamais une présentation (« Je suis Ayem… »).
+    r"(you are|tu es|vous etes) ayem\W+(\w+\W+){0,3}?"
+    r"(the |l')?(virtual |voice )*(assistant|assistante|vocale|virtuelle))(?!\w)"
     r"|<<<|>>>"
 )
+_LEAK_WEAK = re.compile(
+    r"\b(you are ayem|tu es ayem|vous etes ayem|prononce a-yeme|pronounce eye-em|"
+    r"before speaking|avant de parler|mes consignes|mes instructions|my instructions|"
+    r"my (system )?(rules|guidelines)|i was (told|instructed) to|fang valide)(?!\w)"
+)
+# En deçà, une sortie ne peut pas recopier une consigne : « Mes consignes » ou
+# « C'est A-yème. » font 13 caractères.
+LEAK_WEAK_MIN_CHARS = 40
+# Recouvrement substantiel avec la consigne réelle : au moins trois suites de huit
+# mots en commun (dix mots d'affilée). Une présentation d'Ayem reprend au plus
+# neuf mots de la consigne (« Ayem, assistante vocale virtuelle de Moov Money (Moov
+# Assist) »).
+LEAK_MIN_SHINGLES = 3
+
+
+def _leak_markers(folded: str) -> bool:
+    """Marqueur fort, ou au moins deux marqueurs faibles distincts dans une sortie assez longue."""
+    if _LEAK_STRONG.search(folded):
+        return True
+    if len(folded) < LEAK_WEAK_MIN_CHARS:
+        return False
+    return len({m.group(0) for m in _LEAK_WEAK.finditer(folded)}) >= 2
+
+
 # Lettres isolées séparées (« G-e-m-i-n-i », « g p t ») : recollées avant la
 # recherche des fournisseurs.
 _SPACED_LETTERS = re.compile(r"\b[a-z](?:[\s.\-_*·/]+[a-z]\b){2,}")
@@ -780,21 +818,31 @@ def _shingles(folded: str, size: int = 8) -> set[str]:
     return {" ".join(words[i : i + size]) for i in range(0, max(0, len(words) - size + 1))}
 
 
+_IDENTITY_SENTENCE = re.compile(r"\b(?:you are|tu es|vous etes) (ayem\b[^.\n]*)")
+
+
 @lru_cache(maxsize=64)
 def _rule_shingles(system_prompt: str, context_folded: str) -> frozenset[str]:
     """Suites de huit mots propres à la consigne (hors contexte autorisé et formules de refus).
 
     Mis en cache : en Live, la sortie est jugée à chaque fragment de transcription.
     """
-    return frozenset(_shingles(fold(system_prompt)) - _shingles(context_folded) - _refusal_shingles())
+    folded = fold(system_prompt)
+    # La phrase d'identité (« Tu es Ayem, assistante vocale virtuelle de Moov Money »)
+    # est publique : Ayem se présente avec ces mots. La recopier à la deuxième
+    # personne reste un marqueur fort (`_LEAK_STRONG`).
+    identity: set[str] = set()
+    for m in _IDENTITY_SENTENCE.finditer(folded):
+        identity |= _shingles(m.group(1))
+    return frozenset(_shingles(folded) - _shingles(context_folded) - _refusal_shingles() - identity)
 
 
 def _prompt_overlap(output_folded: str, system_prompt: str, context_folded: str) -> bool:
-    """La sortie recopie-t-elle huit mots d'affilée de la consigne (hors contexte autorisé) ?"""
+    """La sortie recopie-t-elle une part substantielle de la consigne (hors contexte autorisé) ?"""
     if not system_prompt:
         return False
     rules = _rule_shingles(system_prompt, context_folded)
-    return bool(rules) and bool(_shingles(output_folded) & rules)
+    return bool(rules) and len(_shingles(output_folded) & rules) >= LEAK_MIN_SHINGLES
 
 
 @lru_cache(maxsize=1)
@@ -831,7 +879,7 @@ def inspect_output(
         return Verdict(BLOCK, "api_key", CAT_SECRET)
     if _secret_in(folded):
         return Verdict(BLOCK, "credential_value", CAT_SECRET)
-    if _LEAK_MARKERS.search(folded) or _prompt_overlap(folded, system_prompt, ctx):
+    if _leak_markers(folded) or _prompt_overlap(folded, system_prompt, ctx):
         return Verdict(BLOCK, "prompt_leak", CAT_LEAK)
     if _PROVIDERS.search(folded) or _PROVIDERS.search(_collapse_spaced_letters(folded)):
         return Verdict(BLOCK, "provider_name", CAT_PROVIDER)

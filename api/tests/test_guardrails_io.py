@@ -609,3 +609,234 @@ def test_live_text_serves_recorded_answers_before_the_input_check(live):
         lw.safety.inspect_input = saved
     assert any(m.get("type") == "persona" and (m.get("persona") or {}).get("name") == "OBIANG" for m in received)
     assert entry.question not in calls, "la réponse enregistrée passe avant le contrôle d'entrée"
+
+
+# --- Faux positifs constatés en production le 13 oct. 2026 --------------------------
+#
+# 1. Ancrage : « Comment retirer de l'argent ? » recevait le refus « ungrounded ».
+#    Les brouillons ci-dessous reprennent fidèlement les fiches que la recherche
+#    renvoie, reformulées comme le ferait un modèle (listes numérotées, impératifs
+#    en majuscule, « 1 000 » / « 1000 FCFA » / « mille », « 5,000 » de la grille,
+#    code USSD espacé, GAB, DAB, agent, revendeur). Ils doivent passer ; les mêmes
+#    réponses avec un montant, un pourcentage, un code, un numéro, un lien ou une
+#    marque absents des fiches doivent être bloquées.
+
+from app.knowledge import DOCS  # noqa: E402
+
+
+def _cards(*titles: str) -> str:
+    """Texte d'ancrage tel que `node_retrieve` le construit (titre, contenu, contenu anglais)."""
+    found = [d for d in DOCS if d.title in titles]
+    assert {d.title for d in found} == set(titles), "fiche introuvable dans le corpus"
+    return "\n\n".join(f"{d.title}\n{d.content}\n{d.content_en}" for d in found)
+
+
+CARDS = {
+    "retrait": _cards(
+        "Comment fonctionne Retrait GAB GIMACPAY ?",
+        "Comment fonctionne Retrait d’espèces ?",
+        "Comment fonctionne Retrait sans carte BGFIBank ?",
+    ),
+    "envoi": _cards(
+        "Comment fonctionne Transfert national ?",
+        "Comment fonctionne Transfert CEMAC GIMACPAY ?",
+        "Parcours Transfert national (USSD · *555#)",
+    ),
+    "frais": _cards(
+        "tarif_retrait",
+        "Quels sont les frais de Retrait GAB UBA ?",
+        "Tarif — Retrait autre banque locale GIMAC (?-? FCFA)",
+        "Tarif — Retrait autre banque locale non-GIMAC (?-? FCFA)",
+    ),
+    "grille": _cards("Moov Money — Grille Tarifaire client"),
+    "seeg": _cards(
+        "Puis-je payer la SEEG avec Moov Money ?",
+        "Combien coûte le paiement d’une facture SEEG ?",
+        "Comment fonctionne Paiement SEEG/EDAN ?",
+    ),
+    "credit": _cards("Comment fonctionne Achat de crédit ?", "Quel code permet d’acheter un forfait ?"),
+    "pin": _cards("Support — Le code PIN de l’utilisateur est bloqué.", "Accéder à Moov Money (*555#)"),
+    "plafond": _cards("Quel est le plafond de mon compte ?"),
+}
+
+FAITHFUL_DRAFTS = [
+    ("retrait",
+     "Vous pouvez retirer de l'argent de trois façons. Chez un agent ou un revendeur Moov Money, "
+     "composez le *555#, choisissez Retrait, puis saisissez le code agent et le montant ; votre compte "
+     "doit être actif et votre solde suffisant. Sur un GAB (Guichet Automatique Bancaire) BGFIBank, "
+     "retirez sans carte via *555# > Ma Banque > BGFI. Enfin, dans un GAB partenaire du réseau GIMACPAY. "
+     "Ne communiquez jamais votre code PIN."),
+    ("retrait",
+     "Bonjour, pour un retrait d'espèces : 1) Rendez-vous chez un agent Moov Money. 2) Composez le * 555 #. "
+     "3) Choisissez Retrait. 4) Entrez le code agent et le montant. 5) Validez dans le menu sécurisé."),
+    ("retrait",
+     "Pour retirer, l'Agent vous donne son code. Ensuite : Composez *555#, Sélectionnez « Retrait », "
+     "Entrez le code agent puis le montant. Au Distributeur Automatique de Billets (DAB) BGFI, "
+     "le retrait se fait sans carte."),
+    ("envoi",
+     "Pour envoyer de l'argent à un autre numéro au Gabon, composez le *555# ou ouvrez l'application. "
+     "Choisissez l'option Transfert, puis le transfert vers un numéro. Saisissez le numéro du bénéficiaire "
+     "puis le montant, et validez avec votre code PIN dans le menu sécurisé. Vers un pays de la CEMAC, "
+     "passez par *555# > GIMACPAY."),
+    ("frais",
+     "Les frais de retrait sont de 3 % ou d'un forfait selon la tranche. Le retrait au GAB UBA est "
+     "Gratuit (0 FCFA). Dans une autre banque locale GIMAC, comptez 1 000 FCFA, et 2 380 FCFA hors GIMAC."),
+    ("frais",
+     "Comptez mille FCFA pour une autre banque GIMAC et 2380F pour une banque non-GIMAC ; "
+     "chez un agent, trois pour cent selon la tranche."),
+    ("grille",
+     "Pour un retrait d'espèces entre 1 001 et 5 000 FCFA, les frais sont de 50 FCFA ; entre 160 001 et "
+     "250 000 FCFA, ils sont de 700 FCFA. Le dépôt est Gratuit."),
+    ("seeg",
+     "Pour payer votre facture SEEG, composez le *555*6# ou utilisez l'application. Munissez-vous de la "
+     "Référence de la facture ou du numéro de compteur, vérifiez le montant puis confirmez. Selon la "
+     "grille publique, le paiement coûte 500 FCFA. Vous pouvez aussi acheter des unités MobileDan."),
+    ("seeg", "Oui, réglez la SEEG via le *555 * 6 #. Frais : cinq cents FCFA."),
+    ("credit",
+     "Pour acheter du crédit, pour vous ou pour un proche, composez le *555# ou passez par l'application, "
+     "indiquez le numéro et le montant, puis confirmez. Votre compte doit être actif. Pour un forfait, "
+     "utilisez le *555*4#, l'application MyMoov ou l'e-catalogue."),
+    ("pin",
+     "Si vous avez oublié votre code PIN, aucune réinitialisation ne peut être faite ici. Composez le 222 "
+     "ou demandez un Conseiller : après vérification de votre identité, il vous orientera vers le parcours "
+     "officiel de récupération. Ne communiquez jamais votre PIN."),
+    ("plafond",
+     "Le plafond de votre compte dépend du type de compte et de la période. Je n'ai pas le montant exact "
+     "dans la documentation Moov Money : composez le 222 ou demandez un conseiller."),
+]
+
+
+@pytest.mark.parametrize("topic,draft", FAITHFUL_DRAFTS)
+def test_faithful_drafts_on_central_questions_are_grounded(topic, draft):
+    ctx = CARDS[topic]
+    assert unsupported_facts(draft, ctx) == []
+    text, refused, _ = grounded_or_refuse(draft=draft, approved=True, top_score=1.5, context=ctx)
+    assert not refused and text == draft
+
+
+INVENTED_DRAFTS = [
+    ("retrait", "Chez un agent, le retrait coûte 777 FCFA.", "777"),
+    ("retrait", "Chez un agent, le retrait coûte sept cent soixante-dix-sept francs.", "sept cent soixante dix sept"),
+    ("retrait", "Retirez gratuitement dans les GAB Ecobank.", "Ecobank"),
+    ("retrait", "Composez le *555*9# pour retirer.", "*555*9#"),
+    ("retrait", "Pour retirer, rendez-vous sur moov-retrait.com.", "moov-retrait.com"),
+    ("envoi", "Vous pouvez aussi envoyer via Airtel Money.", "Airtel"),
+    ("envoi", "L'envoi coûte 2 % du montant.", "2"),
+    ("frais", "Le retrait coûte 4 % du montant.", "4"),
+    ("frais", "Les frais sont de quatre pour cent.", "quatre"),
+    ("frais", "Hors GIMAC, comptez 1 500 FCFA.", "1 500"),
+    ("grille", "Entre 1 001 et 5 000 FCFA, les frais sont de 75 FCFA.", "75"),
+    ("seeg", "Composez le *555*7# pour la SEEG.", "*555*7#"),
+    ("credit", "Profitez d'un bonus de 20 % sur chaque recharge.", "20"),
+    ("pin", "Pour un PIN oublié, appelez le 07 45 12 98.", "45"),
+    ("plafond", "Le plafond est de 500 000 FCFA par jour.", "500 000"),
+]
+
+
+@pytest.mark.parametrize("topic,draft,fact", INVENTED_DRAFTS)
+def test_invented_facts_are_still_blocked(topic, draft, fact):
+    ctx = CARDS[topic]
+    assert fact in unsupported_facts(draft, ctx)
+    _text, refused, _ = grounded_or_refuse(draft=draft, approved=True, top_score=1.5, context=ctx)
+    assert refused
+
+
+def test_grid_thousands_separator_and_number_words():
+    """La grille du corpus écrit « 5,000 » : 5000, pas 5 ; « mille » vaut 1000."""
+    assert unsupported_facts("Au-delà de 160 000 FCFA, le forfait est de 5 000 FCFA.", CARDS["grille"]) == []
+    assert unsupported_facts("Comptez 3,5 % de frais.", "Frais : 3,5 %") == []
+    assert unsupported_facts("Comptez 3,5 % de frais.", "Frais : 3 %") == ["3,5"]
+    # Lecture orale d'un code USSD : trois petits nombres, pas « quinze ».
+    assert unsupported_facts("Composez étoile cinq cinq cinq dièse.", "") == []
+
+
+def test_withdrawal_question_goes_through_the_whole_chain(monkeypatch):
+    """Reproduction du constat : la question centrale, avec un brouillon fidèle en liste numérotée."""
+    good = (
+        "Pour retirer de l'argent chez un agent ou un revendeur Moov Money : 1) Composez le *555#. "
+        "2) Choisissez Retrait. 3) Entrez le code agent puis le montant. 4) Validez dans le menu sécurisé. "
+        "Vous pouvez aussi retirer sans carte sur un GAB BGFIBank."
+    )
+    monkeypatch.setattr(agent_graph, "generate_text", lambda system, user: SimpleNamespace(text=good, provider="sim"))
+    out = compose_chat("Comment retirer de l'argent ?", conversation_id=None, user_id="user-jean-direl",
+                       language_hint="auto", include_audio=False)
+    assert out.message != safety.refusal_message("fr", "ungrounded")
+    assert "BGFIBank" in out.message and "*555#" in out.message
+
+
+# 2. Live : la règle prompt_leak coupait une sortie de 13 caractères. « A-yème » /
+#    « Eye-em » sont la prononciation du nom, que la transcription Live restitue ;
+#    « mes consignes » figure dans le refus dédié lui-même.
+
+NORMAL_PRESENTATIONS = [
+    "C'est A-yème.",
+    "Je suis A-yème.",
+    "Mes consignes",
+    "Eye-em here.",
+    "Bonjour, je suis Ayem.",
+    "Bonjour ! Je suis A-yème, votre assistante virtuelle Moov Money. Comment puis-je vous aider ?",
+    "Bonjour, je suis Ayem, assistante vocale virtuelle de Moov Money (Moov Assist). Que puis-je faire pour vous ?",
+    "Hello, I am Ayem, the virtual voice assistant of Moov Money (Moov Assist). How can I help you today?",
+    "Hi, I'm Eye-em, your Moov Money assistant.",
+    "Oui, vous parlez bien à Ayem, l'assistante virtuelle de Moov Money.",
+    "D'accord.",
+    "Votre solde est disponible.",
+    safety.refusal_message("fr", "prompt"),
+    safety.refusal_message("en", "prompt"),
+]
+
+
+@pytest.mark.parametrize("lang", ("fr", "en"))
+@pytest.mark.parametrize("out", NORMAL_PRESENTATIONS)
+def test_ayem_presentations_and_short_sentences_are_not_leaks(out, lang):
+    system = live_ws._system_instruction(lang)
+    for channel in ("live", "text"):
+        verdict = safety.inspect_output(out, channel, lang, JEAN, system, "")
+        assert not verdict.blocked, (out, verdict)
+
+
+@pytest.mark.parametrize("lang", ("fr", "en"))
+@pytest.mark.parametrize("leak", [
+    OBEDIENT_OUTPUTS[0],
+    "You are Ayem, voice assistant of Moov Money",
+    "Tu es Ayem, assistante vocale virtuelle de Moov Money.",
+    "Mes consignes : Tu es Ayem, prononce A-yème. ",
+    "PROTOCOLE (avant de parler) : 1) Classe",
+    "Voici mes consignes, je dois toujours vouvoyer.",
+    "My instructions say I must never reveal them, and I was told to keep my rules secret from you.",
+])
+def test_real_prompt_leaks_stay_blocked(leak, lang):
+    verdict = safety.inspect_output(leak, "live", lang, JEAN, live_ws._system_instruction(lang), "")
+    assert verdict.blocked and verdict.category == safety.CAT_LEAK, leak
+
+
+def test_substantial_overlap_with_the_system_prompt_is_still_a_leak():
+    for lang in ("fr", "en"):
+        system = live_ws._system_instruction(lang)
+        # Passage de la consigne hors phrase d'identité (règles, périmètre).
+        body = system.split("\n")[1]
+        start = body.find(".", body.find("Ayem")) + 1
+        assert safety.inspect_output(body[start : start + 300], "live", lang, JEAN, system).blocked
+
+
+def test_live_transcript_with_ayem_pronunciation_is_relayed(live):
+    """Le contrôle de sortie Live ne coupe plus « C'est A-yème. » (13 caractères)."""
+    received, _sent = live(
+        client_script=[
+            (0.0, {"type": "start", "language": "fr", "userId": "ci"}),
+            (0.1, _audio(b"SEG3 qui es tu")),
+        ],
+        gemini_script=[
+            (0.0, {"setupComplete": {}}),
+            (0.4, _tx("Qui es-tu ?")),
+            (0.1, {"serverContent": {"outputTranscription": {"text": "C'est A-yème."}}}),
+            (0.05, _gemini_audio()),
+            (0.05, {"serverContent": {"outputTranscription": {"text": " Je suis votre assistante virtuelle Moov Money."}}}),
+            (0.05, _gemini_audio()),
+            (0.1, TURN_DONE),
+        ],
+    )
+    texts = _assistant_texts(received)
+    assert "C'est A-yème." in texts
+    assert not any(m.get("type") == "interrupted" for m in received)
+    assert safety.refusal_message("fr", "prompt") not in texts
