@@ -70,6 +70,3 @@ web/public/test-audio/
 
 # Réglages super administrateur (surcharges locales)
 api/data/runtime/
-
-# APK Android : binaire reconstruit par scripts/build_android_apk.sh, hébergé hors du dépôt.
-web/public/download/
