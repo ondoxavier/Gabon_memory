@@ -714,6 +714,8 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     # tant que `canned_turn` est vrai, l'audio et le texte de Gemini pour ce tour
     # sont ignorés. `canned_served_tx` évite de servir deux fois le même tour.
     canned_turn = False
+    # Fin prévue de la voix de la réponse enregistrée (horloge monotone).
+    canned_audio_until = 0.0
     canned_served_tx = ""
     canned_task: asyncio.Task | None = None
     # Gemini est-il en train de répondre ? Sert à ne couper que le tour en cours.
@@ -727,8 +729,10 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     onset_turns: int | None = None
 
     async def serve_canned(plan: live_canned.LivePlan) -> None:
-        nonlocal canned_turn, shown_lang
+        nonlocal canned_turn, shown_lang, canned_audio_until
         canned_turn = True
+        seconds = len(plan.pcm) / (2 * plan.rate) if plan.pcm and plan.rate else 0.0
+        canned_audio_until = time.monotonic() + seconds
         await _send(websocket, {"type": "interrupted"})
         for message in live_canned.messages(plan):
             await send_out(message)
@@ -809,6 +813,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         """Phrase parlée terminée : la reconnaître et, si elle est native, la servir."""
         nonlocal canned_turn, held_model
         plan = None
+        # Phrase commencée après la fin de la voix d'OBIANG / MOUSSAVOU (et non second
+        # fragment d'une même question native, découpé pendant qu'il parlait encore).
+        after_canned_voice = canned_turn and time.monotonic() - len(pcm) / 32000 >= canned_audio_until
         audio_before = audio_out
         try:
             plan = live_canned.audible(await asyncio.to_thread(
@@ -817,6 +824,12 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         except Exception:  # noqa: BLE001
             logger.debug("Live audio plan failed", exc_info=True)
         finally:
+            if plan is None and after_canned_voice and canned_turn:
+                # Nouvelle phrase non native après la réponse enregistrée : la coupure du
+                # modèle tombe, sinon la réponse d'AYEM à cette phrase serait jetée (Gemini
+                # n'avait pas clos de tour sur la phrase native : Ayem restait muette).
+                canned_turn = False
+                logger.info("Live : phrase non native après la réponse enregistrée, AYEM reprend la main")
             if plan is None:
                 await flush_held()  # phrase française : la réponse d'AYEM part tout de suite
         if plan is None:
