@@ -17,6 +17,7 @@ export default function Connexion() {
   const [step, setStep] = useState<0 | 1>(0);
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -24,9 +25,10 @@ export default function Connexion() {
   const next = async () => {
     setError("");
     if (step === 0) {
-      if (!phone.trim() || !password) return setError("Renseignez votre numéro et le mot de passe d’accès.");
+      if (!phone.trim() || !password.trim()) return setError("Renseignez votre numéro et le mot de passe d’accès.");
       setLoading(true);
-      const failure = await requestCode(phone.trim(), password);
+      // Espaces de début et de fin retirés : le mot de passe attendu n'en comporte jamais.
+      const failure = await requestCode(phone.trim(), password.trim());
       setLoading(false);
       if (failure) return setError(failure);
       setStep(1);
@@ -34,7 +36,7 @@ export default function Connexion() {
     }
     if (!code.trim()) return setError("Saisissez le code de vérification.");
     setLoading(true);
-    const failure = await verifyCode(phone.trim(), password, code.replace(/\s+/g, ""));
+    const failure = await verifyCode(phone.trim(), password.trim(), code.replace(/\s+/g, ""));
     setLoading(false);
     if (failure) return setError(failure);
     router.replace("/assistant");
@@ -81,16 +83,27 @@ export default function Connexion() {
               />
               <Text style={styles.hint}>Format local : 06 XX XX XX</Text>
               <Text style={styles.label}>Mot de passe d’accès</Text>
-              <TextInput
-                style={styles.input}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                accessibilityLabel="Mot de passe d’accès"
-              />
+              <View style={styles.passwordRow}>
+                <TextInput
+                  style={[styles.input, styles.passwordInput]}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="••••••••"
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="current-password"
+                  accessibilityLabel="Mot de passe d’accès"
+                />
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  style={styles.eye}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                >
+                  <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={22} color={colors.muted} />
+                </Pressable>
+              </View>
               <Text style={styles.hint}>Communiqué avec votre accès à l’environnement de démonstration.</Text>
             </View>
           ) : (
@@ -166,6 +179,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.surface,
   },
+  passwordRow: { justifyContent: "center" },
+  passwordInput: { paddingRight: 52 },
+  eye: { position: "absolute", right: 6, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   otp: { letterSpacing: 6, fontSize: 22, textAlign: "center" },
   hint: { color: colors.muted, fontSize: 12 },
   error: { color: colors.danger, fontWeight: "700", backgroundColor: "#FDECEA", padding: 12, borderRadius: radius.sm },
