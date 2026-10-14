@@ -9,6 +9,23 @@ import SandboxBadge from "../SandboxBadge";
 import { ErrorState, LoadingState } from "../StateViews";
 
 type Notify = (message: string) => void;
+
+type ContactsManager = { select: (props: string[], options?: { multiple?: boolean }) => Promise<{ name?: string[]; tel?: string[] }[]> };
+
+/** Sélecteur de contacts du navigateur (Chrome Android, PWA) : un contact, choisi par la personne. */
+function contactsManager(): ContactsManager | null {
+  if (typeof navigator === "undefined") return null;
+  const manager = (navigator as Navigator & { contacts?: ContactsManager }).contacts;
+  return manager && typeof manager.select === "function" ? manager : null;
+}
+
+/** Numéro gabonais à huit ou neuf chiffres (indicatif 241 retiré), sinon null. */
+function gabonDigits(raw: string): string | null {
+  let digits = (raw || "").replace(/\D/g, "");
+  if (digits.startsWith("241") && digits.length > 9) digits = digits.slice(3);
+  if (digits.length === 8 && /^[1-7]/.test(digits)) digits = `0${digits}`;
+  return /^0[1-7]\d{6,7}$/.test(digits) ? digits : null;
+}
 type Flow = "menu" | "transfer" | "airtime" | "bill" | "history";
 
 type Balance = { available: number; currency: string; updatedAt: string; simulated?: boolean };
@@ -39,6 +56,10 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
   const [flow, setFlow] = useState<Flow>("menu");
   const [step, setStep] = useState(0);
   const [recipient, setRecipient] = useState("");
+  /** Nom du contact choisi dans le téléphone, transmis pour le libellé de l'opération. */
+  const [contactName, setContactName] = useState("");
+  const [contactsAvailable, setContactsAvailable] = useState(false);
+  useEffect(() => setContactsAvailable(Boolean(contactsManager())), []);
   const [provider, setProvider] = useState<(typeof BILL_PROVIDERS)[number] | "">("");
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState("");
@@ -129,7 +150,7 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
       const body =
         flow === "bill"
           ? { provider, reference, amount: numericAmount, confirmationToken, idempotencyKey: key }
-          : { recipient, amount: numericAmount, confirmationToken, idempotencyKey: key };
+          : { recipient, recipientName: contactName || undefined, amount: numericAmount, confirmationToken, idempotencyKey: key };
 
       const result = await api.post<Receipt>(endpoint, body);
       if (!result.ok) {
@@ -311,10 +332,35 @@ export default function PaymentsModule({ notify }: { notify: Notify }) {
                       <input
                         inputMode="numeric"
                         value={recipient}
-                        onChange={(event) => setRecipient(event.target.value.replace(/[^0-9 ]/g, ""))}
+                        onChange={(event) => {
+                          setContactName("");
+                          setRecipient(event.target.value.replace(/[^0-9 ]/g, ""));
+                        }}
                         placeholder="06 12 34 56"
                       />
+                      {contactsAvailable && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label="Choisir dans mes contacts"
+                          onClick={async () => {
+                            try {
+                              const [picked] = await contactsManager()!.select(["name", "tel"], { multiple: false });
+                              if (!picked) return;
+                              const phone = (picked.tel || []).map(gabonDigits).find(Boolean);
+                              if (!phone) return notify("Ce contact n’a pas de numéro gabonais.");
+                              setRecipient(phone);
+                              setContactName((picked.name || [])[0] || "");
+                            } catch {
+                              notify("Contacts indisponibles sur cet appareil.");
+                            }
+                          }}
+                        >
+                          <Users size={18} />
+                        </button>
+                      )}
                     </div>
+                    {contactName && <small className="muted">{contactName}</small>}
                   </Field>
                 )}
               </>

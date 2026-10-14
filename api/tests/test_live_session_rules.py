@@ -340,3 +340,22 @@ def test_ayem_answers_french_after_obiang_even_if_the_model_never_closed_the_fan
     assert any(m.get("type") == "audio" and "recorded" in (m.get("engine") or "") for m in received[obiang:])
     french = _index(received, lambda m: m.get("type") == "transcript" and m.get("role") == "user" and "Combien" in m.get("text", ""))
     assert any(m.get("type") == "audio" and not m.get("engine") for m in received[french:]), "AYEM muette après OBIANG"
+
+
+def test_typed_money_request_during_live_opens_the_ussd_confirmation(session, monkeypatch):
+    """Correctif du 14 oct. 2026 : un texte tapé pendant le Live allait au modèle seul,
+    sans proposition d'opération ; le pavé *555# ne s'ouvrait jamais."""
+    import test_ws_live_auth
+
+    monkeypatch.setattr(sys.modules[__name__], "_live_token", lambda: test_ws_live_auth._live_token(sub="user-jean-direl"))
+    received = session(
+        client_script=[
+            (0.0, {"type": "start", "language": "fr", "userId": "user-jean-direl"}),
+            (0.2, {"type": "text", "text": "Envoie 5000 francs à maman"}),
+        ],
+        gemini_script=[(0.0, {"setupComplete": {}}), (0.6, _gemini_audio()), (0.1, TURN_DONE)],
+    )
+    pending = [m for m in received if m.get("type") == "pending_action" and m.get("pendingAction")]
+    assert pending, [m.get("type") for m in received]
+    action = pending[0]["pendingAction"]
+    assert action["type"] == "transfer" and action["recipient"] == "06555113" and action["amount"] == 5000

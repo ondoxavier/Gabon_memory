@@ -3,7 +3,7 @@
   "version": 1,
   "currency": "XAF",
   "demoOtp": "241897653",
-  "demoPin": "2410",
+  "demoPin": "1234",
   "agencies": [
     { "id": "agence-bessieux", "name": "Agence agréée Bessieux", "city": "Libreville", "matricule": "M001", "aliases": ["bessieux"] },
     { "id": "agence-cocotier", "name": "Agence agréée Cocotier", "city": "Libreville", "matricule": "M002", "aliases": ["cocotier", "cocotiers"] },
@@ -22,7 +22,13 @@
       "preferredChannel": "voice",
       "beneficiaries": [
         { "alias": "papa", "displayName": "Papa", "phone": "06555112" },
-        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" }
+        { "alias": "maman", "displayName": "Maman", "phone": "06555113" },
+        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" },
+        { "alias": "obone", "displayName": "Obone", "phone": "06555114" },
+        { "alias": "vanessa", "displayName": "Vanessa", "phone": "06555115" },
+        { "alias": "prince", "displayName": "Prince", "phone": "06555116" },
+        { "alias": "bela", "displayName": "Bela", "phone": "06555117" },
+        { "alias": "xavier", "displayName": "Xavier Ondo", "phone": "06123458" }
       ],
       "wallet": {
         "balance": 1248500,
@@ -90,12 +96,19 @@
       "preferredChannel": "voice",
       "beneficiaries": [
         { "alias": "papa", "displayName": "Papa", "phone": "06555112" },
-        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" }
+        { "alias": "maman", "displayName": "Maman", "phone": "06555113" },
+        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" },
+        { "alias": "obone", "displayName": "Obone", "phone": "06555114" },
+        { "alias": "vanessa", "displayName": "Vanessa", "phone": "06555115" },
+        { "alias": "prince", "displayName": "Prince", "phone": "06555116" },
+        { "alias": "bela", "displayName": "Bela", "phone": "06555117" },
+        { "alias": "jean", "displayName": "Jean Direl", "phone": "06123456" },
+        { "alias": "xavier", "displayName": "Xavier Ondo", "phone": "06123458" }
       ],
       "wallet": {
         "balance": 382750,
-        "pinStatus": "locked",
-        "pinAttemptsLeft": 0,
+        "pinStatus": "ok",
+        "pinAttemptsLeft": 3,
         "simStatus": "active",
         "pukLocked": false,
         "segment": "standard",
@@ -152,7 +165,13 @@
       "preferredChannel": "voice",
       "beneficiaries": [
         { "alias": "papa", "displayName": "Papa", "phone": "06555112" },
-        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" }
+        { "alias": "maman", "displayName": "Maman", "phone": "06555113" },
+        { "alias": "koumba", "displayName": "Koumba", "phone": "06555201" },
+        { "alias": "obone", "displayName": "Obone", "phone": "06555114" },
+        { "alias": "vanessa", "displayName": "Vanessa", "phone": "06555115" },
+        { "alias": "prince", "displayName": "Prince", "phone": "06555116" },
+        { "alias": "bela", "displayName": "Bela", "phone": "06555117" },
+        { "alias": "jean", "displayName": "Jean Direl", "phone": "06123456" }
       ],
       "wallet": {
         "balance": 56200,

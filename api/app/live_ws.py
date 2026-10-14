@@ -48,6 +48,7 @@ from app.safety import refusal_message
 from app.security import (
     DEFAULT_ROLE,
     Actor,
+    has_wallet,
     actor_from_claims,
     authorize_websocket,
     neutralize_client_text,
@@ -440,7 +441,7 @@ def _wallet_snippet_for_live(user_id: str | None, language: str, role: str = DEF
     Conseiller et administrateur n'ont aucun portefeuille dans l'assistant : le
     modèle reçoit seulement cette consigne, aucune donnée de compte.
     """
-    if role != DEFAULT_ROLE:
+    if not has_wallet(role):
         if language == "en":
             return "No personal wallet in this space. Never announce a balance and never start a Moov Money operation."
         return (
@@ -489,7 +490,7 @@ def live_actor_and_balance(claims: dict[str, Any], start_msg: dict[str, Any]) ->
     else:
         actor = Actor(source="service").for_claimed(start_msg.get("userId"))
         raw_balance = start_msg.get("balance")
-    if actor.role != DEFAULT_ROLE or raw_balance in (None, "") or isinstance(raw_balance, bool):
+    if not has_wallet(actor.role) or raw_balance in (None, "") or isinstance(raw_balance, bool):
         return actor, None
     try:
         return actor, float(raw_balance)
@@ -654,7 +655,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
     live_user_id = live_actor.id
     live_role = live_actor.role
     # Portefeuille : celui du client lui-même ; aucun pour un conseiller ou un administrateur.
-    live_wallet_id = live_user_id if live_role == DEFAULT_ROLE else None
+    live_wallet_id = live_user_id if has_wallet(live_role) else None
     live_first_name = ""
     if live_wallet_id:
         live_first_name = str((accounts.account_summary(live_wallet_id) or {}).get("displayName") or "")
@@ -1186,6 +1187,19 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                         # Règle voix 3 : décision par la source unique, pas par le détecteur seul.
                         detected_in = resolve_language(user_text, "", detect_language(user_text))
                         analysis = classify_request(user_text)
+                        # Opération demandée par écrit pendant le Live (« envoie 5000 à maman ») :
+                        # même proposition que pour une phrase dite, pavé *555# côté client ;
+                        # le modèle l'annonce de vive voix. Français seulement pour l'instant.
+                        if analysis.kind == "transaction" and has_wallet(live_role) and detected_in in {"fr", "en"}:
+                            try:
+                                money_evt = await asyncio.to_thread(
+                                    money_tools.propose_from_live, user_text, live_user_id, detected_in,
+                                )
+                            except Exception:  # noqa: BLE001
+                                logger.debug("Live money propose (texte) failed", exc_info=True)
+                                money_evt = None
+                            if money_evt:
+                                await _send(websocket, money_evt)
                         ctx = (
                             await knowledge_for(
                                 user_text,
@@ -1475,7 +1489,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                             )
                             analysis = classify_request(utterance)
                             live_evt = None
-                            if live_role != DEFAULT_ROLE:
+                            if not has_wallet(live_role):
                                 # Privilèges du rôle, appliqués dans le code : ni opération,
                                 # ni portefeuille, ni dossier personnel pour un conseiller
                                 # ou un administrateur ; un refus clair s'affiche.
@@ -1504,7 +1518,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                 except Exception:  # noqa: BLE001
                                     logger.debug("Live money propose failed", exc_info=True)
                                     live_evt = None
-                            if not live_evt and live_role == DEFAULT_ROLE:
+                            if not live_evt and has_wallet(live_role):
                                 # Solde / intents compte : message factuel pour l’UI
                                 # (le modèle a déjà le portefeuille dans le system prompt).
                                 try:
@@ -1524,7 +1538,7 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                                 except Exception:  # noqa: BLE001
                                     logger.debug("Live account intent failed", exc_info=True)
                                     live_evt = None
-                            if not live_evt and live_role == DEFAULT_ROLE:
+                            if not live_evt and has_wallet(live_role):
                                 try:
                                     live_evt = await asyncio.to_thread(
                                         ticket_tools.propose_from_live,

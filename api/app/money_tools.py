@@ -22,8 +22,9 @@ _CASHOUT = re.compile(
     r"(?i)\b(retrait|retirer|cash[\s-]?out|agence agr|point agr|"
     r"point de vente|matricule|agent moov)\b",
 )
-# Matricules type M001 / MXXXA — pas les mots FR (« mes », « mon », …).
-_MATRICULE = re.compile(r"\bM[A-Z0-9]{2,6}\b", re.I)
+# Matricules type M001 / M0001 / MXXXA — pas les mots FR (« mes », « maman », …).
+# « M 0001 » ou « M-0001 » (dictée) se lisent aussi ; voir `is_matricule`.
+_MATRICULE = re.compile(r"\bM(?:[\s-]?\d{2,6}|[A-Z0-9]{2,6})\b", re.I)
 _MATRICULE_STOP = frozenset(
     {
         "mes",
@@ -61,14 +62,16 @@ _REUSE = re.compile(
 )
 _METER_RUN = re.compile(r"\d(?:[\s.\u00a0-]*\d){8,12}")
 _TRANSFER = re.compile(
-    r"(?i)\b(envoyer|envoi|transfert|transfér\w*|transferer|envoie|"
+    r"(?i)\b(envoyer|envoi|transfert|transf[eéè]r\w*|virement|vire[rz]?|envoie|"
     r"argent (à|a) (mes )?(parents?|papa|koumba))\b",
 )
 _PURCHASE = re.compile(
     r"(?i)\b(acheter|achète|achete|achat|recharge[rz]?|payer|"
     r"je (veux|voudrais) (un |une )?(pass|forfait|airtime|crédit|credit))\b",
 )
-_PASS_DATA = re.compile(r"(?i)\bpass\s*data\b|\bforfait\s*data\b|\bpass\s*internet\b")
+_PASS_DATA = re.compile(r"(?i)\bpass\s*data\b|\bforfait\s*data\b|\bpass\s*internet\b|\b(?:forfait|pass)\b|\bdata\b|\binternet\b")
+# Recharge de crédit ou forfait data, pour soi ou pour un contact (« 1000 de crédit à maman »).
+_TOPUP = re.compile(r"(?i)\b(crédit|credit|recharge[rz]?|recharger|unités|unites|airtime)\b")
 _BILL = re.compile(r"(?i)\b(facture|seeg|canal\+|startimes|trésor|tresor)\b")
 _PHONE = re.compile(r"(?:\+?241[\s.-]*)?(0[1-7](?:[\s.-]*\d){6,7})")
 _AMOUNT = re.compile(
@@ -130,16 +133,7 @@ def resolve_contact(user_id: str | None, query: str) -> dict[str, str] | None:
     needle = (query or "").strip().lower()
     if not needle:
         return None
-    aliases = {
-        "papa": "papa",
-        "père": "papa",
-        "pere": "papa",
-        "dad": "papa",
-        "parents": "papa",
-        "parent": "papa",
-        "koumba": "koumba",
-    }
-    want = aliases.get(needle, needle)
+    want = _CONTACT_SYNONYMS.get(needle, needle)
     for row in accounts.list_beneficiaries(user_id):
         alias = str(row.get("alias") or "").lower()
         name = str(row.get("displayName") or "").lower()
@@ -157,15 +151,17 @@ def list_agencies() -> list[dict[str, Any]]:
 
 
 def is_matricule(value: str) -> bool:
-    raw = (value or "").strip()
+    raw = re.sub(r"[\s-]", "", (value or "").strip())
     if not raw or raw.lower() in _MATRICULE_STOP:
         return False
-    if not _MATRICULE.fullmatch(raw):
+    if not re.fullmatch(r"M[A-Z0-9]{2,6}", raw, re.I):
         return False
-    # M001 / M009… ou codes lettre+chiffre ; MXXXA (lettres seules, ≥4) accepté.
+    # M001, M0001… : un chiffre au moins. Sans chiffre, seulement un code réellement
+    # connu (MXXXA) : « maman », « merci », « Michel » ne sont pas des marchands.
     if re.search(r"\d", raw):
         return True
-    return len(raw) >= 4
+    known = {str(a.get("matricule") or "").upper() for a in list_agencies()}
+    return raw.upper() in known
 
 
 def resolve_agency(query: str) -> dict[str, Any] | None:
@@ -217,7 +213,7 @@ def format_meter(digits: str) -> str:
 
 def _extract_matricule(text: str) -> str | None:
     for match in _MATRICULE.finditer(text or ""):
-        raw = match.group(0)
+        raw = re.sub(r"[\s-]", "", match.group(0))
         if not is_matricule(raw):
             continue
         return raw.upper()
@@ -241,6 +237,48 @@ def _extract_meter(text: str) -> str | None:
     return None
 
 
+_NUMBER_WORDS = {
+    "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
+    "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
+    "vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60,
+}
+
+
+def _amount_in_words(text: str) -> int | None:
+    """« deux mille cinq cents francs » → 2500 (transcription vocale en toutes lettres)."""
+    words = re.findall(r"[a-zà-ÿ]+", _fold(text).replace("quatre-vingt", "quatrevingt"))
+    best: int | None = None
+    total = current = 0
+    started = False
+    for word in words + ["."]:
+        if word in _NUMBER_WORDS:
+            current += _NUMBER_WORDS[word]
+            started = True
+        elif word in {"quatrevingt", "quatrevingts"}:
+            current += 80
+            started = True
+        elif word in {"cent", "cents"}:
+            current = (current or 1) * 100
+            started = True
+        elif word == "mille":
+            total += (current or 1) * 1000
+            current = 0
+            started = True
+        elif word in {"million", "millions"}:
+            total += (current or 1) * 1_000_000
+            current = 0
+            started = True
+        elif word == "et" and started:
+            continue
+        else:
+            value = total + current
+            if started and 100 <= value <= 5_000_000:
+                best = value
+            total = current = 0
+            started = False
+    return best
+
+
 def _extract_amount(text: str) -> int | None:
     stripped = _PHONE.sub(" ", text or "")
     stripped = _METER_RUN.sub(" ", stripped)
@@ -253,15 +291,51 @@ def _extract_amount(text: str) -> int | None:
         if value < 100 or value > 5_000_000:
             continue
         best = value
-    return best
+    return best if best is not None else _amount_in_words(stripped)
 
 
-def _contact_query(text: str) -> str | None:
-    t = (text or "").lower()
-    for token in ("koumba", "papa", "père", "pere", "parents", "parent", "dad"):
-        if re.search(rf"\b{token}\b", t):
-            return token
+# Mots de la famille → alias du répertoire de démonstration.
+_CONTACT_SYNONYMS = {
+    "père": "papa",
+    "pere": "papa",
+    "dad": "papa",
+    "parents": "papa",
+    "parent": "papa",
+    "mère": "maman",
+    "mere": "maman",
+    "mum": "maman",
+    "mom": "maman",
+}
+
+
+def _fold(value: str) -> str:
+    """Minuscules sans accents, pour comparer des prénoms dictés ou tapés."""
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFD", (value or "").lower())
+    return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
+
+
+def _contact_query(text: str, user_id: str | None = None) -> str | None:
+    """Contact du répertoire nommé dans la phrase : alias, prénom ou synonyme familial."""
+    t = _fold(text)
+    for word, alias in _CONTACT_SYNONYMS.items():
+        if re.search(rf"\b{_fold(word)}\b", t):
+            return alias
+    for row in accounts.list_beneficiaries(user_id):
+        names = {str(row.get("alias") or ""), str(row.get("displayName") or "")}
+        names |= {n.split()[0] for n in list(names) if n.split()}
+        for name in names:
+            if len(name) >= 3 and re.search(rf"\b{re.escape(_fold(name))}\b", t):
+                return str(row.get("alias") or name)
     return None
+
+
+def _contacts_hint(user_id: str | None) -> str:
+    """« Papa, Maman, Obone… » : les noms du répertoire, pour les questions de précision."""
+    names = [str(r.get("displayName") or r.get("alias") or "").split()[0] for r in accounts.list_beneficiaries(user_id)]
+    names = [n for n in names if n]
+    return ", ".join(names[:8]) if names else "Papa, Koumba"
 
 
 def _agency_query(text: str) -> str | None:
@@ -502,6 +576,58 @@ def _propose(
     )
 
 
+def _named_after_phone(text: str) -> str | None:
+    """« au 06 22 33 44 (Paul) » : nom du contact choisi sur le téléphone, pour le libellé."""
+    match = re.search(r"0[1-7](?:[\s.-]*\d){6,7}\s*\(([^()]{2,40})\)", text or "")
+    name = (match.group(1).strip() if match else "") or None
+    return name if name and not re.search(r"\d", name) else None
+
+
+def _propose_topup(
+    text: str,
+    amount: int | None,
+    dest: str,
+    dest_name: str | None,
+    summary: dict[str, Any],
+    language: str,
+) -> dict[str, Any]:
+    """Recharge de crédit ou forfait data, pour soi ou pour un contact du répertoire."""
+    data = bool(_PASS_DATA.search(text or ""))
+    if data:
+        amount = amount or _pass_data_amount()
+    if not amount:
+        return _base_result(
+            message=(
+                f"Quel montant de crédit recharger{f' pour {dest_name}' if dest_name else ''} ?"
+                if language != "en"
+                else "What airtime amount?"
+            ),
+            engine="money-clarify",
+            language=language,
+        )
+    if int(summary["balance"]) < amount:
+        what = "un forfait data" if data else "une recharge"
+        return _base_result(
+            message=(
+                f"Solde insuffisant ({summary['balanceLabel']}) pour {what} de {_fmt(amount)}."
+                if language != "en"
+                else f"Insufficient balance ({summary['balanceLabel']}) for {_fmt(amount)}."
+            ),
+            engine="money-insufficient",
+            language=language,
+        )
+    kind = "Forfait data" if data else "Recharge crédit"
+    return _propose(
+        action="airtime",
+        amount=amount,
+        label=f"{kind} pour {dest_name}" if dest_name else kind,
+        language=language,
+        recipient=dest,
+        recipient_name=dest_name,
+        product="pass-data" if data else "airtime",
+    )
+
+
 def handle_utterance(
     text: str,
     user_id: str | None,
@@ -542,7 +668,7 @@ def handle_utterance(
     t = text or ""
     amount = _extract_amount(t)
     phone = _extract_phone(t)
-    contact_q = _contact_query(t)
+    contact_q = _contact_query(t, user_id)
     contact = resolve_contact(user_id, contact_q) if contact_q else None
     agency_q = _agency_query(t)
     agency = resolve_agency(agency_q or "") if agency_q else None
@@ -554,6 +680,11 @@ def handle_utterance(
     reuse = bool(_REUSE.search(t))
 
     is_buy = bool(_PURCHASE.search(t) or _PASS_DATA.search(t) or _BILL.search(t) or looks_like_electric(t))
+    # Crédit ou data pour un contact : une recharge sur son numéro, pas un envoi d'argent.
+    is_topup = bool((_TOPUP.search(t) or _PASS_DATA.search(t)) and not _BILL.search(t) and not looks_like_electric(t))
+    if is_topup and (contact or phone) and not _CASHOUT.search(t):
+        return _propose_topup(t, amount, (contact or {}).get("phone") or phone or self_phone,
+                              (contact or {}).get("displayName") or _named_after_phone(t), summary, language)
     is_send = bool(_TRANSFER.search(t) or phone or contact)
     # Envoi explicite (parents / contact / n°) prime sur un faux matricule.
     prefer_transfer = bool(is_send and (contact or phone) and not _CASHOUT.search(t))
@@ -623,7 +754,7 @@ def handle_utterance(
                 engine="money-insufficient",
                 language=language,
             )
-        agency_name = str((agency or {}).get("name") or f"Agent {code}")
+        agency_name = str((agency or {}).get("name") or f"Marchand {code}")
         return _propose(
             action="cash_out",
             amount=amount,
@@ -708,67 +839,16 @@ def handle_utterance(
                 reference=reference,
             )
 
-        if _PASS_DATA.search(t):
-            amount = amount or _pass_data_amount()
-            dest = phone or self_phone
-            if int(summary["balance"]) < amount:
-                return _base_result(
-                    message=(
-                        f"Solde insuffisant ({summary['balanceLabel']}) pour un Pass Data à {_fmt(amount)}."
-                        if language != "en"
-                        else f"Insufficient balance ({summary['balanceLabel']}) for a {_fmt(amount)} Data Pass."
-                    ),
-                    engine="money-insufficient",
-                    language=language,
-                )
-            return _propose(
-                action="airtime",
-                amount=amount,
-                label="Pass Data",
-                language=language,
-                recipient=dest,
-                recipient_name="Pass Data",
-                product="pass-data",
-            )
-
-        if not amount:
-            return _base_result(
-                message=(
-                    "Quel montant recharger, et pour quel numéro ?"
-                    if language != "en"
-                    else "What airtime amount, and for which number?"
-                ),
-                engine="money-clarify",
-                language=language,
-            )
-        dest = phone or self_phone
-        if int(summary["balance"]) < amount:
-            return _base_result(
-                message=(
-                    f"Solde insuffisant ({summary['balanceLabel']}) pour une recharge de {_fmt(amount)}."
-                    if language != "en"
-                    else f"Insufficient balance ({summary['balanceLabel']}) for {_fmt(amount)} airtime."
-                ),
-                engine="money-insufficient",
-                language=language,
-            )
-        return _propose(
-            action="airtime",
-            amount=amount,
-            label="Recharge crédit",
-            language=language,
-            recipient=dest,
-            product="airtime",
-        )
+        return _propose_topup(t, amount, phone or self_phone, None, summary, language)
 
     # Transfert (défaut money)
     dest_phone = (contact or {}).get("phone") if contact else phone
-    dest_name = (contact or {}).get("displayName") if contact else None
+    dest_name = (contact or {}).get("displayName") if contact else _named_after_phone(t)
     if contact_q and not contact:
         return _base_result(
             message=(
                 "Je ne trouve pas ce contact dans le répertoire démo. "
-                "Essayez Papa, Koumba, ou un numéro à 8 chiffres."
+                f"Essayez {_contacts_hint(user_id)}, ou un numéro à 8 chiffres."
                 if language != "en"
                 else "That name is not in the demo directory. Try Papa, Koumba, or an 8-digit number."
             ),
@@ -784,7 +864,7 @@ def handle_utterance(
             )
         else:
             msg = (
-                "Quel montant envoyer, et à qui (Papa, Koumba, ou un numéro) ?"
+                f"Quel montant envoyer, et à qui ({_contacts_hint(user_id)}, ou un numéro) ?"
                 if language != "en"
                 else "What amount should I send, and to whom (Papa, Koumba, or a number)?"
             )
@@ -797,7 +877,7 @@ def handle_utterance(
         return _base_result(
             message=(
                 f"Pour envoyer {_fmt(amount)}, indiquez un contact du répertoire "
-                "(Papa, Koumba) ou un numéro gabonais."
+                f"({_contacts_hint(user_id)}) ou un numéro gabonais."
                 if language != "en"
                 else f"To send {_fmt(amount)}, name a directory contact (Papa, Koumba) or a Gabonese number."
             ),

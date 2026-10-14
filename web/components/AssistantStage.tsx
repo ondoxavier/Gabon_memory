@@ -1283,6 +1283,9 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
           {
             recipient: pendingUssd.recipient,
             amount: pendingUssd.amount,
+            // Forfait data : même débit qu'une recharge, libellé « Forfait data » dans l'historique.
+            product: pendingUssd.product === "pass-data" ? "pass-data" : undefined,
+            recipientName: pendingUssd.recipientName || undefined,
             confirmationToken,
             idempotencyKey,
           },
@@ -1292,6 +1295,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
           "/api/moov-money/transactions",
           {
             recipient: pendingUssd.recipient,
+            recipientName: pendingUssd.recipientName || undefined,
             amount: pendingUssd.amount,
             confirmationToken,
             idempotencyKey,

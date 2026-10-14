@@ -2,7 +2,7 @@
   "expo": {
     "name": "Moov Assist",
     "slug": "moov-assist",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "scheme": "moovassist",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "ga.moov.assist",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#FFFFFF"
@@ -23,7 +23,10 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -39,6 +42,12 @@
           ],
           "androidForegroundService": false,
           "disableFFmpeg": true
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Moov Assist lit le contact que vous choisissez pour un envoi ou une recharge."
         }
       ]
     ],

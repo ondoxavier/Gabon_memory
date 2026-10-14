@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInpu
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import PinSheet from "../../components/PinSheet";
+import { pickContact } from "../../lib/contacts";
 import { Button } from "../../components/ui";
 import { BILL_PROVIDERS, isGabonPhone, normalizePhone, parseAmount, type Operation } from "../../lib/operations";
 import { colors, radius } from "../../theme";
@@ -19,6 +20,8 @@ const CHOICES: { kind: Kind; label: string; icon: keyof typeof Ionicons.glyphMap
 export default function Payer() {
   const [kind, setKind] = useState<Kind>("transfer");
   const [phone, setPhone] = useState("");
+  /** Nom du contact choisi dans le répertoire du téléphone, affiché dans le récapitulatif. */
+  const [contactName, setContactName] = useState("");
   const [provider, setProvider] = useState<string>(BILL_PROVIDERS[0]);
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState("");
@@ -27,6 +30,7 @@ export default function Payer() {
 
   const reset = () => {
     setPhone("");
+    setContactName("");
     setReference("");
     setAmount("");
     setError("");
@@ -41,7 +45,7 @@ export default function Payer() {
       return setOperation({ type: "bill", amount: value, provider, reference: reference.trim() });
     }
     if (!isGabonPhone(phone)) return setError("Numéro gabonais invalide.");
-    setOperation({ type: kind, amount: value, recipient: normalizePhone(phone) });
+    setOperation({ type: kind, amount: value, recipient: normalizePhone(phone), recipientName: contactName || undefined });
   };
 
   return (
@@ -92,15 +96,35 @@ export default function Payer() {
               />
             </>
           ) : (
-            <TextInput
-              style={styles.input}
-              value={phone}
-              onChangeText={(v) => setPhone(v.replace(/[^\d +]/g, ""))}
-              placeholder={kind === "airtime" ? "Numéro à recharger" : "Numéro du bénéficiaire"}
-              placeholderTextColor={colors.muted}
-              keyboardType="phone-pad"
-              accessibilityLabel="Numéro"
-            />
+            <View style={styles.phoneRow}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={contactName ? `${contactName} · ${phone}` : phone}
+                onChangeText={(v) => {
+                  setContactName("");
+                  setPhone(v.replace(/[^\d +]/g, ""));
+                }}
+                placeholder={kind === "airtime" ? "Numéro à recharger" : "Numéro du bénéficiaire"}
+                placeholderTextColor={colors.muted}
+                keyboardType="phone-pad"
+                accessibilityLabel="Numéro"
+              />
+              <Pressable
+                style={styles.contactBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Choisir dans mes contacts"
+                onPress={async () => {
+                  const picked = await pickContact().catch(() => ({ error: "Contacts indisponibles sur cet appareil." }));
+                  if (!picked) return;
+                  if ("error" in picked) return setError(picked.error);
+                  setError("");
+                  setPhone(picked.phone);
+                  setContactName(picked.name);
+                }}
+              >
+                <Ionicons name="people-outline" size={24} color={colors.navy} />
+              </Pressable>
+            </View>
           )}
 
           <TextInput
@@ -142,6 +166,8 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.surface },
   chipOn: { backgroundColor: colors.orangeStrong },
   chipText: { fontWeight: "700", color: colors.text },
+  phoneRow: { flexDirection: "row", gap: 10, alignItems: "center" },
+  contactBtn: { width: 54, height: 54, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
   input: { minHeight: 54, borderRadius: radius.md, paddingHorizontal: 16, fontSize: 17, color: colors.text, backgroundColor: colors.surface },
   amount: { fontSize: 22, fontWeight: "800" },
   error: { color: colors.danger, fontWeight: "700", textAlign: "center" },

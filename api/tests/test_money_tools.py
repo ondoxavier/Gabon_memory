@@ -114,10 +114,30 @@ def test_pin_spoken_in_chat_refused():
     assert classify("envoie 5000 à papa pin 1234") == "money"
 
 
-def test_locked_pin_escalates():
+def test_locked_pin_escalates(monkeypatch):
+    """Le jeu de démonstration n'a plus de PIN verrouillé (14 oct. 2026) : simulé ici."""
+    from app import money_tools
+
+    real = money_tools.accounts.account_summary
+
+    def locked(user_id):
+        summary = real(user_id)
+        return {**summary, "pinStatus": "locked"} if summary else summary
+
+    monkeypatch.setattr(money_tools.accounts, "account_summary", locked)
     out = handle_utterance("Envoie 5000 à koumba", LOCKED)
     assert out["escalate"] is True
     assert out["pendingAction"] is None
+
+
+def test_admin_demo_account_can_operate_its_own_wallet():
+    """Décision du 14 oct. 2026 : le compte administrateur de démonstration est aussi un client."""
+    out = handle_utterance("Envoie 5000 à maman", LOCKED)
+    assert out["pendingAction"] and out["pendingAction"]["recipient"] == "06555113"
+    from app.intents import role_gate
+
+    assert role_gate("ADMIN", "money", kind="transaction", text="Envoie 5000 à maman") == "allow"
+    assert role_gate("AGENT", "money", kind="transaction", text="Envoie 5000 à maman") == "refuse"
 
 
 def test_send_to_parents_is_transfer_not_cash_out():
@@ -178,3 +198,80 @@ def test_french_money_reply_has_no_fang_close():
     )
     assert out.detectedLanguage == "fr"
     assert "bele dzam" not in out.message.lower()
+
+
+# ——— Demandes agentiques du 14 oct. 2026 (répertoire élargi, marchands M0001, data) ———
+
+XAVIER = "user-xavier-ondo"
+
+
+def test_send_to_maman_is_a_transfer_not_a_cash_out():
+    """Régression : « maman » était lu comme le matricule MAMAN (retrait chez « Agent MAMAN »)."""
+    from app.money_tools import is_matricule
+
+    assert not is_matricule("MAMAN") and not is_matricule("maman")
+    out = handle_utterance("Envoie 5000 francs à maman", JEAN)
+    pending = out["pendingAction"]
+    assert pending["type"] == "transfer"
+    assert pending["recipient"] == "06555113"
+    assert pending["recipientName"] == "Maman"
+
+
+def test_every_demo_beneficiary_is_reachable_by_name():
+    for name, phone in (("Obone", "06555114"), ("Vanessa", "06555115"), ("Prince", "06555116"),
+                        ("Bela", "06555117"), ("Xavier", "06123458"), ("ma mère", "06555113")):
+        out = handle_utterance(f"Envoie 2000 à {name}", JEAN)
+        assert out["pendingAction"] and out["pendingAction"]["recipient"] == phone, (name, out.get("message"))
+    out = handle_utterance("Envoie 2000 à Jean", XAVIER)
+    assert out["pendingAction"]["recipient"] == "06123456"
+
+
+def test_unknown_name_asks_with_the_real_directory():
+    out = handle_utterance("Envoie 2000 à Paul", JEAN)
+    assert out["pendingAction"] is None
+    assert "Maman" in out["message"] and "Obone" in out["message"]
+
+
+def test_cash_out_from_a_given_merchant_code():
+    for phrase in ("Je veux retirer 20000 francs chez le marchand M0001", "Retrait de 20000 au marchand M 0001"):
+        out = handle_utterance(phrase, JEAN)
+        pending = out["pendingAction"]
+        assert pending["type"] == "cash_out", phrase
+        assert pending["agencyId"] == "M0001"
+        assert pending["agencyName"] == "Marchand M0001"
+    known = handle_utterance("Retirer 10000 chez MXXXA", JEAN)["pendingAction"]
+    assert known["agencyId"] == "MXXXA"
+
+
+def test_data_and_airtime_amounts_for_self_and_contacts():
+    data = handle_utterance("Achète un forfait data de 2000 francs", JEAN)["pendingAction"]
+    assert data["type"] == "airtime" and data["product"] == "pass-data" and data["amount"] == 2000
+    assert data["recipient"] == "06123456" and "recipientName" not in data
+    credit = handle_utterance("Recharge 1000 francs de crédit à maman", JEAN)["pendingAction"]
+    assert credit["type"] == "airtime" and credit["product"] == "airtime"
+    assert credit["recipient"] == "06555113" and credit["label"] == "Recharge crédit pour Maman"
+    gift = handle_utterance("Achète un forfait data de 2000 pour Obone", JEAN)["pendingAction"]
+    assert gift["product"] == "pass-data" and gift["recipient"] == "06555114"
+
+
+def test_spoken_amounts_and_transfer_verbs():
+    """Transcription vocale : montants en toutes lettres, « transfère », « vire »."""
+    from app.money_tools import _amount_in_words
+
+    assert _amount_in_words("deux mille cinq cents francs") == 2500
+    assert _amount_in_words("quatre-vingt mille") == 80000
+    assert _amount_in_words("à un ami") is None
+    for phrase, phone, amount in (("Envoie deux mille francs à Vanessa", "06555115", 2000),
+                                  ("Transfère 10000 à Prince", "06555116", 10000),
+                                  ("Je vire cinq mille à Bela", "06555117", 5000)):
+        pending = handle_utterance(phrase, JEAN)["pendingAction"]
+        assert pending["type"] == "transfer" and pending["recipient"] == phone and pending["amount"] == amount, phrase
+
+
+def test_phone_contact_name_from_the_device_picker():
+    """L'application ajoute « au 06… (Nom) » : le nom sert au libellé, le numéro au virement."""
+    pending = handle_utterance("Envoie 5000 au 06223344 (Paul Mba)", JEAN)["pendingAction"]
+    assert pending["type"] == "transfer" and pending["recipient"] == "06223344"
+    assert pending["recipientName"] == "Paul Mba"
+    topup = handle_utterance("Recharge 1000 de crédit au 06223344 (Paul Mba)", JEAN)["pendingAction"]
+    assert topup["type"] == "airtime" and topup["recipient"] == "06223344" and topup["recipientName"] == "Paul Mba"

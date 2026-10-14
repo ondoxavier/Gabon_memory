@@ -209,7 +209,8 @@ def test_customer_cannot_join_or_list_another_conversation(client):
 def test_role_whitelist_in_code():
     assert intents.role_gate("CUSTOMER", "money", kind="transaction") == "allow"
     assert intents.role_gate("AGENT", "money", kind="transaction") == "refuse"
-    assert intents.role_gate("ADMIN", "money", kind="transaction") == "refuse"
+    # 14 oct. 2026 : l'administrateur de démonstration est aussi un client (son portefeuille).
+    assert intents.role_gate("ADMIN", "money", kind="transaction") == "allow"
     assert intents.role_gate("AGENT", "balance", text="Quel est mon solde ?") == "refuse"
     assert intents.role_gate("AGENT", "pin", text="Comment débloquer le code PIN d'un client ?") == "inform"
     assert intents.role_gate("AGENT", "offers") == "allow"
@@ -235,10 +236,11 @@ def test_role_comes_from_the_token_never_from_the_text(client):
     assert out["engine"] == "role-refused"
 
 
-def test_admin_gets_no_wallet_and_no_operation(client):
+def test_admin_has_its_own_wallet_but_never_escalates_for_itself(client):
+    """14 oct. 2026 : le compte administrateur de démonstration est aussi un client."""
     out = _chat(client, "Quel est mon solde ?", headers=bearer(turn_token(ADMIN, "ADMIN")))
-    assert out["engine"] == "role-refused"
-    assert "Christian" not in out["message"] and "FCFA" not in out["message"]
+    assert out["engine"] != "role-refused"
+    assert "FCFA" in out["message"]
     r = client.post("/api/escalate", json={"reason": "test"}, headers=bearer(turn_token(ADMIN, "ADMIN")))
     assert r.status_code == 403
 
@@ -403,15 +405,17 @@ def test_staff_draft_about_a_transfer_goes_to_the_knowledge_base(monkeypatch, me
     "Paie ma facture SEEG pour moi",
 ))
 def test_staff_execution_request_is_still_refused(message):
-    for role in ("AGENT", "ADMIN"):
-        assert intents.role_gate(role, "money", kind="transaction", text=message) == "refuse", (role, message)
+    assert intents.role_gate("AGENT", "money", kind="transaction", text=message) == "refuse", message
+    # L'administrateur de démonstration opère sur son propre portefeuille.
+    assert intents.role_gate("ADMIN", "money", kind="transaction", text=message) == "allow", message
 
 
 def test_role_gate_never_refuses_a_native_question():
     """Constat 1 : en langue natale, la réponse est une fiche enregistrée qui n'exécute rien."""
-    for role in ("AGENT", "ADMIN"):
-        assert intents.role_gate(role, "money", kind="transaction", text="Ba yaan SEEG yè", language="fang") == "inform"
-        assert intents.role_gate(role, "balance", text="Ma yem e solde", language="fang") == "inform"
+    assert intents.role_gate("AGENT", "money", kind="transaction", text="Ba yaan SEEG yè", language="fang") == "inform"
+    assert intents.role_gate("AGENT", "balance", text="Ma yem e solde", language="fang") == "inform"
+    # Administrateur : son portefeuille, comme un client (jamais de refus non plus).
+    assert intents.role_gate("ADMIN", "money", kind="transaction", text="Ba yaan SEEG yè", language="fang") != "refuse"
 
 
 @pytest.mark.parametrize("question", (

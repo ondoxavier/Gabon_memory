@@ -5,7 +5,7 @@
  */
 
 export type Operation =
-  | { type: "transfer" | "airtime"; amount: number; recipient: string; recipientName?: string }
+  | { type: "transfer" | "airtime"; amount: number; recipient: string; recipientName?: string; product?: "airtime" | "pass-data" }
   | { type: "bill"; amount: number; provider: string; reference: string }
   | { type: "cash_out"; amount: number; agencyId: string; agencyName?: string };
 
@@ -47,7 +47,14 @@ export function operationFromPending(raw: unknown): (Operation & { label: string
   switch (row.type) {
     case "transfer":
     case "airtime":
-      return { type: row.type, amount, recipient: normalizePhone(text("recipient")), recipientName: text("recipientName") || undefined, label };
+      return {
+        type: row.type,
+        amount,
+        recipient: normalizePhone(text("recipient")),
+        recipientName: text("recipientName") || undefined,
+        product: text("product") === "pass-data" ? "pass-data" : undefined,
+        label,
+      };
     case "bill":
       return { type: "bill", amount, provider: text("provider") || "SEEG", reference: text("reference") || `DEMO-${amount}`, label };
     case "cash_out":
@@ -74,9 +81,20 @@ export function operationRequest(op: Operation, confirmationToken: string, idemp
   const common = { amount: op.amount, confirmationToken, idempotencyKey };
   switch (op.type) {
     case "transfer":
-      return { path: "/api/moov-money/transactions", body: { ...common, recipient: op.recipient, channel: "app" } };
+      return {
+        path: "/api/moov-money/transactions",
+        body: { ...common, recipient: op.recipient, ...(op.recipientName ? { recipientName: op.recipientName.slice(0, 60) } : {}), channel: "app" },
+      };
     case "airtime":
-      return { path: "/api/moov-money/airtime", body: { ...common, recipient: op.recipient } };
+      return {
+        path: "/api/moov-money/airtime",
+        body: {
+          ...common,
+          recipient: op.recipient,
+          ...(op.recipientName ? { recipientName: op.recipientName.slice(0, 60) } : {}),
+          ...(op.product === "pass-data" ? { product: "pass-data" } : {}),
+        },
+      };
     case "bill":
       return { path: "/api/moov-money/bills", body: { ...common, provider: op.provider, reference: op.reference } };
     case "cash_out":

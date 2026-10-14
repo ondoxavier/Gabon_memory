@@ -27,6 +27,14 @@ _RATE: dict[str, deque[float]] = defaultdict(deque)
 # rôle le moins privilégié : un jeton mal formé ne doit jamais élever un acteur.
 ROLES: tuple[str, ...] = ("CUSTOMER", "AGENT", "ADMIN")
 DEFAULT_ROLE = "CUSTOMER"
+# Rôles qui ont un portefeuille simulé et peuvent lancer leurs propres opérations :
+# le client, et l'administrateur de démonstration, qui est aussi un client
+# (décision de Christian du 14 oct. 2026). Le conseiller n'en a aucun.
+WALLET_ROLES = frozenset({"CUSTOMER", "ADMIN"})
+
+
+def has_wallet(role: str | None) -> bool:
+    return (role or DEFAULT_ROLE).upper() in WALLET_ROLES
 TURN_SCOPE = "assistant:turn"
 LIVE_SCOPE = "assistant:live"
 SUPERADMIN_SCOPE = "superadmin"
