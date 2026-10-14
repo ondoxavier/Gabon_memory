@@ -51,6 +51,9 @@ docs/.pptx-assets/
 data/cabine/wav/**/*.wav
 # Prises brutes sorties du dictaphone, avant conversion vers data/cabine/wav/
 audio/
+# Exception : phrases enregistrées de la fenêtre Ayem servies par la PWA
+# (scripts/build_express_clips.py, copies de mobile/assets/express/).
+!web/public/audio/
 # Voix de lecture : les 11 prises retouchées servies au client SONT versionnées,
 # sous api/data/ pour entrer dans l'image Docker (Railway construit depuis le
 # dépôt, il n'y a pas d'autre chemin). 2,7 Mo, voix de l'auteur du projet, qui

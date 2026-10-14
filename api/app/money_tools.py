@@ -73,7 +73,9 @@ _PASS_DATA = re.compile(r"(?i)\bpass\s*data\b|\bforfait\s*data\b|\bpass\s*intern
 # Recharge de crédit ou forfait data, pour soi ou pour un contact (« 1000 de crédit à maman »).
 _TOPUP = re.compile(r"(?i)\b(crédit|credit|recharge[rz]?|recharger|unités|unites|airtime)\b")
 _BILL = re.compile(r"(?i)\b(facture|seeg|canal\+|startimes|trésor|tresor)\b")
-_PHONE = re.compile(r"(?:\+?241[\s.-]*)?(0[1-7](?:[\s.-]*\d){6,7})")
+# Numéro gabonais de 8 ou 9 chiffres ; jamais collé au nombre suivant (« au 06223344 7500 »
+# n'est pas le 062233447 suivi de 500 francs).
+_PHONE = re.compile(r"(?:\+?241[\s.-]*)?(0[1-7](?:[\s.-]*\d){6,7})(?!\d)")
 _AMOUNT = re.compile(
     r"(?i)(\d{1,3}(?:[\s.\u00a0]\d{3})+|\d{3,7})\s*(?:fcfa|xaf|f(?:cfa)?)?",
 )
@@ -541,6 +543,8 @@ def _propose(
     dest = recipient_name or recipient or agency_name or provider or ""
     if language == "en":
         extra = f" to {dest}" if dest and action != "cash_out" else (f" at {dest}" if dest else "")
+        if dest and dest in label:
+            extra = ""
         if action == "bill" and reference:
             extra = f"{extra} (meter {format_meter(reference)})" if extra else f" (meter {format_meter(reference)})"
         msg = (
@@ -550,6 +554,9 @@ def _propose(
         quick = ["Confirm *555#", "My balance", "Cancel"]
     else:
         extra = f" vers {dest}" if dest and action != "cash_out" else (f" — {dest}" if dest and action == "cash_out" else "")
+        if dest and dest in label:
+            # « Transfert vers Maman », « Retrait M0001 — Marchand M0001 » : le libellé nomme déjà la destination.
+            extra = ""
         if action == "bill" and reference:
             extra = f"{extra} (compteur {format_meter(reference)})"
         msg = (
@@ -628,12 +635,48 @@ def _propose_topup(
     )
 
 
+# « Ai-je assez pour envoyer… ? », « est-ce que mon solde suffit… ? » : la personne
+# attend d'abord un oui ou un non, avant la proposition.
+_ASKS_SUFFICIENCY = re.compile(
+    r"(?i)\b(?:ai[\s-]*je|est[\s-]*ce\s+que\s+j['’]?\s*ai|j['’]?\s*ai|have\s+i(?:\s+got)?|do\s+i\s+have)\b"
+    r"[^?.!]{0,40}?\b(?:assez|suffisamment|enough)\b"
+    r"|\b(?:mon\s+solde|my\s+balance)\b[^?.!]{0,20}?\b(?:suffit|suffira|permet|est\s+suffisant|enough|cover)"
+)
+
+
+def asks_sufficiency(text: str) -> bool:
+    return bool(_ASKS_SUFFICIENCY.search(text or ""))
+
+
+def _answer_sufficiency(text: str, out: dict[str, Any], language: str) -> dict[str, Any]:
+    """Oui ou non en tête de réponse quand la question porte sur le solde disponible."""
+    if not asks_sufficiency(text):
+        return out
+    engine = out.get("engine")
+    if engine == "money-propose":
+        lead = "Yes, your balance covers it. " if language == "en" else "Oui, votre solde le permet. "
+    elif engine == "money-insufficient":
+        lead = "No. " if language == "en" else "Non. "
+    else:
+        return out
+    message = str(out.get("message") or "")
+    return {**out, "message": lead + message, "spoken": lead + str(out.get("spoken") or message)}
+
+
 def handle_utterance(
     text: str,
     user_id: str | None,
     language: str = "fr",
 ) -> dict[str, Any]:
     """Identifie l’action et remplit les slots. Aucun mouvement."""
+    return _answer_sufficiency(text, _handle_utterance(text, user_id, language), language)
+
+
+def _handle_utterance(
+    text: str,
+    user_id: str | None,
+    language: str = "fr",
+) -> dict[str, Any]:
     if _SPOKEN_PIN.search(text or ""):
         return _refuse_pin(language)
 

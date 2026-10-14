@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ayem_label">Ayem</string>
+  <string name="ayem_tile_subtitle">Parler à Ayem</string>
+  <string name="ayem_widget_title">Parler à Ayem</string>
+  <string name="ayem_widget_subtitle">Moov Money · un geste suffit</string>
+  <string name="ayem_widget_description">Ouvre Ayem à l’écoute, par-dessus l’écran d’accueil.</string>
+  <string name="ayem_shortcut_talk">Parler à Ayem</string>
+  <string name="ayem_shortcut_send">Envoyer</string>
+  <string name="ayem_shortcut_send_long">Envoyer de l’argent</string>
+  <string name="ayem_shortcut_withdraw">Retrait</string>
+  <string name="ayem_shortcut_withdraw_long">Retrait chez un marchand</string>
+  <string name="ayem_shortcut_balance">Mon solde</string>
+  <string name="ayem_wake_channel">Ok Ayem</string>
+  <string name="ayem_wake_notification">« Ok Ayem » est à l’écoute, sur le téléphone uniquement.</string>
+  <string name="ayem_wake_heard">Ayem vous a entendu : touchez pour lui parler.</string>
+  <string name="ayem_wake_stop">Arrêter</string>
+
+  <!-- Fenêtre transparente : l'écran en cours reste visible, assombri, sous la fenêtre Ayem. -->
+  <style name="Theme.AyemExpress" parent="Theme.AppCompat.Light.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:backgroundDimEnabled">true</item>
+    <item name="android:backgroundDimAmount">0.45</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+  </style>
+</resources>

@@ -1,0 +1,24 @@
+{
+  "clips": {
+    "ecoute": "Je vous écoute.",
+    "verification": "Un instant, je vérifie.",
+    "deverrouiller": "Déverrouillez votre téléphone pour confirmer.",
+    "code": "Saisissez votre code secret Moov Money.",
+    "confirme": "C'est fait. Votre opération est confirmée.",
+    "retrait": "Présentez la référence au marchand.",
+    "annule": "D'accord, j'annule.",
+    "repeter": "Je n'ai pas bien entendu. Pouvez-vous répéter ?",
+    "connexion": "Connectez-vous d'abord dans l'application Moov Assist."
+  },
+  "engines": {
+    "ecoute": "gemini_native_tts",
+    "verification": "gemini_native_tts",
+    "deverrouiller": "gemini_native_tts",
+    "code": "gemini_native_tts",
+    "confirme": "gemini_native_tts",
+    "retrait": "gemini_native_tts",
+    "annule": "gemini_native_tts",
+    "repeter": "gemini_native_tts",
+    "connexion": "gemini_native_tts"
+  }
+}
