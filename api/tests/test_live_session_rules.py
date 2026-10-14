@@ -298,3 +298,45 @@ def test_native_answer_without_any_audio_leaves_the_turn_to_the_model(session, m
     )
     assert not [m for m in received if m.get("type") == "persona" and (m.get("persona") or {}).get("name") == "MOUSSAVOU"]
     assert any(m.get("type") == "audio" and not m.get("engine") for m in received), "tour muet"
+
+
+def test_live_thinking_is_off_by_default(monkeypatch):
+    """Réactivité : sans réglage, le Live ne réfléchit pas avant de parler (budget 0)."""
+    monkeypatch.delenv("LIVE_THINKING_BUDGET", raising=False)
+    assert live_ws.live_thinking_budget() == 0
+    monkeypatch.setenv("LIVE_THINKING_BUDGET", "auto")
+    assert live_ws.live_thinking_budget() is None
+    monkeypatch.setenv("LIVE_THINKING_BUDGET", "512")
+    assert live_ws.live_thinking_budget() == 512
+    monkeypatch.setenv("LIVE_THINKING_BUDGET", "n'importe quoi")
+    assert live_ws.live_thinking_budget() == 0
+
+
+def test_ayem_answers_french_after_obiang_even_if_the_model_never_closed_the_fang_turn(session, monkeypatch):
+    """Correctif du 14 oct. 2026 : Gemini n'avait rien dit (ni clos de tour) sur la question
+    fang ; la coupure posée pour OBIANG jetait alors la réponse d'AYEM à la question française
+    suivante, et seul le secours parlait 8 s plus tard. Une phrase non native commencée après
+    la fin de la voix d'OBIANG lève la coupure."""
+    import dataclasses
+
+    full = live_canned.plan_for_faq("FQ-004", "ci", "fang", None)
+    short = dataclasses.replace(full, pcm=full.pcm[: full.rate * 2 // 2])  # une demi-seconde de voix
+    monkeypatch.setattr(live_canned, "plan_for_audio", lambda wav, user, balance: short if wav.startswith(b"SEG1") else None)
+    received = session(
+        client_script=[
+            (0.0, {"type": "start", "language": "fr", "userId": "ci"}),
+            (0.1, _audio(b"SEG1 question fang")),
+            (1.4, _audio(b"SEG3 combien coute un retrait")),
+        ],
+        gemini_script=[
+            (0.0, {"setupComplete": {}}),
+            # Aucun tour du modèle sur la question fang, puis la question française.
+            (1.8, _tx("Combien coûte un retrait ?")),
+            (0.1, _gemini_audio()),
+            (0.1, TURN_DONE),
+        ],
+    )
+    obiang = _index(received, lambda m: m.get("type") == "persona" and (m.get("persona") or {}).get("name") == "OBIANG")
+    assert any(m.get("type") == "audio" and "recorded" in (m.get("engine") or "") for m in received[obiang:])
+    french = _index(received, lambda m: m.get("type") == "transcript" and m.get("role") == "user" and "Combien" in m.get("text", ""))
+    assert any(m.get("type") == "audio" and not m.get("engine") for m in received[french:]), "AYEM muette après OBIANG"

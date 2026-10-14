@@ -8,6 +8,7 @@ déclenche une escalade conseiller (CDC).
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from statistics import mean
 from typing import Any
@@ -102,13 +103,24 @@ def __getattr__(name: str):
 
 
 def resolve_account_id(user_id: str | None) -> str | None:
+    """Compte démo désigné par son identifiant exact ou par son numéro normalisé.
+
+    Égalité stricte : un suffixe ne suffit plus (« 9906123456 » ou un identifiant
+    qui finirait par un numéro ne donnent accès à aucun portefeuille).
+    """
+    from app.users import normalize_phone
+
     if not user_id:
         return None
+    raw = str(user_id).strip()
     accounts = _accounts()
-    if user_id in accounts:
-        return user_id
+    if raw in accounts:
+        return raw
+    phone = normalize_phone(raw)
+    if not phone or not re.fullmatch(r"\+?[\d\s.-]+", raw):
+        return None
     for aid, acc in accounts.items():
-        if acc["phone"] == user_id or str(user_id).endswith(acc["phone"]):
+        if acc["phone"] == phone:
             return aid
     return None
 
@@ -215,7 +227,8 @@ def knowledge_block(user_id: str | None) -> str:
         )
     txs = list_transactions(user_id, 5)
     lines = [
-        f"Client : {s['displayName']} ({s['phone']})",
+        # Minimisation (RGPD) : le modèle n'a pas besoin du numéro du client.
+        f"Client : {s['displayName']}",
         f"Solde Moov Money : {s['balanceLabel']} (simulation POC)",
         f"Dépenses moyennes mensuelles : {s['avgMonthlySpendLabel']}",
         f"Fréquence : ~{s['txPerWeek']} transactions / semaine",

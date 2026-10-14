@@ -23,9 +23,35 @@ export const SCREEN_ACCESS: Record<string, ScreenAccess> = {
   offers: "sandbox",
   profile: "sandbox",
   admin: "sandbox",
+  // File des dossiers escaladés : base Postgres si présente, sinon registre en mémoire.
+  conseiller: "sandbox",
   // Réglages réels de l'API (quotas, modèles, mode vocal) : accès par code confidentiel.
   superadmin: "live",
 };
+
+export type ScreenRole = "CUSTOMER" | "AGENT" | "ADMIN";
+
+/**
+ * Écrans réservés à certains rôles. Ce tableau sert à la navigation et aux
+ * redirections de page ; les routes d'API appliquent leur propre garde
+ * (`requireRole`), qui reste la seule référence de sécurité.
+ */
+export const SCREEN_ROLES: Record<string, readonly ScreenRole[]> = {
+  conseiller: ["AGENT", "ADMIN"],
+  admin: ["ADMIN"],
+  superadmin: ["ADMIN"],
+};
+
+export function screenAllowed(screen: string, role: ScreenRole | undefined): boolean {
+  const roles = SCREEN_ROLES[screen];
+  if (!roles) return true;
+  return Boolean(role && roles.includes(role));
+}
+
+/** Écran d'arrivée après connexion, propre à chaque espace. */
+export function homeScreenFor(role: ScreenRole | undefined): string {
+  return role === "AGENT" ? "conseiller" : "assistant";
+}
 
 export function screenAccess(screen: string): ScreenAccess {
   return SCREEN_ACCESS[screen] ?? "coming_soon";

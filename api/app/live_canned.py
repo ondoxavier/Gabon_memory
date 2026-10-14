@@ -8,7 +8,7 @@ démonstration d'abord, puis lot 1 en fang.
 
 Le client reçoit les mêmes messages qu'avec Gemini (`language`, `transcript`,
 `audio` en PCM 16 bit avec son débit dans le mime, `turn_complete`), plus
-`persona` pour afficher OBIANG ou MOUSSAVOU.
+`persona` pour afficher OBIANG, MOUSSAVOU ou IGONDJO.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ from dataclasses import dataclass
 
 from app import canned_audio, fang_demo, personas
 from app.language import detect_language
+
+from app.logsafe import masked  # noqa: E402  (journaux sans transcription en clair)
 
 logger = logging.getLogger(__name__)
 
@@ -104,15 +106,26 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         return None
 
     entry = fang_demo.match_entry(text)
+    if entry is not None and language is None:
+        from app.language_rules import is_literal_french
+
+        if is_literal_french(text):
+            # Règle voix 3 : « Je veux parler à Obiang », « Moussavou, bonjour » nomment
+            # un personnage mais sont du français : le tour reste à AYEM.
+            return None
+    resolved = language
     if entry is None:
-        # Salutation fang ou yipunu seule : présentation enregistrée du personnage.
         from app.assistant import _presentation_entry
         from app.language import is_greeting_only
-        from app.language_rules import resolve_language
+        from app.language_rules import resolve_language, without_assistant_name
 
-        greeting_lang = language or resolve_language(text, "", detect_language(text))
-        if greeting_lang in ("fang", "punu") and is_greeting_only(text):
-            entry = _presentation_entry(greeting_lang)
+        # Règle voix 3 : la langue vient de la source unique, comme en mode texte et
+        # en tour vocal. `detect_language` seul envoyait « Bonjour Ayem » à OBIANG.
+        resolved = language or resolve_language(text, "", detect_language(text))
+        # Salutation native seule (fang, yipunu, myènè), nom de l'assistante compris
+        # (« Mbolo Ayem », « Mbolwani ») : présentation enregistrée du personnage.
+        if resolved in ("fang", "punu", "myene") and is_greeting_only(without_assistant_name(text)):
+            entry = _presentation_entry(resolved)
     if entry is not None:
         persona = personas.as_payload(personas.for_language(entry.language))
         wav = fang_demo.recorded_wav(entry)
@@ -125,7 +138,7 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         pcm, rate, engine = _tts_pcm(entry.answer, entry.language)
         return LivePlan(entry.language, entry.answer, persona, pcm, rate, engine or f"{entry.language}-tts")
 
-    if (language or detect_language(text)) != "fang":
+    if resolved != "fang":
         return None
     from app.assistant import canned_values
     from app.knowledge import search
@@ -254,18 +267,33 @@ def plan_for_audio(wav: bytes, user_id: str | None = None, balance: float | None
        FAQ par le modèle audio Gemini, puis le LLM de rotation ;
     3. sinon None : le tour reste à Gemini (français, anglais).
     """
-    from app import audio_faq, phonetic_match, text_faq
+    from app import audio_faq, text_faq
     from app.routers.voice import _looks_vernacular
     from app.voice import transcribe_audio
 
     transcript = ""
     try:
         transcript, engine = transcribe_audio(wav, "live.wav", "fang")
-        logger.info("Live audio : %s → %r", engine, transcript[:80])
+        logger.info("Live audio : %s → %s", engine, masked(transcript))
     except Exception as exc:  # noqa: BLE001
         logger.warning("Live : transcription indisponible (%s)", exc)
     if transcript:
-        pm = phonetic_match.match(transcript)
+        from app.language import is_greeting_only
+        from app.language_rules import is_literal_french, native_phonetic_match, without_assistant_name
+
+        if is_literal_french(transcript):
+            # Règle voix 3 : « Ayem, tu es là ? », « Je parle fang, mais répondez en
+            # français » restent à AYEM, même si un signal large y voit du fang.
+            logger.info("Live audio : français littéral, le tour reste au modèle")
+            return None
+        if is_greeting_only(without_assistant_name(transcript)):
+            # « Mbolo Ayem » : présentation enregistrée du personnage, pas la fiche FAQ
+            # la plus proche en phonétique (FQ-034, sans fichier, serait synthétisée).
+            plan = plan_for(transcript, user_id, balance=balance)
+            if plan is not None:
+                return plan
+        # Correspondance phonétique qui ne tient pas au seul nom « Ayem » (FQ-033 est très courte).
+        pm = native_phonetic_match(transcript)
         if pm is not None:
             logger.info("Live audio : phonétique → %s (%.2f) %r", pm.faq_id, pm.ratio, pm.text[:50])
             plan = (plan_for_faq(pm.faq_id, user_id, pm.language, balance) if pm.faq_id.startswith("FQ-") else None) or plan_for(pm.text, user_id, pm.language, balance)
@@ -299,7 +327,7 @@ def plan_for_audio(wav: bytes, user_id: str | None = None, balance: float | None
         except Exception as exc:  # noqa: BLE001
             logger.warning("Live : choix de FAQ par le LLM indisponible (%s)", exc)
     return None
-    logger.info("Live audio : %s → %r", engine, transcript[:80])
+    logger.info("Live audio : %s → %s", engine, masked(transcript))
     if not transcript or not _looks_vernacular(transcript):
         logger.info("Live audio : pas une langue native, le tour reste au modèle")
         return None

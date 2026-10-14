@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createTicket, listTickets } from "../../../lib/server/ticketing";
-import { authenticatedUser } from "../../../lib/server/auth";
-import { errorResponse, parseBody, requestedCustomerId } from "../../../lib/server/route";
+import { requireSession } from "../../../lib/server/rbac";
+import { errorResponse, parseBody } from "../../../lib/server/route";
 import { createTicketSchema } from "../../../lib/schemas/support";
 
+/**
+ * Réclamations du client connecté. Le client visé est toujours celui de la
+ * session : un `customerId` envoyé par le navigateur est ignoré, puisque ces
+ * dossiers contiennent désormais les réponses des conseillers.
+ */
 export async function GET(request: NextRequest) {
   try {
-    const user = await authenticatedUser(request, requestedCustomerId(request));
-    return NextResponse.json({ items: await listTickets(user.phone) });
+    const user = await requireSession(request);
+    return NextResponse.json({ items: await listTickets(user.phone) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return errorResponse(error);
   }
@@ -15,8 +20,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const user = await requireSession(request);
     const input = await parseBody(request, createTicketSchema);
-    const user = await authenticatedUser(request, input.customerId);
     const ticket = await createTicket({
       customerId: user.phone,
       category: input.category,

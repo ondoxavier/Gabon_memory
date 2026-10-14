@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Delete, X } from "lucide-react";
 import SandboxBadge from "./SandboxBadge";
+import { useDialogFocus } from "./assist/useDialogFocus";
 
 export type PendingMoneyAction = {
   type: "transfer" | "cash_out" | "airtime" | "bill";
@@ -29,8 +30,11 @@ type Props = {
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"] as const;
 
+/** Valeur absente : écrite en toutes lettres, un tiret seul ne se lit pas. */
+const NONE = "Non précisé";
+
 function destLabel(action: PendingMoneyAction) {
-  return action.recipientName || action.recipient || action.agencyName || action.provider || "—";
+  return action.recipientName || action.recipient || action.agencyName || action.provider || NONE;
 }
 
 function formatMeter(ref: string) {
@@ -46,17 +50,17 @@ function recapRows(action: PendingMoneyAction) {
   if (action.type === "cash_out") {
     return [
       { dt: "Montant", dd: amount },
-      { dt: "Matricule", dd: action.agencyId || "—" },
+      { dt: "Matricule", dd: action.agencyId || NONE },
       { dt: "Point / agent", dd: action.agencyName || destLabel(action) },
     ];
   }
   if (action.type === "bill") {
     return [
       { dt: "Montant", dd: amount },
-      { dt: "Facturier", dd: action.provider || "—" },
+      { dt: "Facturier", dd: action.provider || NONE },
       {
         dt: /^\d{9,13}$/.test((action.reference || "").replace(/\D/g, "")) ? "Compteur" : "Référence",
-        dd: action.reference ? formatMeter(action.reference) : "—",
+        dd: action.reference ? formatMeter(action.reference) : NONE,
       },
     ];
   }
@@ -68,6 +72,8 @@ function recapRows(action: PendingMoneyAction) {
 
 export default function UssdPinModal({ action, submitting, error, onCancel, onConfirm }: Props) {
   const [pin, setPin] = useState("");
+  // Le focus entre dans le dialogue, Échap l'annule, la tabulation y reste.
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, onCancel);
 
   const push = (digit: string) => {
     if (submitting) return;
@@ -81,13 +87,33 @@ export default function UssdPinModal({ action, submitting, error, onCancel, onCo
   };
 
   return (
-    <div className="ussd-overlay" role="dialog" aria-modal="true" aria-labelledby="ussd-title">
-      <div className="ussd-phone">
+    <div className="ussd-overlay">
+      <div
+        ref={dialogRef}
+        className="ussd-phone"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ussd-title"
+        aria-describedby="ussd-hint"
+        onKeyDown={(event) => {
+          // Clavier physique : chiffres, effacement et validation, sans passer par la souris.
+          if (/^[0-9]$/.test(event.key)) {
+            event.preventDefault();
+            push(event.key);
+          } else if (event.key === "Backspace") {
+            event.preventDefault();
+            setPin((current) => current.slice(0, -1));
+          } else if (event.key === "Enter" && pin.length === 4) {
+            event.preventDefault();
+            submit();
+          }
+        }}
+      >
         <header className="ussd-bar">
           <span>Moov Money</span>
           <b>{action.ussdMenu || "*555#"}</b>
-          <button type="button" className="ussd-close" onClick={onCancel} aria-label="Fermer">
-            <X size={16} />
+          <button type="button" className="ussd-close" onClick={onCancel} aria-label="Annuler l’opération">
+            <X size={20} aria-hidden />
           </button>
         </header>
         <SandboxBadge detail="simulation USSD, aucun mouvement réel tant que le PIN n’est pas validé." />
@@ -102,13 +128,22 @@ export default function UssdPinModal({ action, submitting, error, onCancel, onCo
             </div>
           ))}
         </dl>
-        <p className="ussd-hint">Saisissez votre code PIN à 4 chiffres. Ayem ne le voit jamais.</p>
+        <p id="ussd-hint" className="ussd-hint">
+          Saisissez votre code PIN à 4 chiffres. Ayem ne le voit jamais.
+        </p>
+        <p className="ussd-count" aria-live="polite">
+          {pin.length === 0 ? "Aucun chiffre saisi." : `${pin.length} chiffre${pin.length > 1 ? "s" : ""} sur 4.`}
+        </p>
         <div className="ussd-dots" aria-hidden>
           {[0, 1, 2, 3].map((i) => (
             <i key={i} className={pin.length > i ? "on" : ""} />
           ))}
         </div>
-        {error ? <p className="ussd-error">{error}</p> : null}
+        {error ? (
+          <p className="ussd-error" role="alert">
+            {error}
+          </p>
+        ) : null}
         <div className="ussd-pad">
           {KEYS.map((key, index) =>
             key === "" ? (
@@ -120,7 +155,7 @@ export default function UssdPinModal({ action, submitting, error, onCancel, onCo
                 onClick={() => setPin((current) => current.slice(0, -1))}
                 aria-label="Effacer"
               >
-                <Delete size={18} />
+                <Delete size={20} aria-hidden />
               </button>
             ) : (
               <button key={key} type="button" onClick={() => push(key)}>

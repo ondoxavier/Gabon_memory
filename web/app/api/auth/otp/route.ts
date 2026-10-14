@@ -3,7 +3,9 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { clientKey, rateLimit } from "../../../../lib/server/rate-limit";
 import { db, hasDatabase } from "../../../../lib/server/db";
 import { sendOtp } from "../../../../lib/server/sms";
-import { createRefreshToken, createSessionToken, refreshCookie, sessionCookie } from "../../../../lib/server/session";
+import { provisionalRole } from "../../../../lib/server/auth";
+import { audit } from "../../../../lib/server/audit";
+import { createRefreshToken, createSessionToken, refreshCookie, sessionCookie, type TokenRole } from "../../../../lib/server/session";
 import {
   DEMO_OTP,
   demoAccessPassword,
@@ -56,8 +58,38 @@ function checkSuperAdminCode(body: { adminCode?: unknown }): NextResponse | null
   return null;
 }
 
-async function provisionalSession(userId: string, request: NextRequest, extra: Record<string, unknown>) {
-  const accessToken = await createSessionToken(userId);
+/**
+ * Le code super administrateur n'ouvre rien à un compte qui n'a pas le rôle
+ * ADMIN : il complète le rôle, il ne le remplace pas.
+ */
+function superAdminRoleGate(requested: boolean, role: TokenRole): NextResponse | null {
+  if (!requested || role === "ADMIN") return null;
+  return NextResponse.json(
+    { error: "L’accès super administrateur est réservé aux comptes administrateurs. Laissez le code vide pour une connexion ordinaire." },
+    { status: 403 },
+  );
+}
+
+/**
+ * Passkey proposée à l'étape suivante seulement si elle peut servir : une
+ * passkey déjà enregistrée pour ce numéro (connexion), ou la possibilité d'en
+ * créer une (création de compte, qui demande la base des identifiants).
+ */
+async function passkeyState(userId: string | undefined) {
+  if (!hasDatabase() || !userId) return { passkeyRegistered: false, passkeyEnrollment: false };
+  const count = await db().webAuthnCredential.count({ where: { userId, revokedAt: null } }).catch(() => 0);
+  return { passkeyRegistered: count > 0, passkeyEnrollment: true };
+}
+
+/** Identifiant en base d'un compte de démonstration (les passkeys y sont rattachées par numéro). */
+async function databaseUserId(phone: string): Promise<string | undefined> {
+  if (!hasDatabase()) return undefined;
+  const user = await db().user.findUnique({ where: { phone }, select: { id: true } }).catch(() => null);
+  return user?.id;
+}
+
+async function provisionalSession(userId: string, role: TokenRole, request: NextRequest, extra: Record<string, unknown>) {
+  const accessToken = await createSessionToken(userId, role);
   const mobile = request.headers.get("x-client-type") === "mobile";
   const response = NextResponse.json({
     verified: true,
@@ -104,6 +136,10 @@ export async function POST(request: NextRequest) {
   const adminGate = checkSuperAdminCode(body);
   if (adminGate) return adminGate;
   const superAdmin = Boolean(String(body.adminCode ?? "").trim());
+  if (superAdmin && provisional) {
+    const roleGate = superAdminRoleGate(true, await provisionalRole(provisional.id, provisional.phone));
+    if (roleGate) return roleGate;
+  }
 
   if (provisional && !demoAuthAllowed()) {
     return NextResponse.json({ error: "Les comptes de démonstration sont désactivés." }, { status: 403 });
@@ -120,12 +156,18 @@ export async function POST(request: NextRequest) {
       if (code !== DEMO_OTP) {
         return NextResponse.json({ error: "Code invalide.", verified: false }, { status: 400 });
       }
-      const response = await provisionalSession(provisional.id, request, {
-        user: provisional,
+      const role = await provisionalRole(provisional.id, provisional.phone);
+      const roleGate = superAdminRoleGate(superAdmin, role);
+      if (roleGate) return roleGate;
+      const response = await provisionalSession(provisional.id, role, request, {
+        user: { ...provisional, role },
+        role,
         superAdmin,
         hint: `Connecté en tant que ${provisional.displayName}`,
+        ...(await passkeyState(await databaseUserId(phone))),
       });
       if (superAdmin) await grantSuperAdmin(response, provisional.id);
+      await audit("auth.login", "session", "success", { actor: { id: provisional.id, role }, metadata: { superAdmin } });
       return response;
     }
 
@@ -152,13 +194,23 @@ export async function POST(request: NextRequest) {
     });
     if (!verified) return NextResponse.json({ verified: false }, { status: 400 });
     const user = await db().user.upsert({ where: { phone }, update: {}, create: { phone } });
-    const accessToken = await createSessionToken(user.id);
+    const roleGate = superAdminRoleGate(superAdmin, user.role);
+    if (roleGate) return roleGate;
+    const accessToken = await createSessionToken(user.id, user.role);
     const refreshToken = await createRefreshToken(user.id);
     const mobile = request.headers.get("x-client-type") === "mobile";
-    const response = NextResponse.json({ verified: true, superAdmin, expiresIn: 900, ...(mobile ? { accessToken, refreshToken } : {}) });
+    const response = NextResponse.json({
+      verified: true,
+      superAdmin,
+      role: user.role,
+      expiresIn: 900,
+      ...(await passkeyState(user.id)),
+      ...(mobile ? { accessToken, refreshToken } : {}),
+    });
     response.cookies.set(sessionCookie.name, accessToken, sessionCookie.options);
     response.cookies.set(refreshCookie.name, refreshToken, refreshCookie.options);
     if (superAdmin) await grantSuperAdmin(response, user.id);
+    await audit("auth.login", "session", "success", { actor: { id: user.id, role: user.role }, metadata: { superAdmin } });
     return response;
   }
 

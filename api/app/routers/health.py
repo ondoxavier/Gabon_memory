@@ -7,7 +7,9 @@ import os
 from app.live_ws import live_voice_name
 from app.voice import ayem_prebuilt_voice
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException, Request
 
 from app import socle
 from app import canned_audio, personas
@@ -20,18 +22,62 @@ from app.security import max_audio_bytes
 router = APIRouter(tags=["health"])
 
 
+def _operations_caller(
+    request: Request, x_assistant_api_key: str | None, authorization: str | None
+) -> bool:
+    """L'appel porte-t-il les droits d'exploitation (`require_operations`) ?
+
+    Clé de service, jeton super administrateur ou rôle ADMIN. N'est appelé que si
+    l'appel porte un en-tête d'authentification : la sonde de déploiement et le
+    socle web lisent la réponse publique sans décompte de débit.
+    """
+    from app.deps import require_operations
+
+    try:
+        require_operations(request, x_assistant_api_key, authorization)
+    except HTTPException:
+        return False
+    return True
+
+
 @router.get("/health")
 @router.get("/api/health")
-def health():
+def health(
+    request: Request,
+    x_assistant_api_key: Annotated[str | None, Header(alias="X-Assistant-Api-Key")] = None,
+    authorization: Annotated[str | None, Header()] = None,
+):
+    """Santé du service.
+
+    Publique : le strict nécessaire au frontend (mode voix, chemin du Live).
+    Exploitation (clé de service, super administrateur, ADMIN) : le détail des
+    capacités (modèles, fournisseurs, voix, prises de cabine, comptes provisoires),
+    lu notamment par `scripts/check_voice_rules.py` avec la clé de service.
+    Sans clé configurée (poste local, tests), l'appel non authentifié vaut appel de
+    service, comme pour les autres routes.
+    """
+    public = {
+        "status": "ok",
+        "service": "moov-assist-api",
+        "voice_mode": resolve_voice_mode(),
+        "live_ws": "/ws/live",
+    }
+    from app.security import assistant_api_key, require_api_key_in_production
+
+    if x_assistant_api_key or authorization:
+        allowed = _operations_caller(request, x_assistant_api_key, authorization)
+    else:
+        allowed = not assistant_api_key() and not require_api_key_in_production()
+    return {**public, **_details()} if allowed else public
+
+
+def _details() -> dict:
+    """Détail réservé à l'exploitation : aucune donnée de ce bloc n'est publique."""
     from app.users import PROVISIONAL_USERS
 
     return {
-        "status": "ok",
-        "service": "moov-assist-api",
         "stack": "fastapi+langgraph",
         "voice_default": True,
-        "voice_mode": resolve_voice_mode(),
-        "live_ws": "/ws/live",
         "stt_model": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
         "fang_stt": fang_stt_configured(),
         "fang_stt_model": (os.getenv("FANG_STT_MODEL") or "").strip(),

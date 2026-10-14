@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 from typing import Any
 
 from app import mock_accounts as accounts
+from app import socle
 from app.language import frame_reply
 
 STATUS_LABELS = {
@@ -50,6 +53,49 @@ _HANDOFF = re.compile(
 
 _SNAPSHOTS: dict[str, dict[str, str]] = {}
 
+# Lecture du socle (contrat C5) : un tour lit les dossiers deux ou trois fois
+# (suivi, changement de statut) ; un cache court évite autant d'appels réseau.
+_SOCLE_TTL_SECONDS = 20.0
+_SOCLE_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_SOCLE_LOCK = threading.Lock()
+
+
+def _from_socle(row: dict[str, Any]) -> dict[str, Any]:
+    """Dossier du socle ramené à la forme du jeu de démonstration."""
+    reply = row.get("lastAgentReply") or {}
+    return {
+        "reference": str(row.get("reference") or ""),
+        "category": str(row.get("category") or ""),
+        "description": "",
+        "summary": str(row.get("category") or ""),
+        "status": str(row.get("status") or "OPEN"),
+        "updatedAt": str(row.get("updatedAt") or ""),
+        "lastNote": str(reply.get("text") or ""),
+    }
+
+
+def list_tickets(user_id: str | None) -> list[dict[str, Any]]:
+    """Dossiers de l'acteur : socle si le pont est configuré, sinon démonstration.
+
+    Le socle désigne le client par son identifiant (ou son numéro). S'il ne
+    répond pas, le jeu de démonstration reste la référence, comme sans pont.
+    """
+    if not user_id:
+        return []
+    if socle.configured():
+        now = time.monotonic()
+        with _SOCLE_LOCK:
+            cached = _SOCLE_CACHE.get(user_id)
+        if cached and now - cached[0] < _SOCLE_TTL_SECONDS:
+            return list(cached[1])
+        rows = socle.list_tickets(user_id)
+        if rows is not None:
+            tickets = [_from_socle(row) for row in rows]
+            with _SOCLE_LOCK:
+                _SOCLE_CACHE[user_id] = (now, tickets)
+            return list(tickets)
+    return accounts.list_tickets(user_id)
+
 
 def looks_like_handoff(text: str) -> bool:
     """Demande qu’Ayem prenne le relais (ticket / conseiller), pas un suivi."""
@@ -75,7 +121,8 @@ def _labels(language: str) -> dict[str, str]:
 
 
 def _snapshot_key(user_id: str | None) -> str:
-    return accounts.resolve_account_id(user_id) or ""
+    # Compte démo, ou identifiant du socle quand le pont est configuré.
+    return accounts.resolve_account_id(user_id) or (str(user_id) if user_id and socle.configured() else "")
 
 
 def remember_snapshot(user_id: str | None) -> None:
@@ -84,7 +131,7 @@ def remember_snapshot(user_id: str | None) -> None:
         return
     _SNAPSHOTS[key] = {
         str(ticket.get("reference") or ""): str(ticket.get("status") or "")
-        for ticket in accounts.list_tickets(user_id)
+        for ticket in list_tickets(user_id)
         if ticket.get("reference")
     }
 
@@ -96,7 +143,7 @@ def status_change_notice(user_id: str | None, language: str = "fr") -> str | Non
         return None
     current = {
         str(ticket.get("reference") or ""): str(ticket.get("status") or "")
-        for ticket in accounts.list_tickets(user_id)
+        for ticket in list_tickets(user_id)
         if ticket.get("reference")
     }
     previous = _SNAPSHOTS.get(key)
@@ -123,7 +170,7 @@ def status_change_notice(user_id: str | None, language: str = "fr") -> str | Non
 
 
 def find_ticket(user_id: str | None, text: str) -> dict[str, Any] | None:
-    tickets = accounts.list_tickets(user_id)
+    tickets = list_tickets(user_id)
     if not tickets:
         return None
     ref_match = _REF.search(text or "")
@@ -189,12 +236,17 @@ def handle_utterance(
     language: str = "fr",
 ) -> dict[str, Any]:
     remember_snapshot(user_id)
-    tickets = accounts.list_tickets(user_id)
+    tickets = list_tickets(user_id)
     if not tickets:
+        real = socle.configured()
         if language == "en":
-            msg = "I don’t see a support ticket on this demo account yet."
+            msg = "I don’t see a support ticket on your account yet." if real else "I don’t see a support ticket on this demo account yet."
         else:
-            msg = "Je ne trouve pas de réclamation sur ce compte démo pour le moment."
+            msg = (
+                "Je ne trouve pas de réclamation sur votre compte pour le moment."
+                if real
+                else "Je ne trouve pas de réclamation sur ce compte démo pour le moment."
+            )
         return {
             "message": msg,
             "spoken": msg,

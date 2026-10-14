@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 import base64
 import logging
@@ -12,14 +13,15 @@ from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket
 from pydantic import BaseModel
 
-from app import audio_faq, phonetic_match, text_faq
-from app.language import VERNACULAR_LANGS, french_lexicon_ready, french_share
-from app.language_rules import is_literal_french
+from app import audio_faq, text_faq
+from app.language import VERNACULAR_LANGS, french_lexicon_ready, french_share, is_greeting_only
+from app.language_rules import is_literal_french, native_phonetic_match, without_assistant_name
 from app.assistant import compose_chat
-from app.deps import guard_ai, want_audio
+from app.deps import guard_ai, require_actor, require_service, want_audio
 from app.language import tts_language
 from app.live_ws import live_voice_session
-from app.security import max_audio_bytes
+from app.logsafe import masked, safe
+from app.security import Actor, max_audio_bytes
 from app.voice import _guess_mime, maybe_tts_b64, synthesize_speech, transcribe_audio
 
 logger = logging.getLogger(__name__)
@@ -68,7 +70,8 @@ def _looks_vernacular(transcript: str) -> bool:
         return False
     if fang_demo.match_entry(transcript) is not None:
         return True
-    if phonetic_match.match(transcript) is not None:
+    # Correspondance phonétique qui ne tient pas au seul nom « Ayem » (FQ-033 est très courte).
+    if native_phonetic_match(transcript) is not None:
         return True
     profile = explain_language(transcript)
     if profile.get("verdict") in VERNACULAR_LANGS:
@@ -93,12 +96,17 @@ async def _read_audio(file: UploadFile) -> bytes:
 
 
 async def _transcribe(raw: bytes, filename: str, language: str) -> tuple[str, str]:
+    # Erreurs génériques pour le client ; le détail (fournisseur, quota) reste au journal.
     try:
         return await asyncio.to_thread(transcribe_audio, raw, filename, language)
     except ValueError as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
+        logger.warning("Transcription refusée : %s", safe(exc))
+        raise HTTPException(status_code=413, detail="Audio trop volumineux ou illisible.") from exc
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"STT indisponible: {exc}") from exc
+        logger.warning("Transcription indisponible : %s", safe(exc))
+        raise HTTPException(
+            status_code=502, detail="La transcription est momentanément indisponible. Réessayez dans un instant."
+        ) from exc
 
 
 @router.websocket("/ws/live")
@@ -108,9 +116,21 @@ async def ws_live(websocket: WebSocket, language: str = "fr"):
 
 
 
+def _compose_with_role(*args, role: str, phone: str = "", **kwargs):
+    """compose_chat avec le rôle et le numéro de l'acteur, lu au moment de l'appel."""
+    return compose_chat(*args, role=role, phone=phone, **kwargs)
+
+
 def _heard_french(heard: str | None) -> bool:
-    """Ce que le modèle a entendu est du français littéral : la fiche fang qu'il propose est écartée."""
-    return bool(heard and heard.strip()) and is_literal_french(heard) and not _looks_vernacular(heard)
+    """Ce que le modèle a entendu est du français littéral : la fiche fang qu'il propose est écartée.
+
+    Seule `is_literal_french` tranche (source unique des règles de langue). Elle
+    contient déjà les signaux sûrs de `_looks_vernacular` (corpus de démonstration,
+    correspondance phonétique) ; les autres signaux de ce dernier comptaient le
+    nom « Ayem », un nom de langue ou un toponyme à attaque bantu comme du fang, et
+    laissaient passer FQ-008 sur « Ayem, combien coûte un retrait ? ».
+    """
+    return bool(heard and heard.strip()) and is_literal_french(heard)
 
 @router.post("/api/stt")
 async def stt(
@@ -124,7 +144,12 @@ async def stt(
 
 
 @router.post("/api/tts")
-async def tts(body: TtsIn, _auth=Depends(guard_ai)):
+async def tts(body: TtsIn, _auth=Depends(require_service)):
+    """Synthèse d'un texte libre : réservée au service ou au super administrateur.
+
+    Ouverte à un jeton d'acteur, elle ferait dire n'importe quoi à la voix
+    d'Ayem ; les réponses de l'assistante portent déjà leur audio.
+    """
     text = (body.text or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail="Texte vide")
@@ -137,7 +162,10 @@ async def tts(body: TtsIn, _auth=Depends(guard_ai)):
     try:
         wav, mime, engine = await asyncio.to_thread(synthesize_speech, clipped, lang)
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"TTS indisponible: {exc}") from exc
+        logger.warning("Synthèse indisponible : %s", safe(exc))
+        raise HTTPException(
+            status_code=502, detail="La synthèse vocale est momentanément indisponible."
+        ) from exc
     return {
         "audio_base64": base64.b64encode(wav).decode("ascii"),
         "audio_mime": mime,
@@ -154,9 +182,17 @@ async def voice_turn(
     includeAudio: bool = Form(True),
     userId: str | None = Form(None),
     balance: str | None = Form(None),
-    _auth=Depends(guard_ai),
+    auth: Actor = Depends(require_actor),
 ):
     """Tour vocal : Whisper → LangGraph (contrôle) → TTS Gemini."""
+    # Contrat C2 : l'acteur vient du jeton s'il y en a un (userId du formulaire
+    # ignoré), sinon de l'appel de service (CI check_voice_rules, userId retenu).
+    actor = auth.for_claimed(userId)
+    userId = actor.id
+    # Le rôle ne change ni la langue ni la voix : il n'est transmis qu'à compose_chat,
+    # après toutes les décisions de langue de ce tour. Lu à l'appel, compose_chat
+    # reste remplaçable par les tests.
+    compose = functools.partial(_compose_with_role, role=actor.role, phone=actor.phone)
     raw = await _read_audio(file)
     try:
         balance_value: float | None = float(balance) if balance not in (None, "") else None
@@ -175,17 +211,17 @@ async def voice_turn(
             )
         except Exception as exc:  # noqa: BLE001
             choice = None
-            logger.warning("Choix direct de FAQ indisponible, repli transcription: %s", exc)
+            logger.warning("Choix direct de FAQ indisponible, repli transcription: %s", safe(exc))
         if choice and choice.confident and _heard_french(choice.heard):
             # Règle voix : le modèle audio a entendu du français littéral (client qui
             # repasse au français après un tour fang) : AYEM répond, pas OBIANG.
-            logger.info("Choix direct de FAQ écarté : français entendu (%r)", (choice.heard or "")[:60])
+            logger.info("Choix direct de FAQ écarté : français entendu (%s)", masked(choice.heard))
             choice = None
             lang = "fr"
         if choice and choice.confident:
             utterance = audio_faq.question_for(choice.faq_id, lang)
             result = await asyncio.to_thread(
-                compose_chat,
+                compose,
                 utterance,
                 conversation_id=cid,
                 user_id=userId,
@@ -227,19 +263,19 @@ async def voice_turn(
             transcript, stt_engine = await stt_task
         except Exception as exc:  # noqa: BLE001
             stt_error = exc
-            logger.warning("Transcription indisponible: %s", exc)
+            logger.warning("Transcription indisponible: %s", safe(exc))
         if free_task is not None:
             try:
                 free_transcript, _engine = await free_task
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Transcription libre indisponible: %s", exc)
+                logger.warning("Transcription libre indisponible: %s", safe(exc))
 
     if choice_task is not None:
         try:
             choice = await choice_task
         except Exception as exc:  # noqa: BLE001
             choice = None
-            logger.warning("Choix direct de FAQ (auto) indisponible: %s", exc)
+            logger.warning("Choix direct de FAQ (auto) indisponible: %s", safe(exc))
         # Choix très sûr : on n'attend les transcriptions qu'un court instant.
         if choice and choice.confident and choice.confidence >= _FAST_ACCEPT_CONFIDENCE:
             pending = [t for t in (stt_task, free_task) if t is not None]
@@ -267,15 +303,25 @@ async def voice_turn(
             and french_share(transcript) < 0.34 and french_share(free_transcript) < 0.34
         )
     )
+    if native and transcript and _heard_french(transcript) and (not free_transcript or _heard_french(free_transcript)):
+        # Règle voix 3 : les signaux larges ci-dessus prennent « Ayem tu es là ? »,
+        # « Hayem » ou « Je parle fang, mais répondez en français » pour une langue
+        # natale (nom, mots courts, nom de langue). Quand chaque transcription est du
+        # français littéral, le tour reste à AYEM.
+        native = False
     if lang == "fr" and native and free_transcript:
         transcript = free_transcript  # la transcription libre dit mieux le fang que celle forcée en français
+    # Salutation native seule, nom de l'assistante compris (« Mbolo Ayem ») : la
+    # présentation enregistrée du personnage (compose_chat), pas la fiche FAQ la plus
+    # proche (FQ-034 en phonétique, sans fichier, serait synthétisée).
+    native_greeting = bool(native and transcript and is_greeting_only(without_assistant_name(transcript)))
 
-    if choice and choice.confident and _heard_french(choice.heard):
+    if choice and choice.confident and (_heard_french(choice.heard) or native_greeting):
         choice = None
     if choice and choice.confident and (stt_error is not None or not transcript or native):
         utterance = audio_faq.question_for(choice.faq_id, "fang")
         result = await asyncio.to_thread(
-            compose_chat, utterance, conversation_id=cid, user_id=userId,
+            compose, utterance, conversation_id=cid, user_id=userId,
             language_hint="fang", include_audio=includeAudio, balance=balance_value,
         )
         payload = result.model_dump()
@@ -285,13 +331,13 @@ async def voice_turn(
         payload["steps"] = ["stt" if stt_engine else "stt_failed", f"{tag}:{choice.faq_id}({choice.confidence:.2f})", *(payload.get("steps") or [])]
         return payload
 
-    if native and transcript:
+    if native and transcript and not native_greeting:
         # Le modèle audio n'a pas tranché (quota, doute) : la correspondance
         # phonétique avec les questions enregistrées, sans service externe.
-        pm = phonetic_match.match(free_transcript or transcript) or phonetic_match.match(transcript)
+        pm = native_phonetic_match(free_transcript or transcript) or native_phonetic_match(transcript)
         if pm is not None:
             result = await asyncio.to_thread(
-                compose_chat, pm.text, conversation_id=cid, user_id=userId,
+                compose, pm.text, conversation_id=cid, user_id=userId,
                 language_hint=pm.language if pm.language in ("fang",) else "auto", include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
@@ -300,18 +346,18 @@ async def voice_turn(
             payload["steps"] = ["stt", f"phonetic:{pm.faq_id}({pm.ratio:.2f})", *(payload.get("steps") or [])]
             return payload
 
-    if native and transcript and text_faq.enabled() and not (_heard_french(transcript) and _heard_french(free_transcript or transcript)):
+    if native and transcript and not native_greeting and text_faq.enabled() and not (_heard_french(transcript) and _heard_french(free_transcript or transcript)):
         # Ni le modèle audio ni la phonétique : le LLM de rotation relie
         # les transcriptions déformées à une FAQ du lot 1.
         try:
             tchoice = await asyncio.to_thread(text_faq.choose_faq, [t for t in (free_transcript, transcript) if t], "fang")
         except Exception as exc:  # noqa: BLE001
             tchoice = None
-            logger.warning("Choix de FAQ par le LLM indisponible: %s", exc)
+            logger.warning("Choix de FAQ par le LLM indisponible: %s", safe(exc))
         if tchoice and tchoice.faq_id and tchoice.confidence >= text_faq.min_confidence():
             utterance = audio_faq.question_for(tchoice.faq_id, "fang")
             result = await asyncio.to_thread(
-                compose_chat, utterance, conversation_id=cid, user_id=userId,
+                compose, utterance, conversation_id=cid, user_id=userId,
                 language_hint="fang", include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
@@ -365,14 +411,14 @@ async def voice_turn(
     # FR : auto-détecte fang / yipunu dans le transcript. Fang forcé ou reconnu : NLU canned.
     # Le client mémorise la dernière langue reconnue et renvoie « fang » au tour
     # suivant : un client qui repasse au français ne doit pas être forcé en fang.
-    if lang in VERNACULAR_LANGS and transcript and is_literal_french(transcript) and not _looks_vernacular(transcript):
+    if lang in VERNACULAR_LANGS and transcript and _heard_french(transcript):
         logger.info("Indice fang mais transcript français : retour au français")
         lang = "fr"
-    if lang == "fang" and transcript:
-        pm = phonetic_match.match(transcript)
+    if lang == "fang" and transcript and not native_greeting:
+        pm = native_phonetic_match(transcript)
         if pm is not None:
             result = await asyncio.to_thread(
-                compose_chat, pm.text, conversation_id=cid, user_id=userId,
+                compose, pm.text, conversation_id=cid, user_id=userId,
                 language_hint="fang", include_audio=includeAudio, balance=balance_value,
             )
             payload = result.model_dump()
@@ -387,7 +433,7 @@ async def voice_turn(
     else:
         hint = "auto"
     result = await asyncio.to_thread(
-        compose_chat,
+        compose,
         transcript,
         conversation_id=cid,
         user_id=userId,

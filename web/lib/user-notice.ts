@@ -6,7 +6,7 @@
 
 const SERVICE_DOWN = "Le service est momentanément indisponible. Merci de réessayer dans un instant.";
 const VOICE_DOWN = "La conversation vocale est momentanément indisponible. Vous pouvez écrire votre question.";
-const LIVE_CUT = "La conversation vocale s’est interrompue. Touchez la bulle pour reprendre.";
+const LIVE_CUT = "La conversation vocale s’est interrompue. Touchez le visage pour reprendre.";
 const GENERIC = "Une erreur est survenue. Merci de réessayer.";
 
 const RULES: Array<[RegExp, string]> = [

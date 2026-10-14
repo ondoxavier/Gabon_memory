@@ -7,6 +7,7 @@
 | `web/` | Next.js (template GabonT) | UI produit — Live bidirectionnel + texte |
 | `api/` | FastAPI + LangGraph | `/ws/live` Gemini Live · tour Whisper→ReAct→TTS |
 | `api/app/telephony*.py` | LiveKit Agents (worker séparé) | Appels vocaux SIP → Ayem, voir `scripts/run_telephony_agent.sh` |
+| `mobile/` | React Native (Expo) | Application client Android (iOS plus tard) : accueil, connexion, Live ; APK par `scripts/build_android_apk.sh` → `web/public/download/` |
 | `poc-flutter-django/` | Flutter + Django | POC vocal de référence (ne pas mélanger) |
 
 ## Documentation
@@ -37,3 +38,9 @@ Contrôles automatiques :
 - `api/scripts/check_voice_rules.py --api <url>` sur l'API déployée (CI sur `teste` et après chaque déploiement ; secrets `ASSISTANT_API_KEY` et `SESSION_SECRET`).
 
 Toute modification de la chaîne voix ou toute fusion doit laisser ces deux contrôles au vert.
+
+Quotas des tests : le trafic des contrôles est marqué « test » (en-tête `X-Moov-Usage: test` avec la clé service, jeton Live `usage: test`). L'API le compte à part (espace super administrateur, « Consommation du jour »), le sert depuis un cache de 24 h et le plafonne par jour (`VOICE_TEST_DAILY_BUDGET`, réglable à chaud). Plafond atteint : le contrôle sort avec le code 3, « non vérifié », sans jamais entamer le quota des clients.
+
+## Passage en production
+
+`teste` → `main` uniquement après le **contrôle qualité** (workflow QA, `scripts/qa_gate.py`) : API et web en ligne, APK servi intègre, règles voix, réactivité du Live (premier son sous 4 s). Il tourne après chaque Deploy réussi et sur chaque pull request vers `main` ; le rendre obligatoire dans la protection de `main`. L'API Railway est unique : un déploiement `teste` la met aussi à jour pour la production.

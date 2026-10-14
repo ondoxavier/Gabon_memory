@@ -236,3 +236,86 @@ def test_canned_values_from_demo_account():
     values = assistant_mod.canned_values(acc_id)
     assert set(values) == {"solde"}
     assert values["solde"].replace(" ", "").isdigit()
+
+
+# --- Voix de la valeur recollée : un homme proche du personnage ---------------
+
+def test_value_is_spoken_by_the_persona_male_voice(cabine_variables, monkeypatch):
+    """Un montant recollé dans la prise d'OBIANG est dit par une voix d'homme,
+    jamais par la voix féminine d'Ayem."""
+    from app import voice
+
+    canned_audio._SPOKEN_CACHE.clear()
+    asked: list[tuple[str, str]] = []
+
+    def male(text, persona_id):
+        asked.append((text, persona_id))
+        audio, mime = _tone_speaker(text)
+        return audio, mime, "gemini_male_value"
+
+    monkeypatch.setattr(voice, "synthesize_persona_value", male)
+    monkeypatch.setattr(voice, "synthesize_speech", lambda *a, **k: (_ for _ in ()).throw(AssertionError("voix d'Ayem")))
+    out = canned_audio.render("FQ-036", {"solde": "12 500"}, "fang")
+    assert out and out["tts_engine"] == "fang-recorded+valeur"
+    assert asked == [("douze mille cinq cents", "obiang")]
+    assert canned_audio.value_speaker_for("punu").__name__ == "speak"
+
+
+def test_punu_value_uses_moussavou_voice(monkeypatch):
+    from app import voice
+
+    canned_audio._SPOKEN_CACHE.clear()
+    asked: list[str] = []
+    monkeypatch.setattr(voice, "synthesize_persona_value", lambda text, pid: (asked.append(pid), _tone_speaker(text))[1] + ("x",))
+    canned_audio.value_speaker_for("punu")("mille")
+    assert asked == ["moussavou"]
+
+
+def test_myene_value_uses_igondjo_voice(monkeypatch):
+    from app import voice
+
+    canned_audio._SPOKEN_CACHE.clear()
+    asked: list[str] = []
+    monkeypatch.setattr(voice, "synthesize_persona_value", lambda text, pid: (asked.append(pid), _tone_speaker(text))[1] + ("x",))
+    canned_audio.value_speaker_for("myene")("mille")
+    assert asked == ["igondjo"]
+
+
+def test_no_male_voice_mutes_the_value_never_a_female_voice(cabine_variables, monkeypatch):
+    from app import voice
+
+    canned_audio._SPOKEN_CACHE.clear()
+    monkeypatch.setattr(voice, "synthesize_persona_value", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
+    monkeypatch.setattr(voice, "synthesize_speech", lambda *a, **k: (_ for _ in ()).throw(AssertionError("voix d'Ayem")))
+    out = canned_audio.render("FQ-036", {"solde": "12 500"}, "fang")
+    assert out and out["tts_engine"].endswith("+valeur_muette")
+    assert "12 500" in out["text"]
+
+
+def test_persona_value_voice_refuses_a_female_voice(monkeypatch):
+    from app import voice
+
+    monkeypatch.setenv("OBIANG_VALUE_VOICE", "Aoede")
+    assert voice.persona_value_voice("obiang") == "Charon"
+    monkeypatch.setenv("OBIANG_VALUE_VOICE", "Algenib")
+    assert voice.persona_value_voice("obiang") == "Algenib"
+    assert voice.persona_value_voice("moussavou") in voice.MALE_PREBUILT_VOICES
+    # IGONDJO : voix d'homme distincte de celles d'OBIANG et de MOUSSAVOU.
+    assert voice.persona_value_voice("igondjo") in voice.MALE_PREBUILT_VOICES
+    assert voice.persona_value_voice("igondjo") not in {"Charon", "Iapetus"}
+    monkeypatch.setenv("IGONDJO_VALUE_VOICE", "Kore")
+    assert voice.persona_value_voice("igondjo") == "Puck"
+    assert not (voice.MALE_PREBUILT_VOICES & voice.FEMALE_PREBUILT_VOICES)
+
+
+def test_value_level_is_matched_to_the_recording():
+    import array
+
+    loud = array.array("h", [8000, -8000] * 400)
+    soft = array.array("h", [4000, -4000] * 400)
+    matched = canned_audio._match_level(soft, loud)
+    assert abs(canned_audio._rms(matched) - canned_audio._rms(loud)) < 50
+    # Gain borné : une valeur presque muette n'est pas amplifiée au-delà de ×3.
+    faint = array.array("h", [600, -600] * 400)
+    assert canned_audio._rms(canned_audio._match_level(faint, loud)) <= 600 * 3 + 1
+

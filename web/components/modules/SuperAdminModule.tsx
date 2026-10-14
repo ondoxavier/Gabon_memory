@@ -26,11 +26,19 @@ type Setting = {
 
 type HistoryEntry = { at: string; key: string; from: string; to: string; reset: boolean; actor: string };
 
+type UsageKind = "llm" | "stt" | "tts" | "live";
+type UsageStats = { calls: number; failures: number; seconds: number };
+type UsageByKind = Partial<Record<UsageKind, Record<string, UsageStats>>>;
+type UsageDay = { day: string; client: UsageByKind; test: UsageByKind; client_calls: number; test_calls: number; test_cache_hits: number };
+type Usage = { today: string; test_budget: number; test_budget_left: number; test_cache_entries: number; days: UsageDay[] };
+
 type Overview = {
   effective: { voice_mode: string; live_providers: string[]; llm_providers: string[]; stt_order: string[] };
   settings: Setting[];
   history: HistoryEntry[];
   cooldowns: { live: string[]; voice: string[] };
+  /** Consommation des fournisseurs payants, clients et contrôles automatiques séparés. */
+  usage?: Usage;
 };
 
 type Family = { family: string; count: number; capabilities: string[]; models: string[] };
@@ -98,6 +106,63 @@ function limitLabel(header: string) {
   if (h.startsWith("limit") || h.endsWith("limit")) return `Plafond ${what}${period}`;
   if (h.startsWith("reset")) return `Remise à zéro (${what})`;
   return h;
+}
+
+const KIND_LABELS: Record<UsageKind, string> = { llm: "Texte", stt: "Transcription", tts: "Synthèse", live: "Sessions Live" };
+const cell = { padding: "6px 10px", textAlign: "left" as const, borderBottom: "1px solid var(--line)" };
+
+/** Consommation du jour (UTC) : appels payants des clients et des tests de voix, plafond et cache des tests. */
+function UsagePanel({ usage }: { usage?: Usage }) {
+  if (!usage) return null;
+  const day = usage.days.find((d) => d.day === usage.today);
+  const rows: { kind: UsageKind; name: string; client?: UsageStats; test?: UsageStats }[] = [];
+  for (const kind of Object.keys(KIND_LABELS) as UsageKind[]) {
+    const names = new Set([...Object.keys(day?.client[kind] ?? {}), ...Object.keys(day?.test[kind] ?? {})]);
+    for (const name of [...names].sort()) rows.push({ kind, name, client: day?.client[kind]?.[name], test: day?.test[kind]?.[name] });
+  }
+  const used = usage.test_budget - usage.test_budget_left;
+  const show = (s?: UsageStats) => (s ? `${s.calls}${s.failures ? ` (${s.failures} en échec)` : ""}` : "—");
+  return (
+    <section className="glass sa-section">
+      <div className="section-title">
+        <h3>
+          <Activity size={17} /> Consommation du jour
+        </h3>
+      </div>
+      <p className="sa-note">
+        Tests de voix : {used} / {usage.test_budget} appels payants aujourd’hui (UTC)
+        {usage.test_budget_left === 0 ? " : plafond atteint, les contrôles automatiques attendent demain." : "."}{" "}
+        {day?.test_cache_hits ?? 0} réponse(s) des tests servie(s) depuis le cache, sans consommation. Clients :{" "}
+        {day?.client_calls ?? 0} appel(s) payant(s). Plafond réglable ci-dessous (« Voix et mode de conversation »).
+      </p>
+      {rows.length === 0 ? (
+        <EmptyState title="Aucun appel payant aujourd’hui" detail="Les compteurs repartent à zéro à chaque redéploiement de l’API." />
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead>
+              <tr>
+                <th style={cell}>Usage</th>
+                <th style={cell}>Fournisseur</th>
+                <th style={cell}>Clients</th>
+                <th style={cell}>Tests</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.kind}-${r.name}`}>
+                  <td style={cell}>{KIND_LABELS[r.kind]}</td>
+                  <td style={cell}>{r.name}</td>
+                  <td style={cell}>{show(r.client)}</td>
+                  <td style={cell}>{show(r.test)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -265,6 +330,9 @@ export default function SuperAdminModule({ notify, allowed }: { notify: Notify; 
           En pause après un échec récent : {cooling.join(", ")}. « Lever les pauses » les remet en service immédiatement.
         </p>
       )}
+
+      {/* ——— Consommation du jour ——— */}
+      <UsagePanel usage={overview.usage} />
 
       {/* ——— Quotas et soldes ——— */}
       <section className="glass sa-section">

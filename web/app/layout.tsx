@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ayem · Moov Assist — Moov Money",
-  description: "Ayem, l'assistante vocale de Moov Money Gabon",
+  title: "Ayem · Moov Assist · Moov Money",
+  description: "Ayem, l’assistante virtuelle vocale de Moov Money Gabon",
   applicationName: "Moov Assist",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -28,7 +28,7 @@ export const viewport: Viewport = {
   ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // Pas de `maximumScale` : bloquer le zoom empêche une personne malvoyante d'agrandir le texte (WCAG 1.4.4).
   viewportFit: "cover",
 };
 

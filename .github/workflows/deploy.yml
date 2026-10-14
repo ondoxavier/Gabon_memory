@@ -2,7 +2,8 @@
 # Ordre : teste → preprod → prod
 #
 # Secrets Actions :
-#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+#   (optionnel) VERCEL_TOKEN, VERCEL_ORG_ID — alias stable du web ; le web lui-même
+#   est déployé par l'intégration Git de Vercel, attendue via les deployments GitHub
 #   RAILWAY_TOKEN          (account/project token)
 #   RAILWAY_SERVICE_ID     (service API)
 #   (optionnel) RAILWAY_ENVIRONMENT — défaut production
@@ -148,7 +149,8 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.railway/bin:$PATH"
           if [ -z "${RAILWAY_TOKEN:-}" ] || [ -z "${RAILWAY_SERVICE_ID:-}" ]; then
-            echo "::warning::RAILWAY_TOKEN / RAILWAY_SERVICE_ID manquants — skip API deploy"
+            echo "::warning::RAILWAY_TOKEN / RAILWAY_SERVICE_ID manquants : API NON déployée, seule sa santé est vérifiée"
+            echo "⚠️ API Railway non déployée (RAILWAY_TOKEN ou RAILWAY_SERVICE_ID manquant) : seule la santé de l'API en place est vérifiée." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           railway up --service "$RAILWAY_SERVICE_ID" -y --ci
@@ -192,9 +194,11 @@ jobs:
     name: Deploy Web (Vercel)
     needs: [deploy-api]
     runs-on: ubuntu-latest
-    # Les commandes Vercel tournent à la racine du dépôt : le projet a `web`
-    # comme répertoire racine, donc les lancer depuis web/ les ferait chercher
-    # un web/web inexistant.
+    # Le web est déployé par l'intégration Git de Vercel à chaque push (teste et
+    # preprod en Preview, main en Production). Ce job attend le déploiement du
+    # commit de la branche cible via les « deployments » GitHub que Vercel publie :
+    # aucun jeton Vercel n'est requis. Avec VERCEL_TOKEN, il pose en plus l'alias
+    # stable moov-ass-ai-<cible>.vercel.app.
     environment:
       name: ${{ github.event.inputs.target }}
       url: ${{ steps.deploy.outputs.url }}
@@ -204,83 +208,58 @@ jobs:
         with:
           ref: ${{ github.event.inputs.target }}
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Install Vercel CLI
-        run: npm install -g vercel@41
-
-      - name: Pull Vercel env
+      - name: Attendre le déploiement Vercel du commit
+        id: deploy
         env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TARGET: ${{ github.event.inputs.target }}
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          if [ "$TARGET" = "prod" ]; then VERCEL_ENV=Production; else VERCEL_ENV=Preview; fi
+          echo "Commit ${SHA} — environnement Vercel ${VERCEL_ENV}"
+          # Jusqu'à 15 minutes : construction Vercel comprise.
+          for i in $(seq 1 60); do
+            DEPLOY_ID=$(gh api "repos/${REPO}/deployments?sha=${SHA}&environment=${VERCEL_ENV}&per_page=5" \
+              | jq -r '[.[] | select(.creator.login == "vercel[bot]")][0].id // empty')
+            if [ -n "$DEPLOY_ID" ]; then
+              STATUS=$(gh api "repos/${REPO}/deployments/${DEPLOY_ID}/statuses?per_page=1")
+              STATE=$(echo "$STATUS" | jq -r '.[0].state // "pending"')
+              URL=$(echo "$STATUS" | jq -r '.[0].environment_url // .[0].target_url // empty')
+              case "$STATE" in
+                success)
+                  echo "url=${URL}" >> "$GITHUB_OUTPUT"
+                  echo "Web ${TARGET} déployé par Vercel → ${URL}"
+                  exit 0 ;;
+                failure|error)
+                  echo "::error::Le déploiement Vercel du commit ${SHA} a échoué (${URL})"
+                  exit 1 ;;
+              esac
+              echo "Vercel : ${STATE} (essai ${i})"
+            else
+              echo "Aucun déploiement Vercel pour ${SHA} encore (essai ${i})"
+            fi
+            sleep 15
+          done
+          echo "::error::Aucun déploiement Vercel réussi pour ${SHA} après 15 minutes. L'intégration Git de Vercel est-elle active sur ${TARGET} ?"
+          exit 1
+
+      - name: Alias moov-ass-ai-${{ github.event.inputs.target }}.vercel.app
+        if: github.event.inputs.target != 'prod'
+        env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          URL: ${{ steps.deploy.outputs.url }}
+          TARGET: ${{ github.event.inputs.target }}
         run: |
           set -euo pipefail
           if [ -z "${VERCEL_TOKEN:-}" ]; then
-            echo "::error::VERCEL_TOKEN manquant"
-            exit 1
+            echo "::notice::Sans VERCEL_TOKEN, l'alias moov-ass-ai-${TARGET}.vercel.app n'est pas mis à jour. Utilisez ${URL}, ou posez l'alias : vercel alias set ${URL} moov-ass-ai-${TARGET}.vercel.app"
+            echo "Alias moov-ass-ai-${TARGET}.vercel.app non mis à jour (pas de VERCEL_TOKEN) : utiliser ${URL}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
-          if [ "$TARGET" = "prod" ]; then ENV_NAME=production; else ENV_NAME=preview; fi
-          vercel pull --yes --environment="$ENV_NAME" --token="$VERCEL_TOKEN"
-
-      - name: Inject Moov API URL into build env
-        env:
-          API_URL: ${{ env.API_PUBLIC_URL }}
-        run: |
-          set -euo pipefail
-          mkdir -p .vercel
-          # Ensure build-time public URL for CSP + Live WS
-          {
-            echo "MOOV_API_URL=${API_URL}"
-            echo "NEXT_PUBLIC_MOOV_API_URL=${API_URL}"
-          } >> .vercel/.env.preview.local 2>/dev/null || true
-          {
-            echo "MOOV_API_URL=${API_URL}"
-            echo "NEXT_PUBLIC_MOOV_API_URL=${API_URL}"
-          } >> .vercel/.env.production.local 2>/dev/null || true
-          export MOOV_API_URL="$API_URL"
-          export NEXT_PUBLIC_MOOV_API_URL="$API_URL"
-          echo "MOOV_API_URL=$API_URL" >> "$GITHUB_ENV"
-          echo "NEXT_PUBLIC_MOOV_API_URL=$API_URL" >> "$GITHUB_ENV"
-
-      - name: Build
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          TARGET: ${{ github.event.inputs.target }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          MOOV_API_URL: ${{ env.API_PUBLIC_URL }}
-          NEXT_PUBLIC_MOOV_API_URL: ${{ env.API_PUBLIC_URL }}
-        run: |
-          set -euo pipefail
-          if [ "$TARGET" = "prod" ]; then
-            vercel build --prod --token="$VERCEL_TOKEN"
-          else
-            vercel build --token="$VERCEL_TOKEN"
-          fi
-
-      - name: Deploy
-        id: deploy
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          TARGET: ${{ github.event.inputs.target }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ "$TARGET" = "prod" ]; then
-            URL=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
-          else
-            URL=$(vercel deploy --prebuilt --token="$VERCEL_TOKEN")
-            vercel alias set "$URL" "moov-ass-ai-${TARGET}.vercel.app" --token="$VERCEL_TOKEN" || true
-          fi
-          echo "url=${URL}" >> "$GITHUB_OUTPUT"
-          echo "Deployed web ${TARGET} → ${URL}"
+          npm install -g vercel@41
+          vercel alias set "$URL" "moov-ass-ai-${TARGET}.vercel.app" --token="$VERCEL_TOKEN" --scope "${{ secrets.VERCEL_ORG_ID }}"
 
       - name: Smoke fullstack
         env:
@@ -290,6 +269,12 @@ jobs:
           CODE=$(curl -sS -m 30 -o /tmp/st.json -w "%{http_code}" "${WEB_URL}/api/assistant/status" || echo 000)
           echo "assistant/status HTTP $CODE"
           cat /tmp/st.json || true
+          # La route exige une session : 401 prouve que le web répond, la santé de
+          # l'API est déjà contrôlée par le job Deploy API.
+          if [ "$CODE" = "401" ]; then
+            echo "OK : route protégée en ligne (401 sans session)"
+            exit 0
+          fi
           python3 - <<'PY'
           import json,sys
           d=json.load(open("/tmp/st.json"))

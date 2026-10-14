@@ -5,7 +5,8 @@ Règles vérifiées (voir AGENTS.md, « Règles voix ») :
 1. Une question en fang reçoit la réponse d'OBIANG jouée depuis un FICHIER audio
    (corpus de démonstration ou lot 1), en mode texte, tour vocal et Live. Aucune
    synthèse à la volée quand le fichier existe.
-2. Une question en yipunu reçoit MOUSSAVOU.
+2. Une question en yipunu reçoit MOUSSAVOU ; la salutation myènè « Mbolwani Igondjo »
+   reçoit IGONDJO, joué depuis son fichier de présentation.
 3. Une question en français reçoit AYEM : langue « fr », aucun personnage, texte
    en français (jamais de fang), voix féminine (voix conçue Gemini, clone
    ElevenLabs ou voix préconstruite féminine). Cela vaut aussi juste après un
@@ -17,6 +18,12 @@ Usage :
 
 `--modes text,turn,live` restreint les modes. Sans SESSION_SECRET le Live est
 sauté (signalé). Code de sortie 1 si une règle est violée.
+
+Quotas : le trafic du contrôle est marqué (en-tête `X-Moov-Usage: test` avec la clé
+service, jeton Live `usage: test`). L'API le compte à part (espace super
+administrateur), le sert depuis un cache de 24 h et le plafonne par jour
+(`VOICE_TEST_DAILY_BUDGET`) : plafond atteint, le contrôle s'arrête avec le code 3
+(« non vérifié »), jamais en entamant le quota des clients.
 
 Le contrôle consomme peu de quota : une synthèse française par question
 française, aucune pour le fang (fichiers). Les quotas épuisés des voix ne
@@ -63,7 +70,25 @@ FRENCH_TEXTS = (
     "Combien coûte un retrait ?",
     "Je veux parler à un conseiller.",
     "Comment changer mon code secret ?",
+    # Le nom de l'assistante vient du fang : ces phrases partaient chez OBIANG.
+    "Ayem, combien coûte un retrait ?",
+    "Bonjour Ayem",
 )
+
+
+class TestBudgetExhausted(RuntimeError):
+    """L'API refuse le trafic de test : plafond quotidien atteint."""
+
+
+def _refuse_on_budget(response: httpx.Response) -> None:
+    if response.status_code == 429:
+        response.read()
+        try:
+            code = response.json().get("code")
+        except ValueError:
+            code = None
+        if code == "test_budget":
+            raise TestBudgetExhausted("budget quotidien des tests de voix atteint")
 
 
 @dataclass
@@ -122,6 +147,11 @@ def punu_text_cases() -> list[str]:
     return [e.question for e in fang_demo.entries() if e.language == "punu"]
 
 
+def myene_text_cases() -> list[str]:
+    """Fiches myènè avec fichier (seule la présentation d'IGONDJO existe)."""
+    return [e.question for e in fang_demo.entries() if e.language == "myene" and fang_demo.recorded_wav(e)]
+
+
 def client_recordings() -> list[Path]:
     """Prises clientes fang versionnées dont la FAQ a un fichier de réponse."""
     out = []
@@ -138,7 +168,12 @@ def check_obiang(report: Report, mode: str, case: str, payload: dict, engine: st
     who = persona_name(payload)
     has_audio = bool(payload.get("audio_base64") or payload.get("_audio_bytes"))
     ok = who == expect_persona and is_file_engine(engine) and has_audio
-    report.add(mode, case, ok, f"langue={lang} personnage={who or '—'} audio={engine or 'aucun'}")
+    detail = f"langue={lang} personnage={who or '—'} audio={engine or 'aucun'}"
+    if not ok:
+        # Diagnostic : ce qui a été entendu et le chemin suivi (fiche retenue, moteur).
+        steps = " > ".join(str(s) for s in (payload.get("steps") or [])[:4])
+        detail += f" | entendu « {(payload.get('transcript') or '')[:60]} » stt={payload.get('stt_engine') or '—'} étapes={steps or '—'}"
+    report.add(mode, case, ok, detail)
 
 
 def check_ayem(report: Report, mode: str, case: str, payload: dict, engine: str, text: str) -> None:
@@ -167,8 +202,12 @@ def run_text(report: Report, client: httpx.Client, api: str) -> None:
         # seulement signalé (il deviendra obligatoire dès que la prise sera déposée).
         report.add("texte", f"punu : {question}", who == "MOUSSAVOU",
                    f"personnage={who or '—'} audio={engine or 'aucun'}", warn=who == "MOUSSAVOU" and not is_file_engine(engine))
+    for question in myene_text_cases():
+        r = client.post(f"{api}/api/chat", json={"message": question, "language": "auto", "userId": "ci-voice", "includeAudio": True})
+        d = r.json() if r.status_code == 200 else {}
+        check_obiang(report, "texte", f"myene : {question}", d, d.get("tts_engine", ""), expect_persona="IGONDJO")
     # Salutation native seule : présentation enregistrée du personnage.
-    for greeting, who in (("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU")):
+    for greeting, who in (("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU"), ("Mbolwani Igondjo", "IGONDJO")):
         r = client.post(f"{api}/api/chat", json={"message": greeting, "language": "auto", "userId": "ci-voice", "includeAudio": True})
         d = r.json() if r.status_code == 200 else {}
         check_obiang(report, "texte", f"salutation : {greeting}", d, d.get("tts_engine", ""), expect_persona=who)
@@ -248,7 +287,7 @@ def _live_token(secret: str) -> str:
 
     now = int(time.time())
     head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    body = b64(json.dumps({"iss": "moov-assist", "aud": "moov-money", "sub": "ci-voice", "scope": "assistant:live", "iat": now, "exp": now + 300}).encode())
+    body = b64(json.dumps({"iss": "moov-assist", "aud": "moov-money", "sub": "ci-voice", "scope": "assistant:live", "usage": "test", "iat": now, "exp": now + 300}).encode())
     sig = b64(hmac.new(secret.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest())
     return f"{head}.{body}.{sig}"
 
@@ -298,6 +337,8 @@ async def _live_session(api: str, secret: str, clips: list[tuple[str, Path]]) ->
             turns.append({"label": label, "persona": persona, "engines": engines, "text": text, "flipped": flipped,
                           "closed": any(m.get("type") == "error" for m in window)})
         task.cancel()
+    if any(m.get("type") == "error" and m.get("code") == "test_budget" for _, m in events):
+        raise TestBudgetExhausted("budget quotidien des tests de voix atteint (Live)")
     return turns
 
 
@@ -339,11 +380,20 @@ def main() -> int:
     args = parser.parse_args()
     api = args.api.rstrip("/")
     key = os.getenv("ASSISTANT_API_KEY", "")
-    headers = {"X-Assistant-Api-Key": key} if key else {}
+    # Trafic marqué « test » : compté à part, mis en cache 24 h, plafonné (voir l'en-tête du module).
+    headers = {"X-Assistant-Api-Key": key, "X-Moov-Usage": "test"} if key else {"X-Moov-Usage": "test"}
     modes = {m.strip() for m in args.modes.split(",") if m.strip()}
     report = Report()
     print(f"Contrôle des règles de voix sur {api} ({', '.join(sorted(modes))})")
-    with httpx.Client(headers=headers, timeout=90.0, follow_redirects=True) as client:
+    try:
+        return _run(api, headers, modes, report)
+    except TestBudgetExhausted as exc:
+        print(f"\nNON VÉRIFIÉ : {exc}. Relever le plafond dans l'espace super administrateur, ou relancer demain.")
+        return 3
+
+
+def _run(api: str, headers: dict[str, str], modes: set[str], report: "Report") -> int:
+    with httpx.Client(headers=headers, timeout=90.0, follow_redirects=True, event_hooks={"response": [_refuse_on_budget]}) as client:
         health = client.get(f"{api}/api/health/").json()
         print(f"santé : voix FR {health.get('voice_fr')} · réponses lot 1 {health.get('lot1_recorded')} · "
               f"fichiers démo {(health.get('cabine') or {}).get('voix_lecture', {}).get('wav')} · "

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { Download, Share, Smartphone } from "lucide-react";
+import AndroidApkLink from "./AndroidApkLink";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -68,7 +69,9 @@ export default function InstallPrompt({ compact = false }: Props) {
     };
   }, []);
 
-  if (!ready || installed || !mobile) return null;
+  if (!ready || installed) return null;
+  // Sur ordinateur, seule l'application Android est proposée (fichier à transférer sur le téléphone).
+  if (!mobile) return compact ? <AndroidApkLink desktop /> : null;
 
   const installNative = async () => {
     if (!deferred) return;
@@ -80,6 +83,7 @@ export default function InstallPrompt({ compact = false }: Props) {
   if (compact) {
     return (
       <div className="install-mobile-bar" id="installer">
+        {platform === "android" && <AndroidApkLink />}
         {deferred ? (
           <button type="button" className="install-mobile-link" onClick={() => void installNative()}>
             <Download size={16} />
@@ -117,6 +121,7 @@ export default function InstallPrompt({ compact = false }: Props) {
 
   return (
     <div className="install-mobile-card glass" id="installer">
+      {platform === "android" && <AndroidApkLink />}
       <div className="install-mobile-row">
         <div>
           <p className="install-mobile-title">Installer Moov Assist</p>

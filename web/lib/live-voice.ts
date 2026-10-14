@@ -1,5 +1,7 @@
 /** Client navigateur → FastAPI `/ws/live` (PCM bidirectionnel Gemini Live). */
 
+import { handoffReference } from "./escalate-copy";
+
 export type LiveTranscriptRole = "user" | "assistant";
 
 export type LiveVoiceHandlers = {
@@ -8,7 +10,7 @@ export type LiveVoiceHandlers = {
   onTranscript?: (role: LiveTranscriptRole, text: string) => void;
   /** Langue natale reconnue dans la parole du client (fang, punu, bakota, myene). */
   onLanguage?: (lang: string, label: string) => void;
-  /** Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU) ; null = Ayem. */
+  /** Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU, IGONDJO) ; null = Ayem. */
   onPersona?: (persona: Record<string, unknown> | null) => void;
   onTurnComplete?: () => void;
   onSpeaking?: (speaking: boolean) => void;
@@ -227,7 +229,10 @@ export class LiveVoiceSession {
   }
 
   async start(language: "fr" | "en" | "fang", handlers: LiveVoiceHandlers = {}) {
+    const before = this.generation;
     await this.stop();
+    // Arrêt ou autre démarrage demandé pendant le nettoyage : ce démarrage est abandonné.
+    if (this.generation !== before + 1) return;
     const gen = ++this.generation;
     this.active = true;
     this.assistantSpeaking = false;
@@ -260,7 +265,8 @@ export class LiveVoiceSession {
 
     const ready = new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(
-        () => reject(new Error("Connexion Live timeout (Gemini / API)")),
+        // Session arrêtée entre-temps : pas d'erreur de délai pour une connexion abandonnée.
+        () => (gen !== this.generation ? resolve() : reject(new Error("Connexion Live timeout (Gemini / API)"))),
         15000,
       );
       let settled = false;
@@ -380,10 +386,20 @@ export class LiveVoiceSession {
         }
       };
       ws.onerror = () => {
+        // Session arrêtée ou remplacée entre-temps : fin silencieuse, pas une panne.
+        if (gen !== this.generation) {
+          settleOk();
+          return;
+        }
         settleErr(new Error("WebSocket Live erreur — API sur :8020 ?"));
       };
       ws.onclose = (ev) => {
-        if (gen !== this.generation) return;
+        if (gen !== this.generation) {
+          // Arrêt volontaire pendant l'ouverture : `start` se termine sans erreur
+          // (la vérification de génération qui suit l'attente s'en charge).
+          settleOk();
+          return;
+        }
         const wasActive = this.active;
         this.active = false;
         if (!settled) {
@@ -498,9 +514,23 @@ export class LiveVoiceSession {
     mute.connect(micCtx.destination);
   }
 
+  /** Saisie de la personne, transmise telle quelle : l'API la traite comme une parole ordinaire. */
   sendText(text: string) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(JSON.stringify({ type: "text", text }));
+  }
+
+  /**
+   * Dossier ouvert pendant la conversation (contrat C6). Le navigateur ne
+   * rédige plus de consigne « [SYSTÈME] » : il signale l'événement et sa
+   * référence, l'API valide la référence et compose elle-même la confirmation
+   * qu'Ayem prononce. Retourne false si rien n'a été envoyé.
+   */
+  sendHandoffOpened(reference: string): boolean {
+    const ref = handoffReference(reference);
+    if (!ref || !this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: "handoff_opened", reference: ref }));
+    return true;
   }
 
   async stop() {

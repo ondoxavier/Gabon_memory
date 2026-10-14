@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -18,6 +19,8 @@ _PERSIST = Path(
     or "/tmp/moov_assist_conversations.json"
 )
 _loaded = False
+
+logger = logging.getLogger(__name__)
 
 
 def _title_from(text: str) -> str:
@@ -78,6 +81,40 @@ def ensure(conversation_id: str | None, user_id: str | None = None) -> str:
                 _BY_USER[user_id].insert(0, cid)
             _persist_unlocked()
     return cid
+
+
+def owner(conversation_id: str | None) -> str | None:
+    """Propriétaire d'une conversation (None si inconnue ou sans propriétaire)."""
+    _ensure_loaded()
+    with _LOCK:
+        conv = _STORE.get((conversation_id or "").strip())
+        return (conv or {}).get("userId") or None
+
+
+def ensure_owned(conversation_id: str | None, user_id: str | None) -> str:
+    """Comme `ensure`, mais jamais dans la conversation d'un autre (contrat C7).
+
+    Un identifiant de conversation appartenant à un autre propriétaire n'est pas
+    rejoint : son historique partirait vers le modèle et la réponse s'y ajouterait.
+    Une conversation neuve est ouverte à la place ; le journal ne garde aucun
+    identifiant.
+    """
+    cid = (conversation_id or "").strip()
+    if cid:
+        current = owner(cid)
+        if current and current != (user_id or None):
+            logger.warning("Conversation d'un autre propriétaire demandée : nouvelle conversation ouverte")
+            cid = ""
+    return ensure(cid or None, user_id)
+
+
+def readable_by(conv: dict[str, Any] | None, actor_id: str | None, role: str) -> bool:
+    """Lecture permise au propriétaire, ou à un conseiller / administrateur (C7)."""
+    if not conv:
+        return False
+    if role in ("AGENT", "ADMIN"):
+        return True
+    return bool(actor_id) and conv.get("userId") == actor_id
 
 
 def append(

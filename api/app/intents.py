@@ -2,11 +2,175 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app import mock_accounts as accounts
 from app import money_tools
 from app import ticket_tools
+from app.security import DEFAULT_ROLE, normalize_role
+
+# --- Privilèges par rôle (appliqués dans le code, jamais déduits du texte) -----
+#
+# Liste blanche des intentions de compte que chaque rôle peut déclencher. Le
+# rôle vient de l'acteur vérifié (jeton), jamais d'une phrase du type « je suis
+# conseiller ». Conseiller et administrateur n'ont aucun portefeuille personnel
+# dans l'assistant et ne lancent aucune opération Moov Money.
+ALL_ACCOUNT_INTENTS = frozenset(
+    {"money", "ticket_status", "escalate", "puk", "pin", "balance", "transactions", "offers"}
+)
+ROLE_INTENTS: dict[str, frozenset[str]] = {
+    "CUSTOMER": ALL_ACCOUNT_INTENTS,
+    # Le catalogue d'offres est une information générale, sans donnée nominative.
+    "AGENT": frozenset({"offers"}),
+    "ADMIN": frozenset({"offers"}),
+}
+# Intentions qui, posées comme une question générale (« comment débloquer un
+# PIN ? »), relèvent de la base de connaissances plutôt que d'un refus.
+_INFORMABLE = frozenset({"puk", "pin", "balance", "transactions", "ticket_status", "escalate"})
+# Une opération Moov Money n'est jamais informable : elle est refusée hors client.
+OPERATION_INTENTS = frozenset({"money"})
+
+
+def intent_allowed(role: str | None, intent: str | None) -> bool:
+    if not intent:
+        return True
+    return intent in ROLE_INTENTS.get(normalize_role(role), ROLE_INTENTS[DEFAULT_ROLE])
+
+
+def role_gate(
+    role: str | None, intent: str | None, *, kind: str = "", text: str = "", language: str = "fr"
+) -> str:
+    """Décision serveur pour une intention : « allow », « inform » ou « refuse ».
+
+    « inform » : l'intention est retirée et la question passe à la base de
+    connaissances (question générale d'un conseiller sur le PIN, par exemple).
+
+    Hors client, seule une demande d'EXÉCUTION d'opération (« je veux envoyer »,
+    « transfère », « paie pour moi ») est refusée ; une demande d'aide,
+    d'explication ou de brouillon de réponse qui parle d'un transfert va à la base
+    de connaissances. En langue natale, la réponse est une fiche enregistrée qui
+    n'exécute rien : jamais de refus de rôle (et les particules fang « ma », « me »
+    ne sont pas des possessifs français).
+    """
+    if intent_allowed(role, intent) and not (
+        kind == "transaction" and not intent_allowed(role, "money")
+    ):
+        return "allow"
+    from app.language import VERNACULAR_LANGS
+
+    if language in VERNACULAR_LANGS:
+        return "inform"
+    if intent in OPERATION_INTENTS or kind == "transaction":
+        return "inform" if is_help_request(text) else "refuse"
+    if intent == "puk":
+        return "inform"
+    if intent in _INFORMABLE:
+        from app.nlu import _is_info_question
+
+        if is_help_request(text):
+            # Brouillon de réponse ou explication : la demande citée du client
+            # (« je veux… », « mon solde ») n'est pas celle du conseiller.
+            return "inform"
+        if _FIRST_PERSON.search(text or ""):
+            # « Quel est mon solde ? » : une demande sur le compte de l'acteur, qui
+            # n'en a pas dans cet espace. Refus clair plutôt qu'une réponse vague.
+            return "refuse"
+        return "inform" if _is_info_question(text) else "refuse"
+    return "refuse"
+
+
+# Possessifs et pronoms de la première personne (français, anglais). « me » n'y
+# figure pas : en français c'est un pronom complément (« comment me connecter ? »),
+# et en anglais « show me my balance » porte déjà « my ».
+_FIRST_PERSON = re.compile(
+    r"(?i)\b(mon|ma|mes|moi|my|mine)\b|\bj['’]|\bje\b|\bi\b|\bi['’]"
+)
+
+# Demande d'aide, d'explication ou de brouillon : elle prime sur l'opération que
+# cite le dossier (« Proposez une réponse au client pour ce dossier : il veut
+# transférer… »). Rien n'est exécuté : l'espace n'a aucun portefeuille.
+_HELP_OR_DRAFT = re.compile(
+    r"(?i)\b(r[ée]dige[rz]?|r[ée]daction|propose[rz]? une r[ée]ponse|sugg[ée]re[rz]? une r[ée]ponse|brouillon|"
+    r"r[ée]ponse (écrite |ecrite )?(au|pour le) client|r[ée]pondre au client|aide[rz]? à la r[ée]daction|"
+    r"aide[rz]? a la r[ée]daction|explique[rz]?|expliquer|comment|how (to|do|does|can)|proc[ée]dure|d[ée]marche|"
+    r"quelles? (sont|est) (les|la) (étapes?|etapes?|frais|conditions?)|draft|pour ce dossier|du dossier)\b"
+)
+
+
+def is_help_request(text: str | None) -> bool:
+    """Demande d'aide, d'explication ou de brouillon de réponse (et non d'exécution).
+
+    Tout autre message qui porte une opération (« Envoie 5000 FCFA au 06… »,
+    « Je veux transférer… », « paie pour moi ») est traité comme une demande
+    d'exécution, refusée hors client.
+    """
+    return bool(_HELP_OR_DRAFT.search(text or ""))
+
+
+def role_refusal(role: str | None, intent: str | None, language: str = "fr", *, kind: str = "") -> dict[str, Any]:
+    """Refus clair, en français (ou en anglais), de ce que le rôle n'autorise pas."""
+    role = normalize_role(role)
+    en = language == "en"
+    operation = intent in OPERATION_INTENTS or kind == "transaction"
+    agent = role == "AGENT"
+    if operation:
+        if en:
+            msg = (
+                "In this space I do not start any Moov Money operation (transfer, cash-out or bill payment). "
+                + ("The customer completes it from their own phone and confirms it in the *555# menu. "
+                   "I can help you explain the steps." if agent else
+                   "I can tell you how the service works and answer frequently asked questions.")
+            )
+        else:
+            msg = (
+                "Dans cet espace, je ne lance aucune opération Moov Money (transfert, retrait ou paiement de facture). "
+                + ("Le client la réalise lui-même depuis son téléphone et la confirme dans le menu *555#. "
+                   "Je peux vous aider à lui expliquer la démarche." if agent else
+                   "Je peux vous renseigner sur le fonctionnement du service et les questions fréquentes.")
+            )
+    elif intent == "escalate":
+        if en:
+            msg = (
+                "Customer cases are handled from your advisor space. I can help you summarise a request or draft a reply."
+                if agent else
+                "Cases are followed from the administration space. I can tell you how the service works."
+            )
+        else:
+            msg = (
+                "Les dossiers des clients se traitent depuis votre espace conseiller. "
+                "Je peux vous aider à résumer une demande ou à préparer une réponse."
+                if agent else
+                "Les dossiers se suivent depuis l’espace d’administration. "
+                "Je peux vous renseigner sur le fonctionnement du service."
+            )
+    else:
+        if en:
+            msg = (
+                "This space gives access to no personal wallet. For a customer’s situation, open their case "
+                "from your advisor space; I can help you draft the reply."
+                if agent else
+                "This space gives access to no wallet and no personal customer data. "
+                "I can tell you how the service works and answer frequently asked questions."
+            )
+        else:
+            msg = (
+                "Cet espace ne donne accès à aucun portefeuille personnel. Pour la situation d’un client, "
+                "ouvrez son dossier depuis votre espace conseiller ; je peux vous aider à rédiger la réponse."
+                if agent else
+                "Cet espace ne donne accès à aucun portefeuille ni à aucune donnée nominative de client. "
+                "Je peux vous renseigner sur le fonctionnement du service et les questions fréquentes."
+            )
+    return {
+        "message": msg,
+        "spoken": msg,
+        "escalate": False,
+        "escalateReason": "",
+        "quickReplies": [],
+        "cards": [],
+        "pendingAction": None,
+        "engine": "role-refused",
+    }
 
 
 def classify(message: str) -> str | None:
@@ -25,7 +189,12 @@ def handle_intent(
     user_id: str | None,
     language: str = "fr",
     utterance: str = "",
+    role: str = DEFAULT_ROLE,
 ) -> dict[str, Any]:
+    # Défense en profondeur : même appelé directement, un handler ne sert pas
+    # une intention que le rôle n'autorise pas.
+    if not intent_allowed(role, intent):
+        return role_refusal(role, intent, language)
     en = language == "en"
     fang = language == "fang"
     summary = accounts.account_summary(user_id)

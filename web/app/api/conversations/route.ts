@@ -1,24 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticatedUser } from "../../../lib/server/auth";
-import { moovApiBase, moovApiConversation, moovApiConversations } from "../../../lib/server/moov-api";
-import { PROVISIONAL_USERS } from "../../../lib/provisional-users";
+import { ConversationAccessError, moovApiConversation, moovApiConversations } from "../../../lib/server/moov-api";
+import { requireSession } from "../../../lib/server/rbac";
+import { DomainError } from "../../../lib/server/route";
 
+/**
+ * Historique des conversations de l'utilisateur connecté. La lecture d'une
+ * conversation par identifiant passe par le jeton d'acteur : FastAPI ne la rend
+ * qu'à son propriétaire, ou à un conseiller ou administrateur (contrat C7).
+ */
 export async function GET(request: NextRequest) {
   try {
-    const user = await authenticatedUser(request).catch(() => undefined);
-    const provisional = user && Object.values(PROVISIONAL_USERS).find((u) => u.id === user.id);
-    const userId = user?.id || provisional?.id;
+    const actor = await requireSession(request);
+    const identity = { id: actor.id, role: actor.role, phone: actor.phone };
     const id = request.nextUrl.searchParams.get("id");
     if (id) {
-      const data = await moovApiConversation(id);
+      if (id.length > 120) return NextResponse.json({ error: "Identifiant de conversation invalide." }, { status: 400 });
+      const data = await moovApiConversation(id, identity);
       return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
     }
-    const data = await moovApiConversations(userId);
+    const data = await moovApiConversations(identity);
     return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Historique indisponible", api: moovApiBase() },
-      { status: 502 },
-    );
+    if (error instanceof DomainError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof ConversationAccessError && (error.status === 403 || error.status === 404)) {
+      return NextResponse.json({ error: "Conversation introuvable pour ce compte." }, { status: 404 });
+    }
+    return NextResponse.json({ error: "Historique momentanément indisponible." }, { status: 502 });
   }
 }

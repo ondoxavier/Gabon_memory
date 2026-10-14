@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  AudioLines, Bell, Bot, Gauge, Gift, Headphones, Home, IdCard, LayoutDashboard, LockKeyhole, LogOut,
-  Menu, Moon, ShieldCheck, Sun, UserRound, WalletCards, X,
+  AudioLines, Bell, Bot, Gauge, Gift, Headphones, Home, IdCard, Inbox, LayoutDashboard, LockKeyhole, LogOut,
+  Menu, MessageCircleQuestion, Moon, ShieldCheck, Sun, UserRound, WalletCards, X,
 } from "lucide-react";
 import { AuthWorkflow } from "./Workflows";
 import ComingSoonBarrier from "./ComingSoonBarrier";
@@ -25,14 +25,20 @@ import NotificationsModule from "./modules/NotificationsModule";
 import OffersModule from "./modules/OffersModule";
 import ProfileModule from "./modules/ProfileModule";
 import AdminModule from "./modules/AdminModule";
+import AgentModule from "./modules/AgentModule";
 import SuperAdminModule from "./modules/SuperAdminModule";
 import AhyemeAvatar from "./AhyemeAvatar";
 import { api } from "../lib/api-client";
-import { screenAccess } from "../lib/screens";
+import { homeScreenFor, screenAccess, screenAllowed, type ScreenRole } from "../lib/screens";
+import { EmptyState, LoadingState } from "./StateViews";
+import roleStyles from "./modules/RoleSpaces.module.css";
 
 const PUBLIC_SCREENS = new Set(["auth"]);
 
-const navigation = [
+type NavEntry = readonly [string, string, typeof Bot];
+
+/** Écrans du compte Moov Money : l'expérience client complète. */
+const CUSTOMER_NAV: readonly NavEntry[] = [
   ["assistant", "Ayem", Bot],
   ["dashboard", "Accueil", Home],
   ["payments", "Paiements", WalletCards],
@@ -42,11 +48,44 @@ const navigation = [
   ["notifications", "Notifications", Bell],
   ["offers", "Offres", Gift],
   ["profile", "Profil", UserRound],
-  ["admin", "Administration", LayoutDashboard],
-] as const;
+];
 
-/** Entrée visible seulement avec l'accès super administrateur (code confidentiel saisi à la connexion). */
-const SUPER_ADMIN_NAV = ["superadmin", "Super administrateur", Gauge] as const;
+const AGENT_SCREEN: NavEntry = ["conseiller", "Espace conseiller", Inbox];
+const ADMIN_SCREEN: NavEntry = ["admin", "Administration", LayoutDashboard];
+/** Entrée visible seulement avec l'accès super administrateur (rôle ADMIN et code confidentiel saisi à la connexion). */
+const SUPER_ADMIN_NAV: NavEntry = ["superadmin", "Super administrateur", Gauge];
+
+/** Écrans du conseiller : son espace de travail, l'assistante et son propre compte. */
+const AGENT_NAV: readonly NavEntry[] = [
+  AGENT_SCREEN,
+  ["assistant", "Ayem", Bot],
+  ["notifications", "Notifications", Bell],
+  ["security", "Sécurité", LockKeyhole],
+  ["profile", "Profil", UserRound],
+];
+
+type NavSection = { label?: string; entries: readonly NavEntry[] };
+
+/**
+ * Navigation par rôle. Elle ne protège rien : chaque route d'API applique son
+ * propre contrôle de rôle. Elle évite seulement de montrer des écrans
+ * inutilisables. Le compte administrateur de démonstration garde son espace
+ * client, puisqu'il porte aussi un portefeuille.
+ */
+function navigationFor(user: SessionUser): NavSection[] {
+  if (user.role === "AGENT") return [{ entries: AGENT_NAV }];
+  if (user.role === "ADMIN") {
+    return [
+      { label: "Pilotage", entries: [ADMIN_SCREEN, AGENT_SCREEN, ...(user.superAdmin ? [SUPER_ADMIN_NAV] : [])] },
+      { label: "Mon compte", entries: CUSTOMER_NAV },
+    ];
+  }
+  return [{ entries: CUSTOMER_NAV }];
+}
+
+const ALL_SCREENS: readonly NavEntry[] = [...CUSTOMER_NAV, AGENT_SCREEN, ADMIN_SCREEN, SUPER_ADMIN_NAV];
+
+const SPACE_LABELS: Partial<Record<ScreenRole, string>> = { AGENT: "Espace conseiller", ADMIN: "Espace administrateur" };
 
 type SessionUser = {
   id: string;
@@ -54,6 +93,7 @@ type SessionUser = {
   phone: string;
   initials: string;
   locale?: string;
+  role: ScreenRole;
   superAdmin?: boolean;
 };
 
@@ -73,27 +113,38 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   const toastNode = <Toast toast={toast} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} />;
 
   const refreshSession = useCallback(async () => {
-    const result = await api.get<{ authenticated: boolean; superAdmin?: boolean; user?: { id: string; displayName?: string; phone?: string; initials?: string; locale?: string } }>(
-      "/api/auth/me",
-    );
+    const result = await api.get<{
+      authenticated: boolean;
+      superAdmin?: boolean;
+      role?: ScreenRole;
+      user?: { id: string; displayName?: string; phone?: string; initials?: string; locale?: string; role?: ScreenRole };
+    }>("/api/auth/me");
     if (!result.ok || !result.data.authenticated || !result.data.user) {
       setUser(null);
-      return false;
+      return null;
     }
     const account = result.data.user;
+    const role = result.data.role ?? account.role ?? "CUSTOMER";
     setUser({
       id: account.id,
       displayName: account.displayName || "Usager Moov",
       phone: account.phone || "",
       initials: account.initials || "MA",
       locale: account.locale,
-      superAdmin: Boolean(result.data.superAdmin),
+      role,
+      superAdmin: role === "ADMIN" && Boolean(result.data.superAdmin),
     });
-    return true;
+    return role;
   }, []);
 
   useEffect(() => {
-    const stored = localStorage.getItem("moov-theme");
+    // Stockage indisponible (navigation privée, données bloquées) : thème clair par défaut.
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem("moov-theme");
+    } catch {
+      stored = null;
+    }
     const next = stored === "dark" ? "dark" : "light";
     setTheme(next);
     document.documentElement.setAttribute("data-theme", next);
@@ -102,14 +153,14 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const ok = await refreshSession();
+      const role = await refreshSession();
       if (cancelled) return;
       setAuthReady(true);
-      if (!ok && !PUBLIC_SCREENS.has(initialScreen)) {
+      if (!role && !PUBLIC_SCREENS.has(initialScreen)) {
         router.replace(`/auth?next=/${initialScreen}`);
         return;
       }
-      if (ok && initialScreen === "auth") router.replace("/assistant");
+      if (role && initialScreen === "auth") router.replace(`/${homeScreenFor(role)}`);
     })();
     return () => {
       cancelled = true;
@@ -127,7 +178,11 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("moov-theme", next);
+    try {
+      localStorage.setItem("moov-theme", next);
+    } catch {
+      // Préférence non mémorisée : le thème choisi reste appliqué pour cette visite.
+    }
   };
 
   const logout = async () => {
@@ -144,6 +199,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
 
   const assistFocus = initialScreen === "assistant";
   const showShell = initialScreen !== "auth";
+  const spaceLabel = user ? SPACE_LABELS[user.role] : undefined;
 
   /**
    * Hauteur réelle de la barre de navigation basse, que chaque écran réserve
@@ -222,7 +278,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
                   <LockKeyhole size={17} /> Accès protégé par mot de passe et code de vérification
                 </li>
                 <li>
-                  <AudioLines size={17} /> Conversation vocale en français, en fang et en yipunu
+                  <AudioLines size={17} /> Ayem vous répond en français, OBIANG en fang, MOUSSAVOU vous accueille en yipunu et IGONDJO vous accueille en myènè
                 </li>
                 <li>
                   <WalletCards size={17} /> Solde, historique et envois en environnement de démonstration
@@ -262,7 +318,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
       <PwaRegister />
       {menu && <button type="button" className="sidebar-backdrop" aria-label="Fermer le menu" onClick={() => setMenu(false)} />}
       <aside className={`sidebar ${menu ? "open" : ""}`}>
-        <button className="close" onClick={() => setMenu(false)} type="button">
+        <button className="close" onClick={() => setMenu(false)} type="button" aria-label="Fermer le menu">
           <X />
         </button>
         <div className="brand">
@@ -275,19 +331,29 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
             <small>+241 {user.phone}</small>
           </p>
         </div>
-        <nav>
-          {[...navigation, ...(user.superAdmin ? [SUPER_ADMIN_NAV] : [])].map(([path, label, Icon]) => (
-            <Link
-              key={path}
-              href={`/${path}`}
-              className={`${initialScreen === path ? "active" : ""} ${path === "assistant" ? "nav-assist" : ""}`}
-              onClick={() => setMenu(false)}
-            >
-              <Icon size={20} />
-              <span>{label}</span>
-              {path === "notifications" && unread > 0 && <em className="nav-badge">{unread}</em>}
+        <nav aria-label="Navigation principale">
+          {navigationFor(user).flatMap((section, index) => [
+            ...(section.label ? [<p key={`section-${index}`} className={roleStyles.navSection}>{section.label}</p>] : []),
+            ...section.entries.map(([path, label, Icon]) => (
+              <Link
+                key={path}
+                href={`/${path}`}
+                className={`${initialScreen === path ? "active" : ""} ${path === "assistant" && user.role === "CUSTOMER" ? "nav-assist" : ""}`}
+                aria-current={initialScreen === path ? "page" : undefined}
+                onClick={() => setMenu(false)}
+              >
+                <Icon size={20} />
+                <span>{label}</span>
+                {path === "notifications" && unread > 0 && <em className="nav-badge">{unread}</em>}
+              </Link>
+            )),
+          ])}
+          {user.role === "CUSTOMER" && (
+            <Link href="/support?conseiller=1" className={roleStyles.advisorButton} onClick={() => setMenu(false)}>
+              <MessageCircleQuestion size={20} />
+              <span>Parler à un conseiller</span>
             </Link>
-          ))}
+          )}
         </nav>
         <div className="sidebar-install">
           <InstallPrompt compact />
@@ -305,25 +371,18 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           <LogOut size={18} />
           {loggingOut ? "Déconnexion…" : "Déconnexion"}
         </button>
-        <div className="trust">
-          <ShieldCheck />
-          <div>
-            <b>POC Kimba Connect</b>
-            <small>CDC-MM-BOT-2026-03</small>
-          </div>
-        </div>
       </aside>
       <main>
         {showShell && !assistFocus && (
           <header>
-            <button className="menu" onClick={() => setMenu(true)} type="button">
+            <button className="menu" onClick={() => setMenu(true)} type="button" aria-label="Ouvrir le menu">
               <Menu />
             </button>
             <div>
-              <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
-              <h1>{[...navigation, SUPER_ADMIN_NAV].find(([path]) => path === initialScreen)?.[1]}</h1>
+              <h1>{ALL_SCREENS.find(([path]) => path === initialScreen)?.[1]}</h1>
             </div>
             <div className="header-actions">
+              {spaceLabel && <span className={roleStyles.roleBadge}>{spaceLabel}</span>}
               <button
                 type="button"
                 className="theme-toggle"
@@ -333,15 +392,15 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
                 {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
                 <span className="theme-label">{theme === "light" ? " Sombre" : " Clair"}</span>
               </button>
-              <button className="avatar" type="button" title={user.displayName}>
+              <span className="avatar" title={user.displayName} aria-hidden style={{ display: "grid", placeItems: "center" }}>
                 {user.initials}
-              </button>
+              </span>
             </div>
           </header>
         )}
         {showShell && assistFocus && (
           <header className="assist-topbar assist-topbar--desk">
-            <button className="menu" onClick={() => setMenu(true)} type="button">
+            <button className="menu" onClick={() => setMenu(true)} type="button" aria-label="Ouvrir le menu">
               <Menu />
             </button>
             <div className="assist-topbar-id">
@@ -349,11 +408,11 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
                 <PersonaAvatar persona={persona} size={40} ring />
               </span>
               <div>
-                <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
                 <h1 className="ahyeme-title persona-name-swap" key={persona?.id || "ayem"}>{personaName(persona)}</h1>
               </div>
             </div>
             <div className="header-actions">
+              {spaceLabel && <span className={roleStyles.roleBadge}>{spaceLabel}</span>}
               <button
                 type="button"
                 className="theme-toggle"
@@ -367,23 +426,59 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
           </header>
         )}
         <div className={`content ${assistFocus ? "assist-focus" : ""}`}>
-          {wrapScreen(initialScreen, renderScreen(initialScreen, notify, user, setUnread, setPersona))}
+          {screenAllowed(initialScreen, user.role) ? (
+            wrapScreen(initialScreen, renderScreen(initialScreen, notify, user, setUnread, setPersona))
+          ) : (
+            <EmptyState
+              title="Espace réservé"
+              detail={
+                initialScreen === "conseiller"
+                  ? "Cet espace est réservé aux conseillers et aux administrateurs."
+                  : "Cet espace est réservé aux administrateurs."
+              }
+              action={
+                <Link href={`/${homeScreenFor(user.role)}`} className="primary">
+                  Revenir à mon espace
+                </Link>
+              }
+            />
+          )}
         </div>
       </main>
       {showShell && (
         <nav ref={setFooter} className="mobile-footer" aria-label="Navigation mobile">
-          <Link href="/dashboard" className={initialScreen === "dashboard" ? "active" : ""}>
-            <Home size={20} />
-            <span>Accueil</span>
-          </Link>
+          {user.role === "AGENT" ? (
+            // L'accueil d'un conseiller est son espace de dossiers (`homeScreenFor`), sans écran client.
+            <Link href={`/${homeScreenFor(user.role)}`} className={initialScreen === homeScreenFor(user.role) ? "active" : ""}>
+              <Inbox size={20} />
+              <span>Dossiers</span>
+            </Link>
+          ) : (
+            <Link href="/dashboard" className={initialScreen === "dashboard" ? "active" : ""}>
+              <Home size={20} />
+              <span>Accueil</span>
+            </Link>
+          )}
           <Link href="/assistant" className={initialScreen === "assistant" ? "active" : ""}>
             <Bot size={20} />
             <span>Assistant</span>
           </Link>
-          <Link href="/support" className={initialScreen === "support" ? "active" : ""}>
-            <Headphones size={20} />
-            <span>Aide</span>
-          </Link>
+          {user.role === "CUSTOMER" ? (
+            <Link href="/support" className={initialScreen === "support" ? "active" : ""}>
+              <Headphones size={20} />
+              <span>Aide</span>
+            </Link>
+          ) : user.role === "AGENT" ? (
+            <Link href="/notifications" className={initialScreen === "notifications" ? "active" : ""}>
+              <Bell size={20} />
+              <span>Alertes</span>
+            </Link>
+          ) : (
+            <Link href="/conseiller" className={initialScreen === "conseiller" ? "active" : ""}>
+              <Inbox size={20} />
+              <span>Dossiers</span>
+            </Link>
+          )}
           <button type="button" onClick={() => setMenu(true)} aria-label="Ouvrir le menu">
             <Menu size={20} />
             <span>Menu</span>
@@ -418,11 +513,18 @@ function renderScreen(
     case "auth":
       return <AuthWorkflow notify={notify} />;
     case "assistant":
-      return <AssistantStage notify={notify} onPersona={onPersona} />;
+      return <AssistantStage notify={notify} onPersona={onPersona} role={user.role} userName={user.displayName} />;
+    case "conseiller":
+      return <AgentModule notify={notify} role={user.role} userId={user.id} />;
     case "payments":
       return <PaymentsModule notify={notify} />;
     case "support":
-      return <SupportModule notify={notify} />;
+      // `useSearchParams` (paramètre ?conseiller=1) exige une frontière Suspense.
+      return (
+        <Suspense fallback={<LoadingState label="Chargement de l’assistance…" />}>
+          <SupportModule notify={notify} />
+        </Suspense>
+      );
     case "kyc":
       return <IdentityModule notify={notify} />;
     case "security":
@@ -434,9 +536,9 @@ function renderScreen(
     case "profile":
       return <ProfileModule notify={notify} initials={user.initials} />;
     case "admin":
-      return <AdminModule notify={notify} />;
+      return <AdminModule notify={notify} superAdmin={Boolean(user.superAdmin)} />;
     case "superadmin":
-      return <SuperAdminModule notify={notify} allowed={Boolean(user.superAdmin)} />;
+      return <SuperAdminModule notify={notify} allowed={user.role === "ADMIN" && Boolean(user.superAdmin)} />;
     default:
       return <HomeModule displayName={user.displayName} onUnreadChange={setUnread} />;
   }

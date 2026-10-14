@@ -1,16 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Bot, Check, ChevronRight, CircleHelp, Clock3, CreditCard, Headphones, LockKeyhole, MessageSquareText, RefreshCw, Search, Send, ShieldCheck, UserCheck } from "lucide-react";
 import { api, formatDateTime, formatRelative } from "../../lib/api-client";
 import { DIAGNOSTIC_KINDS, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS } from "../../lib/schemas/support";
 import SandboxBadge from "../SandboxBadge";
 import { EmptyState, ErrorState, LoadingState } from "../StateViews";
+import styles from "./RoleSpaces.module.css";
+import { FIRST_RESPONSE_HOURS } from "../../lib/server/ticket-policy";
 
 type Notify = (message: string) => void;
 type View = "home" | "ticket" | "list" | "detail" | "diagnostic";
 
 type TicketEvent = { status: string; note: string | null; author: string; createdAt: string };
+type TicketMessage = { id: string; body: string; authorRole: string; authorName: string; createdAt: string };
 type Ticket = {
   reference: string;
   category: string;
@@ -21,6 +25,8 @@ type Ticket = {
   createdAt: string;
   updatedAt: string;
   events: TicketEvent[];
+  /** Échanges publics avec le service client (les notes internes ne sont jamais renvoyées). */
+  messages?: TicketMessage[];
   simulated: boolean;
 };
 
@@ -80,6 +86,8 @@ export default function SupportModule({ notify }: { notify: Notify }) {
   const [lookingUp, setLookingUp] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [ticketError, setTicketError] = useState<{ message: string; retryAfterMs?: number }>();
+  const [reply, setReply] = useState("");
+  const [replying, setReplying] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,6 +104,25 @@ export default function SupportModule({ notify }: { notify: Notify }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /**
+   * Entrée « Parler à un conseiller » de la navigation : `/support?conseiller=1`
+   * ouvre la demande de mise en relation, y compris quand l'écran Assistance
+   * est déjà affiché. Le paramètre est retiré une fois lu, pour qu'un nouveau
+   * clic rouvre la demande. `useSearchParams` impose la frontière Suspense
+   * posée autour de ce module dans `MoovApp`.
+   */
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const advisorRequested = searchParams.get("conseiller") === "1";
+  useEffect(() => {
+    if (!advisorRequested) return;
+    setCategory("autre");
+    setDescription("Je souhaite être mis en relation avec un conseiller Moov Money.");
+    setView("ticket");
+    router.replace(pathname || "/support", { scroll: false });
+  }, [advisorRequested, pathname, router]);
 
   useEffect(() => {
     if (view === "ticket") setTicketError(undefined);
@@ -146,6 +173,18 @@ export default function SupportModule({ notify }: { notify: Notify }) {
     setLookupReference("");
     setSelected(result.data);
     setView("detail");
+  };
+
+  const sendReply = async () => {
+    if (!selected || reply.trim().length < 2) return;
+    setReplying(true);
+    const result = await api.post<Ticket>(`/api/tickets/${encodeURIComponent(selected.reference)}/messages`, { body: reply.trim() });
+    setReplying(false);
+    if (!result.ok) return notify(result.error);
+    notify("Votre réponse a été transmise au conseiller.");
+    setReply("");
+    setSelected(result.data);
+    void load();
   };
 
   const refreshTicket = async () => {
@@ -230,7 +269,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
               <>
                 <ShieldCheck />
                 <h3>Aucun secret demandé</h3>
-                <p>Ne saisissez jamais votre code PIN ni un code OTP dans un diagnostic ou une réclamation.</p>
+                <p>Ne saisissez jamais votre code PIN ni un code de vérification dans un diagnostic ou une réclamation.</p>
               </>
             )}
           </aside>
@@ -279,9 +318,9 @@ export default function SupportModule({ notify }: { notify: Notify }) {
           <aside className="glass help-panel">
             <ShieldCheck />
             <h3>Vos informations sont protégées</h3>
-            <p>Ne communiquez jamais votre code PIN ou un code OTP dans votre réclamation.</p>
-            <span>Délai moyen de réponse</span>
-            <strong>Moins de 4 heures</strong>
+            <p>Ne communiquez jamais votre code PIN ou un code de vérification dans votre réclamation.</p>
+            <span>Engagement de service</span>
+            <strong>Première réponse sous {FIRST_RESPONSE_HOURS} heures</strong>
           </aside>
         </div>
       </div>
@@ -325,6 +364,44 @@ export default function SupportModule({ notify }: { notify: Notify }) {
           <p className="ticket-team">
             <UserCheck size={16} /> Prise en charge par {selected.assignedTeam}
           </p>
+          <div className="section-title" style={{ marginTop: 22 }}>
+            <h3>
+              <MessageSquareText size={17} /> Échanges avec le service client
+            </h3>
+          </div>
+          {(selected.messages ?? []).length === 0 ? (
+            <p className="muted">Aucun message pour le moment. Les réponses de votre conseiller s’afficheront ici.</p>
+          ) : (
+            <div className={styles.thread} aria-live="polite">
+              {(selected.messages ?? []).map((message) => (
+                <div key={message.id} className={`${styles.message} ${message.authorRole === "CUSTOMER" ? styles.messageMine : ""}`}>
+                  <small>
+                    {message.authorRole === "CUSTOMER" ? "Vous" : message.authorName} · {formatDateTime(message.createdAt)}
+                  </small>
+                  <p>{message.body}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {selected.status !== "CLOSED" && (
+            <div className={styles.composer} style={{ marginTop: 14 }}>
+              <label className="field" style={{ margin: 0 }}>
+                <span>Répondre au conseiller</span>
+                <textarea
+                  value={reply}
+                  maxLength={2000}
+                  onChange={(event) => setReply(event.target.value)}
+                  placeholder="Précisez votre demande ou répondez à la question posée…"
+                />
+              </label>
+              <div className={styles.composerRow}>
+                <small className="muted">Ne communiquez jamais votre code PIN ni un code de vérification.</small>
+                <button className="primary" type="button" disabled={replying || reply.trim().length < 2} onClick={() => void sendReply()}>
+                  <Send size={16} /> {replying ? "Envoi…" : "Envoyer"}
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       </div>
     );
@@ -350,7 +427,7 @@ export default function SupportModule({ notify }: { notify: Notify }) {
           >
             <Search />
             <input
-              placeholder="Référence de la réclamation (ex. TCK-2024-0001)"
+              placeholder="Référence de la réclamation (ex. MV-2026-10482)"
               value={lookupReference}
               onChange={(event) => setLookupReference(event.target.value)}
               aria-label="Référence de la réclamation à retrouver"

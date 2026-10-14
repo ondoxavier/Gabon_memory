@@ -6,9 +6,9 @@ import { reviewKycSchema } from "../../../../lib/schemas/identity";
 
 export async function PATCH(request: NextRequest) {
   try {
-    await requireAdmin(request);
+    const actor = await requireAdmin(request);
     const input = await parseBody(request, reviewKycSchema);
-    return NextResponse.json(await reviewKycApplication(input.applicationId, input.status, input.note));
+    return NextResponse.json(await reviewKycApplication(input.applicationId, input.status, input.note, { id: actor.id, role: actor.role }));
   } catch (error) {
     return errorResponse(error);
   }

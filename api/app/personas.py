@@ -2,7 +2,7 @@
 
 Ayem reste l'assistante ; quand elle répond dans une langue du Gabon, un
 personnage secondaire prête sa voix et son visage : OBIANG pour le fang,
-MOUSSAVOU pour le yipunu. Le personnage est porté par la réponse (`persona`)
+MOUSSAVOU pour le yipunu, IGONDJO pour le myènè. Le personnage est porté par la réponse (`persona`)
 pour que l'interface affiche son avatar, et par `/health` pour savoir ce qui
 est réellement disponible (présentation enregistrée ou non).
 
@@ -34,6 +34,10 @@ PERSONAS: dict[str, Persona] = {
     "moussavou": Persona(
         id="moussavou", name="MOUSSAVOU", language="punu", label="yipunu",
         avatar="/avatars/moussavou.png", presentation_audio_id="moussavou_presentation",
+    ),
+    "igondjo": Persona(
+        id="igondjo", name="IGONDJO", language="myene", label="myènè",
+        avatar="/avatars/igondjo.png", presentation_audio_id="igondjo_presentation",
     ),
 }
 

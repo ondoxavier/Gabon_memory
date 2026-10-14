@@ -117,7 +117,12 @@ _SYNONYMS: dict[str, set[str]] = {
     "akiba": {"merci", "thanks"},
     "wom": {"mon", "solde"},
     "555": {"moov", "money", "ussd"},
-    "money": {"moov", "555", "mobile"},
+    # « money » n'implique plus « moov » : « Airtel Money » faisait remonter les
+    # fiches Moov Money. « envoi » rejoint « transfert », vocabulaire des fiches.
+    "envoi": {"transfert", "envoyer"},
+    "envois": {"transfert", "envoyer"},
+    "envoyer": {"transfert", "envoi"},
+    "transfert": {"envoi", "envoyer"},
 }
 
 
@@ -157,6 +162,10 @@ class Doc:
     doc_id: str = ""
     confidence: float = 0.5
     variants: str = ""  # formes de surface (questions natives) séparées par « | »
+    # Périmètre : « » pour Moov Money ; « telecom » (fiches seed de l'opérateur) et
+    # « external » (pages hors domaines Moov) ne servent qu'aux réponses natives
+    # (content_fang d'OBIANG), jamais aux réponses françaises ou anglaises.
+    scope: str = ""
 
 
 @dataclass
@@ -579,9 +588,65 @@ def _load_json_docs() -> list[Doc]:
                     layer=layer,
                     doc_id=item.get("id") or "",
                     confidence=0.7 if layer == "seed" else 0.6,
+                    scope=_doc_scope(item, layer),
                 )
             )
     return docs
+
+
+def _doc_scope(item: dict, layer: str) -> str:
+    """Périmètre d'une fiche seed ou extraite : marquage explicite, sinon page hors Moov."""
+    scope = str(item.get("scope") or "").strip().lower()
+    if scope:
+        return scope
+    if layer == "scraped":
+        host = re.sub(r"(?i)^https?://(www\.)?", "", item.get("source_url") or "").split("/")[0].lower()
+        if host and "moov" not in host:
+            return "external"
+    return ""
+
+
+OUT_OF_SCOPE = frozenset({"telecom", "external"})
+
+
+def in_scope(doc: Doc, language: str) -> bool:
+    """La fiche peut-elle nourrir une réponse dans cette langue ?
+
+    Les fiches télécom restent servies en fang : les réponses validées d'OBIANG
+    reposent sur leur `content_fang`, qui n'est pas touché.
+    """
+    return language == "fang" or doc.scope not in OUT_OF_SCOPE
+
+
+_COVERAGE_STOP = frozenset("""
+les des une pour par sur avec dans est sont quel quelle quels quelles quoi comment combien
+mon mes votre vos son ses aux que qui pas plus faire peut puis dois doit faut avoir etre
+the and for what how can are you your with this that from does have
+""".split())
+
+
+def _content_words(text: str) -> list[str]:
+    """Mots de contenu (3 lettres et plus, hors mots outils), SANS expansion de synonymes."""
+    return [t for t in _normalize(text).split() if len(t) > 2 and t not in _COVERAGE_STOP]
+
+
+def coverage(query: str, doc: Doc, language: str = "fr") -> float:
+    """Part des mots de contenu de la question présents dans la fiche (0 à 1).
+
+    Borné, contrairement au score brut du classement : sert de seuil de
+    pertinence. Un mot compte s'il figure dans la fiche, ou si ses cinq
+    premières lettres y figurent (« coûte » / « coût », « transférer » / « transfert »).
+    """
+    words = _content_words(query)
+    if not words:
+        return 0.0
+    body = f"{doc.title} {doc.content} {doc.content_en} {doc.tags} {doc.intent} {doc.category} {doc.variants}"
+    if language == "fang":
+        body += f" {doc.content_fang}"
+    hay = set(_normalize(body).split())
+    prefixes = {t[:5] for t in hay if len(t) >= 5}
+    hits = sum(1 for w in words if w in hay or (len(w) >= 5 and w[:5] in prefixes))
+    return hits / len(words)
 
 
 def load_corpus() -> tuple[list[Doc], list[IntentNode]]:
@@ -734,6 +799,8 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
 
     scored: list[tuple[Doc, float]] = []
     for doc in DOCS:
+        if not in_scope(doc, language):
+            continue
         hay = (
             f"{doc.title} {doc.content} {doc.content_en} {doc.content_fang} "
             f"{doc.tags} {doc.intent} {doc.category}"
@@ -829,7 +896,11 @@ def search(query: str, language: str = "fr", limit: int = 3) -> list[tuple[Doc, 
     # Si aucun doc boosté mais intents trouvés : ramener les meilleurs docs de ces intents.
     if not scored and top_intents:
         for doc in DOCS:
-            if doc.intent in top_intents and doc.layer in ("faq", "knowledge", "procedure", "pricing"):
+            if (
+                doc.intent in top_intents
+                and doc.layer in ("faq", "knowledge", "procedure", "pricing")
+                and in_scope(doc, language)
+            ):
                 scored.append((doc, 0.35 + intent_scores.get(doc.intent, 0)))
 
     # En fang : trier d'abord les docs avec content_fang validé.

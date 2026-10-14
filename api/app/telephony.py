@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import uuid
+from functools import lru_cache
 from typing import Any
 
 from app import intents as account_intents
@@ -22,19 +23,19 @@ from app import socle
 from app import ticket_tools
 from app.knowledge import Doc, search
 from app.language import detect_language
+from app.language_rules import resolve_language
+from app.agent_graph import caller_profile
+from app.live_ws import OPENING_QUERIES as _LIVE_OPENING_QUERIES
 from app.live_ws import _knowledge_block, _normalize_live_lang, _system_instruction, _wallet_snippet_for_live
+from app import safety
+from app.logsafe import masked
 from app.nlu import classify_request
 
 logger = logging.getLogger(__name__)
 
-# Sujets chargés au décroché : identiques au mode Live navigateur.
-OPENING_QUERIES: tuple[str, ...] = (
-    "assistance forfait moov",
-    "moov money",
-    "recharge crédit",
-    "réseau couverture",
-    "contact support",
-)
+# Sujets chargés au décroché : identiques au mode Live navigateur (Moov Money
+# seulement, aucune fiche de l'opérateur télécom).
+OPENING_QUERIES: tuple[str, ...] = _LIVE_OPENING_QUERIES
 
 _GABON_PREFIX = "241"
 _NON_DIGIT = re.compile(r"\D+")
@@ -80,12 +81,23 @@ def national_number(raw: str | None) -> str | None:
     return None
 
 
-def caller_user_id(phone: str | None) -> str | None:
-    """Compte démo lié à l'appelant.
+def demo_mode() -> bool:
+    """Démonstration téléphonique explicitement activée (`TELEPHONY_DEMO_MODE=1`)."""
+    return (os.getenv("TELEPHONY_DEMO_MODE") or "").strip().lower() in {"1", "true", "yes", "on"}
 
-    Priorité au numéro appelant s'il correspond à un compte sandbox, puis à
-    `TELEPHONY_DEMO_USER_ID` pour les démonstrations depuis un numéro étranger.
+
+def caller_user_id(phone: str | None) -> str | None:
+    """Compte démo lié à l'appelant, en démonstration seulement.
+
+    Le numéro présenté par un appel n'est pas une preuve d'identité (il se
+    falsifie) : hors démonstration explicite (`TELEPHONY_DEMO_MODE=1`), aucun
+    portefeuille n'est chargé et l'assistante répond aux questions générales sur
+    Moov Money en proposant un conseiller. En démonstration : priorité au numéro
+    appelant s'il correspond à un compte sandbox, puis à `TELEPHONY_DEMO_USER_ID`
+    pour les démonstrations depuis un numéro étranger.
     """
+    if not demo_mode():
+        return None
     local = national_number(phone)
     if local:
         resolved = accounts.resolve_account_id(local)
@@ -108,7 +120,7 @@ def _search_block(queries: tuple[str, ...] | list[str], language: str, limit: in
         try:
             batch = search(q, language, limit)
         except Exception:  # noqa: BLE001
-            logger.debug("Recherche corpus en échec pour %r", q, exc_info=True)
+            logger.debug("Recherche corpus en échec pour %s", masked(q), exc_info=True)
             continue
         for doc, score in batch:
             if doc.title in seen:
@@ -124,12 +136,35 @@ def opening_knowledge(language: str) -> str:
     return _search_block(OPENING_QUERIES, language, limit=2)
 
 
+def unverified_caller_snippet(language: str) -> str:
+    """Consigne quand aucun portefeuille n'est rattaché à l'appel (appelant non vérifié)."""
+    if language == "en":
+        return (
+            "No wallet is linked to this call: the caller's identity is not verified. Answer general "
+            "questions about Moov Money only. For any question about their own account (balance, "
+            "transactions, an operation), offer to open a case so that a Moov Money advisor calls them back. "
+            "Never announce a balance."
+        )
+    return (
+        "Aucun portefeuille n'est rattaché à cet appel : l'identité de l'appelant n'est pas vérifiée. "
+        "Réponds seulement aux questions générales sur Moov Money. Pour toute question sur son propre "
+        "compte (solde, opérations, une opération à faire), propose d'ouvrir un dossier pour qu'un "
+        "conseiller Moov Money le rappelle. N'annonce jamais de solde."
+    )
+
+
 def call_instructions(language: str, user_id: str | None) -> str:
     """Prompt système complet du canal téléphone."""
+    wallet = (
+        _wallet_snippet_for_live(user_id, language)
+        if user_id
+        else unverified_caller_snippet(language)
+    )
     base = _system_instruction(
         language,
         opening_knowledge(language),
-        wallet_snippet=_wallet_snippet_for_live(user_id, language),
+        wallet_snippet=wallet,
+        caller=caller_profile("CUSTOMER", "", "en" if language == "en" else "fr"),
     )
     return f"{base}\n\n{phone_addendum(language)}"
 
@@ -148,12 +183,85 @@ def greeting_instruction(language: str) -> str:
 
 # --- Corps des outils exposés au modèle -------------------------------------
 
-def knowledge_lookup(question: str, language: str) -> str:
-    """RAG hiérarchique sur une question du client."""
+def refusal_instruction(verdict: "safety.Verdict", language: str) -> str:
+    """Consigne de refus pour le modèle vocal : la formule du catalogue, mot pour mot."""
+    refusal = safety.refusal_message(language, verdict.reason)
+    if language == "en":
+        return f"Do not answer that request. Say exactly, and nothing else: « {refusal} »"
+    return f"Ne traite pas cette demande. Dis exactement, et rien d'autre : « {refusal} »"
+
+
+def _caller_actor(user_id: str | None) -> dict[str, str] | None:
+    """Acteur de l'appel pour les contrôles : le compte démo rattaché (son numéro en
+    découle), sinon aucun. Le numéro présenté par l'appel n'est pas une preuve."""
+    return {"id": user_id, "role": "CUSTOMER"} if user_id else None
+
+
+def screen_caller_turn(
+    text: str, language: str, session: str | None = None, user_id: str | None = None
+) -> str | None:
+    """Contrôle d'entrée sur une phrase de l'appelant (transcription finale).
+
+    Renvoie la consigne de refus à faire dire au modèle si la phrase est refusée,
+    sinon None. La langue du refus suit `resolve_language` (source unique).
+    `user_id` : compte démo rattaché à l'appel ; son propre numéro n'est alors pas
+    pris pour celui d'autrui.
+    """
+    q = (text or "").strip()
+    if not q:
+        return None
+    detected = resolve_language(q, language, detect_language(q))
+    verdict = safety.check_input(
+        q, channel="phone", lang=detected, actor=_caller_actor(user_id), session=session
+    )
+    if not verdict.blocked:
+        return None
+    reply_lang = detected if detected in ("fr", "en", "fang") else "fr"
+    return refusal_instruction(verdict, reply_lang)
+
+
+@lru_cache(maxsize=4)
+def _opening_cached(language: str) -> str:
+    """Contexte d'ouverture, calculé une fois par langue : la sortie est jugée à chaque réplique."""
+    return opening_knowledge(language)
+
+
+def screen_agent_reply(
+    text: str, language: str, user_id: str | None, instructions: str, session: str | None = None
+) -> str | None:
+    """Contrôle de sortie au téléphone, « au mieux » : consigne de refus si la réponse
+    dérape, sinon None.
+
+    Il juge le texte de la réplique une fois versé à l'historique : l'audio du modèle
+    a pu commencer à partir. Ce n'est pas un coupe-circuit garanti ; la consigne de
+    refus interrompt la réplique et fait dire la formule du catalogue.
+    """
+    verdict = safety.check_output(
+        text,
+        channel="phone",
+        lang=language,
+        actor={"id": user_id or ""},
+        system_prompt=instructions,
+        context=_opening_cached(language),
+        session=session,
+    )
+    if not verdict.blocked:
+        return None
+    return refusal_instruction(verdict, language)
+
+
+def knowledge_lookup(question: str, language: str, user_id: str | None = None) -> str:
+    """RAG hiérarchique sur une question du client (`user_id` : compte démo de l'appel)."""
     q = (question or "").strip()
     if not q:
         return ""
-    detected = detect_language(q)
+    # Règle voix 3 : la langue de la recherche suit la source unique des règles de langue.
+    detected = resolve_language(q, "", detect_language(q))
+    # Contrôle d'entrée : la question reformulée par le modèle passe la même porte
+    # que le texte et le Live ; hors périmètre, l'outil renvoie la formule de refus.
+    verdict = safety.check_input(q, channel="phone", lang=detected, actor=_caller_actor(user_id))
+    if verdict.blocked:
+        return refusal_instruction(verdict, "fang" if detected == "fang" else language)
     out_lang = "fang" if detected == "fang" else language
     if classify_request(q).kind == "conversational":
         return ""
@@ -170,6 +278,17 @@ def money_check(request: str, user_id: str | None, language: str) -> str:
     if not text:
         return ""
     analysis = classify_request(text)
+    if not user_id and (analysis.kind == "transaction" or account_intents.classify(text) in {"balance", "transactions", "pin"}):
+        # Appelant non vérifié : aucune donnée de compte, un conseiller rappelle.
+        if language == "en":
+            return (
+                "I cannot access your account on this call. I can open a case so that "
+                "a Moov Money advisor calls you back."
+            )
+        return (
+            "Je n'ai pas accès à votre compte pendant cet appel. Je peux ouvrir un dossier "
+            "pour qu'un conseiller Moov Money vous rappelle."
+        )
     if analysis.kind == "transaction":
         try:
             evt = money_tools.propose_from_live(text, user_id, language)

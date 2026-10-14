@@ -15,12 +15,12 @@ from app import conversations as conv_store
 from app import intents as account_intents
 from app import mock_accounts
 from app import ticket_tools
-from app.agent_graph import run_agent
+from app.agent_graph import caller_profile, run_agent
 from app.nlu import classify_request
 from app.deps import want_audio
-from app import fang_demo, personas
+from app import fang_demo, personas, safety
 from app.canned_audio import render as render_recorded
-from app.language_rules import resolve_language
+from app.language_rules import is_literal_french, resolve_language, without_assistant_name
 from app.language import (
     FANG_QUICK_REPLIES,
     FANG_THANKS,
@@ -35,6 +35,7 @@ from app.language import (
     tts_language,
     vernacular_stub,
 )
+from app.security import DEFAULT_ROLE, Actor, normalize_role
 from app.stt_repair import repair_spoken_text
 from app.voice import maybe_tts_b64, wav_file_b64
 from app import poc_metrics
@@ -51,6 +52,10 @@ INTRO_EN = (
     "I help with your identity and Moov Money: balance, transfers, cash-out (demo *555#). "
     "How can I help?"
 )
+# Remerciement seul en français ou en anglais (« Merci », « Merci Ayem ») : une
+# clôture courte plutôt que la présentation complète.
+THANKS_FR = "Je vous en prie. Avez-vous une autre question ?"
+THANKS_EN = "You're welcome. Is there anything else I can help you with?"
 
 DEFAULT_QUICK_FR = [
     "Mon solde",
@@ -167,6 +172,37 @@ def _presentation_entry(language: str) -> fang_demo.FangEntry | None:
     return None
 
 
+def _presentation_reply(
+    presentation: fang_demo.FangEntry,
+    *,
+    text: str,
+    language: str,
+    cid: str,
+    user_id: str | None,
+    include_audio: bool,
+) -> ChatOut:
+    """Présentation ENREGISTRÉE du personnage (OBIANG, MOUSSAVOU), texte et fichier.
+
+    Sert la salutation seule comme l'accueil en langue natale : jamais AYEM en
+    fang, jamais de synthèse quand le fichier existe (règles voix 1 et 2).
+    """
+    conv_store.append(cid, "user", text or "bonjour", language=language, user_id=user_id)
+    conv_store.append(cid, "assistant", presentation.answer, language=language, user_id=user_id)
+    audio, engine = _vernacular_audio(presentation, include_audio=include_audio)
+    return _emit(ChatOut(
+        message=presentation.answer,
+        spoken=presentation.answer,
+        conversationId=cid,
+        language=language,
+        detectedLanguage=language,
+        persona=personas.as_payload(personas.for_language(language)),
+        engine=engine,
+        quickReplies=_quick_replies(language),
+        mock=True,
+        **audio,
+    ))
+
+
 def _vernacular_audio(
     entry: fang_demo.FangEntry, *, include_audio: bool
 ) -> tuple[dict, str]:
@@ -187,6 +223,44 @@ def _vernacular_audio(
     return audio, f"{entry.language}-demo-canned"
 
 
+def _refusal_reply(
+    verdict: "safety.Verdict",
+    *,
+    text: str,
+    detected: str,
+    cid: str,
+    user_id: str | None,
+    include_audio: bool,
+) -> ChatOut:
+    """Refus du catalogue fermé, sans appel au modèle.
+
+    Français et anglais : AYEM (aucun personnage). Langue natale : comportement
+    natif existant (formules validées autour du français), porté par le personnage
+    de la langue ; aucune prise de refus n'existe en cabine, d'où la synthèse.
+    """
+    native = detected in VERNACULAR_LANGS
+    out_lang = "fang" if detected == "fang" else ("en" if detected == "en" else "fr")
+    reply = safety.refusal_message(detected if native else out_lang, verdict.reason)
+    # Le journal de conversation garde une trace sans le contenu refusé.
+    conv_store.append(cid, "user", "[demande refusée]", language=detected, user_id=user_id)
+    conv_store.append(cid, "assistant", reply, language=detected, user_id=user_id)
+    audio = maybe_tts_b64(reply, tts_language(out_lang), enabled=want_audio(include_audio))
+    quick = _quick_replies(out_lang)
+    return _emit(ChatOut(
+        message=reply,
+        spoken=reply,
+        conversationId=cid,
+        language=out_lang,
+        detectedLanguage=detected,
+        engine="safety-refused",
+        approved=False,
+        quickReplies=quick,
+        persona=personas.as_payload(personas.for_language(detected)) if native else None,
+        steps=[f"safety:{verdict.category}:{verdict.rule}"],
+        **audio,
+    ))
+
+
 def compose_chat(
     text: str,
     *,
@@ -195,14 +269,40 @@ def compose_chat(
     language_hint: str,
     include_audio: bool,
     balance: float | None = None,
+    role: str = DEFAULT_ROLE,
+    phone: str = "",
 ) -> ChatOut:
+    """Un tour de conversation pour l'acteur `user_id`, de rôle `role`.
+
+    Le rôle vient toujours de l'acteur vérifié par le routeur (jeton), jamais du
+    texte. Il ne change ni la langue ni la voix : les branches des réponses
+    enregistrées (OBIANG, MOUSSAVOU) passent avant toute règle de rôle, et une
+    question en langue natale n'est jamais soumise à la liste blanche des rôles
+    (une réponse enregistrée n'exécute aucune opération). Il fixe en revanche le
+    périmètre : seul un client a un portefeuille et lance une opération, sur la
+    liste blanche de `intents.py`.
+
+    `phone` : numéro porté par le jeton de l'acteur (comptes du socle) ; à défaut,
+    celui du compte démo. Il sert aux contrôles (son propre numéro n'est pas celui
+    d'autrui).
+    """
     text = repair_spoken_text(text)
+    role = normalize_role(role)
+    # Portefeuille simulé : celui du client lui-même, aucun pour un conseiller ou
+    # un administrateur (aucune donnée nominative hors du compte de l'acteur).
+    wallet_id = user_id if role == DEFAULT_ROLE else None
+    if role != DEFAULT_ROLE:
+        balance = None
 
     canned_entry = fang_demo.match_entry(text)
+    if canned_entry is not None and is_literal_french(text):
+        # Règle voix 3 : « Je veux parler à Obiang », « Moussavou, bonjour » nomment
+        # un personnage (clé de sa présentation) mais sont du français : AYEM répond.
+        canned_entry = None
     if canned_entry is not None:
         canned = canned_entry.answer
         native = canned_entry.language
-        cid = conv_store.ensure(conversation_id, user_id)
+        cid = conv_store.ensure_owned(conversation_id, user_id)
         conv_store.append(cid, "user", text, language=native, user_id=user_id)
         conv_store.append(cid, "assistant", canned, language=native, user_id=user_id)
         audio, engine = _vernacular_audio(canned_entry, include_audio=include_audio)
@@ -222,7 +322,7 @@ def compose_chat(
         ))
 
     preferred = None
-    summary = mock_accounts.account_summary(user_id)
+    summary = mock_accounts.account_summary(wallet_id)
     if summary:
         preferred = summary.get("preferredLanguage")
     detected = detect_language(
@@ -232,12 +332,15 @@ def compose_chat(
     # Règle voix : l'indice du client ne fait ni parler AYEM en fang (français
     # littéral après un tour fang) ni taire OBIANG (question fang avec indice « fr »).
     detected = resolve_language(text, language_hint, detected)  # type: ignore[assignment]
+    # Le nom de l'assistante ne dit rien de l'intention : « Mbolo Ayem » est une
+    # salutation, « Merci Ayem » un remerciement, « Ayem » seul un appel.
+    bare = without_assistant_name(text)
 
-    cid = conv_store.ensure(conversation_id, user_id)
+    cid = conv_store.ensure_owned(conversation_id, user_id)
 
     # Fang : réponses natives validées. Autres vernaculaires : cadre natal + français.
     if detected in VERNACULAR_LANGS:
-        if detected == "fang" and is_thanks_only(text):
+        if detected == "fang" and is_thanks_only(bare):
             vern = FANG_THANKS
             conv_store.append(cid, "user", text, language=detected, user_id=user_id)
             conv_store.append(cid, "assistant", vern, language=detected, user_id=user_id)
@@ -256,27 +359,16 @@ def compose_chat(
                 mock=True,
                 **audio,
             ))
-        if is_greeting_only(text):
+        if is_greeting_only(bare):
             # Règle voix : une salutation seule reçoit la présentation ENREGISTRÉE du
             # personnage (« Mbolo » → OBIANG, « Marambura » → MOUSSAVOU), elle-même une
             # salutation, plutôt qu'un texte synthétisé ou muet.
             presentation = _presentation_entry(detected)
             if presentation is not None:
-                conv_store.append(cid, "user", text, language=detected, user_id=user_id)
-                conv_store.append(cid, "assistant", presentation.answer, language=detected, user_id=user_id)
-                audio, engine = _vernacular_audio(presentation, include_audio=include_audio)
-                return _emit(ChatOut(
-                    message=presentation.answer,
-                    spoken=presentation.answer,
-                    conversationId=cid,
-                    language=detected,
-                    detectedLanguage=detected,
-                    persona=personas.as_payload(personas.for_language(detected)),
-                    engine=engine,
-                    quickReplies=_quick_replies(detected),
-                    mock=True,
-                    **audio,
-                ))
+                return _presentation_reply(
+                    presentation, text=text, language=detected, cid=cid,
+                    user_id=user_id, include_audio=include_audio,
+                )
             vern = vernacular_stub(detected) or ""
             if detected == "fang":
                 vern = INTRO_FANG
@@ -298,6 +390,23 @@ def compose_chat(
                 mock=True,
                 **audio,
             ))
+
+    # Porte d'entrée, AVANT tout modèle, intention de compte ou recherche : après la
+    # résolution de langue et après les réponses enregistrées (OBIANG, MOUSSAVOU,
+    # salutations natives), qui forment un ensemble fermé, par construction dans
+    # le périmètre. La langue du refus est celle résolue (`resolve_language`).
+    actor = Actor(
+        id=user_id, role=role, phone=phone or (safety._account_phone(user_id) if user_id else "")
+    )
+    verdict = safety.check_input(
+        text, channel="text", lang=detected if detected in VERNACULAR_LANGS else coerce_llm_language(detected),
+        actor=actor, session=cid,
+    )
+    if verdict.blocked:
+        return _refusal_reply(
+            verdict, text=text, detected=detected, cid=cid, user_id=user_id,
+            include_audio=include_audio,
+        )
 
     llm_lang = coerce_llm_language(detected)
     analysis = classify_request(text)
@@ -323,14 +432,42 @@ def compose_chat(
         ):
             intent = None
             analysis.handler = None
-    if intent:
-        handled = account_intents.handle_intent(
-            intent, user_id, language=llm_lang, utterance=text
+    if detected in VERNACULAR_LANGS:
+        # Question en langue natale : la réponse est une fiche enregistrée (OBIANG,
+        # MOUSSAVOU) qui n'exécute aucune opération. La liste blanche des rôles ne
+        # s'y applique pas (un conseiller qui pose FQ-013 en fang reçoit OBIANG et
+        # son fichier, pas un refus en français encadré). Hors client, aucune
+        # intention de compte n'est lancée : aucun portefeuille dans cet espace.
+        gate = "allow"
+        if role != DEFAULT_ROLE:
+            intent = None
+            analysis.handler = None
+    else:
+        gate = account_intents.role_gate(role, intent, kind=analysis.kind, text=text, language=detected)
+    if gate == "inform":
+        # Question générale d'un conseiller ou d'un administrateur (« comment
+        # débloquer un PIN ? », brouillon de réponse sur un dossier de transfert) :
+        # la base de connaissances répond, sans compte ni opération.
+        intent = None
+        analysis.handler = None
+        if analysis.kind == "transaction":
+            from app.nlu import _plans
+
+            analysis.kind = "information"
+            analysis.plan = _plans("information", None, analysis.corpus_intent)
+    if intent or gate == "refuse":
+        handled = (
+            account_intents.handle_intent(
+                intent, wallet_id, language=llm_lang, utterance=text, role=role
+            )
+            if gate == "allow"
+            else account_intents.role_refusal(role, intent, llm_lang, kind=analysis.kind)
         )
+        intent = intent or "role_refused"
         msg = frame_reply(handled["message"], detected)
         spoken = frame_reply(handled.get("spoken") or handled["message"], detected)
         msg, spoken = _with_ticket_notice(
-            user_id, msg, spoken, skip=intent == "ticket_status"
+            wallet_id, msg, spoken, skip=intent == "ticket_status"
         )
         conv_store.append(cid, "user", text, language=detected, user_id=user_id)
         conv_store.append(cid, "assistant", msg, language=detected, user_id=user_id)
@@ -359,15 +496,31 @@ def compose_chat(
             **audio,
         ))
 
-    if analysis.kind == "conversational" or not text or re.fullmatch(
-        r"(bonjour|salut|bonsoir|hello|hi|hey)\b.*", text.lower()
+    # « Ayem » seul (bare vide), « Merci Ayem », « Bonjour Ayem » : accueil ou
+    # clôture, jugés sur le message sans le nom de l'assistante.
+    thanks_only = bool(bare) and is_thanks_only(bare)
+    if analysis.kind == "conversational" or not bare or thanks_only or re.fullmatch(
+        r"(bonjour|salut|bonsoir|hello|hi|hey)\b.*", bare.lower()
     ):
-        if llm_lang == "en":
-            reply = INTRO_EN
-        elif llm_lang == "fang":
+        if detected in VERNACULAR_LANGS:
+            # Règles voix 1 et 2 : jamais AYEM en langue natale. L'accueil est la
+            # présentation enregistrée du personnage, comme pour la salutation seule.
+            presentation = _presentation_entry(detected)
+            if presentation is not None:
+                return _presentation_reply(
+                    presentation, text=text, language=detected, cid=cid,
+                    user_id=user_id, include_audio=include_audio,
+                )
+        persona = None
+        if detected == "fang":
+            # Fichier de présentation absent : texte fang validé, porté par OBIANG
+            # (la synthèse n'est qu'un filet), jamais par AYEM.
             reply = INTRO_FANG
+            persona = personas.as_payload(personas.for_language("fang"))
+        elif llm_lang == "en":
+            reply = THANKS_EN if thanks_only else INTRO_EN
         else:
-            reply = INTRO_FR
+            reply = THANKS_FR if thanks_only else INTRO_FR
         conv_store.append(cid, "user", text or "bonjour", language=detected, user_id=user_id)
         conv_store.append(cid, "assistant", reply, language=detected, user_id=user_id)
         audio = maybe_tts_b64(
@@ -382,11 +535,19 @@ def compose_chat(
             engine="intro",
             quickReplies=_quick_replies(llm_lang),
             steps=["nlu:conversational", "plan:" + analysis.plan_text()],
+            persona=persona,
             **audio,
         ))
 
     hist = conv_store.history_prompt(cid, limit=10)
-    acct = mock_accounts.knowledge_block(user_id)
+    if role == DEFAULT_ROLE:
+        acct = mock_accounts.knowledge_block(wallet_id)
+    else:
+        acct = (
+            "No personal wallet in this space."
+            if llm_lang == "en"
+            else "Aucun portefeuille personnel dans cet espace."
+        )
     result = run_agent(
         text,
         language=llm_lang,
@@ -397,10 +558,16 @@ def compose_chat(
         nlu_reason=analysis.reason_text(),
         corpus_intent=analysis.corpus_intent,
         want_spoken=want_audio(include_audio),
+        caller_profile=caller_profile(
+            role, str((summary or {}).get("displayName") or ""), llm_lang
+        ),
+        conversation_id=cid,
+        actor=actor,
     )
     fully_native = result.get("engine") in {
         "fang-canned",
         "clarify",
+        "scope-refused",
         "vernacular-greeting",
         "vernacular-thanks",
         "intro",
@@ -411,7 +578,7 @@ def compose_chat(
         fully_native=fully_native,
     )
     msg = frame_reply(result["message"], detected, fully_native=fully_native)
-    msg, spoken = _with_ticket_notice(user_id, msg, spoken)
+    msg, spoken = _with_ticket_notice(wallet_id, msg, spoken)
     escalate = bool(result.get("escalate")) or bool(
         re.search(r"(?i)\b(222|conseiller|agent|escalad)\b", msg)
         and re.search(
@@ -419,7 +586,10 @@ def compose_chat(
             text + " " + msg,
         )
     )
-    if result.get("engine") == "clarify":
+    if result.get("engine") in ("clarify", "scope-refused"):
+        escalate = False
+    if role != DEFAULT_ROLE:
+        # Un conseiller ou un administrateur n'ouvre pas de dossier client pour lui-même.
         escalate = False
     steps = list(result.get("steps") or [])
     audio = None
@@ -427,7 +597,7 @@ def compose_chat(
         # Lot 1 (data/cabine/lot1) : la réponse enregistrée en cabine prime sur la synthèse.
         # Les variables ({solde}…) sont prononcées avec la valeur du compte et recollées.
         audio = render_recorded(
-            str(result.get("canned_doc_id") or ""), canned_values(user_id, balance), "fang"
+            str(result.get("canned_doc_id") or ""), canned_values(wallet_id, balance), "fang"
         )
         if audio:
             steps.append("speak_" + audio["tts_engine"].replace("-", "_").replace("+", "_"))
@@ -441,7 +611,7 @@ def compose_chat(
         audio = maybe_tts_b64(
             spoken, tts_language(llm_lang), enabled=want_audio(include_audio)
         )
-    offers = mock_accounts.list_offers(user_id)[:3]
+    offers = mock_accounts.list_offers(wallet_id)[:3]
     cards = [
         {
             "type": "offer",

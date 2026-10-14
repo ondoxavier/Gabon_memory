@@ -152,7 +152,10 @@ def test_live_falls_back_to_grok_and_keeps_the_voice_rules(monkeypatch):
     received = client.received
 
     ready = next(m for m in received if m.get("type") == "ready")
-    assert ready["provider"] == "xai"
+    # Ni fournisseur ni modèle envoyés au navigateur (contrat C4) : le secours sur
+    # Grok se vérifie sur la connexion elle-même.
+    assert "provider" not in ready and "model" not in ready
+    assert any(m.get("type") == "session.update" for m in grok.sent)
     update = next(m for m in grok.sent if m.get("type") == "session.update")["session"]
     assert update["audio"]["output"]["voice"] in live_realtime.FEMALE_VOICES["xai"]
     assert any(m.get("type") == "input_audio_buffer.append" for m in grok.sent)
@@ -222,7 +225,10 @@ def test_live_switches_to_grok_when_gemini_drops_mid_session(monkeypatch):
         (0.1, {"type": "response.done"}),
     ])
 
+    opened: list[str] = []
+
     async def fake_connect(url, *a, **k):
+        opened.append("gemini" if "generativelanguage" in url else "xai")
         return DroppingGemini(drop_after=0.6) if "generativelanguage" in url else grok
 
     monkeypatch.setattr(websockets, "connect", fake_connect)
@@ -234,7 +240,9 @@ def test_live_switches_to_grok_when_gemini_drops_mid_session(monkeypatch):
     asyncio.run(asyncio.wait_for(live_ws.live_voice_session(client, "fr"), timeout=15))
     received = client.received
 
-    assert next(m for m in received if m.get("type") == "ready")["provider"] == "gemini"
+    ready = next(m for m in received if m.get("type") == "ready")
+    assert "provider" not in ready and "model" not in ready
+    assert opened and opened[0] == "gemini"  # session ouverte sur Gemini, secours ensuite
     assert any(m.get("type") == "audio" and "recorded" in (m.get("engine") or "") for m in received), "OBIANG avant la coupure"
     assert not [m for m in received if m.get("type") in ("error", "session_ended")], "la session a été coupée"
     french = _index(received, lambda m: m.get("type") == "transcript" and m.get("role") == "user" and "Combien" in m.get("text", ""))

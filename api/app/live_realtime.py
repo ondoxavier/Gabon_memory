@@ -28,6 +28,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
+from app.logsafe import safe
+
 logger = logging.getLogger(__name__)
 
 # Voix féminines par fournisseur (documentation des fournisseurs).
@@ -145,6 +147,15 @@ def session_payload(p: Provider, instructions: str) -> dict[str, Any]:
         session["output_modalities"] = ["audio"]
     else:
         session["turn_detection"] = {"type": "server_vad"}
+    # Température : le Live Gemini la fixe à 0,2 au plus. Les sessions temps réel de
+    # secours n'acceptent pas toutes ce champ (bornes propres à chaque fournisseur) :
+    # il n'est envoyé que s'il est configuré explicitement pour ce fournisseur.
+    raw_temp = _env(f"LIVE_{p.name.upper()}_TEMPERATURE")
+    if raw_temp:
+        try:
+            session["temperature"] = float(raw_temp)
+        except ValueError:
+            logger.warning("LIVE_%s_TEMPERATURE illisible, ignorée", p.name.upper())
     return {"type": "session.update", "session": session}
 
 
@@ -232,7 +243,7 @@ class RealtimeAsGemini:
             self._responding = False
             return [{"serverContent": {"turnComplete": True}}]
         if ty == "error":
-            logger.warning("Live %s : %s", self.provider.name, str(ev.get("error"))[:200])
+            logger.warning("Live %s : %s", self.provider.name, safe(ev.get("error"))[:200])
         return []
 
     def __aiter__(self) -> AsyncIterator[str]:
@@ -270,7 +281,7 @@ async def open_realtime(name: str, instructions: str, timeout: float = 8.0) -> R
             if ev.get("type") == "session.updated":
                 return RealtimeAsGemini(p, ws)
             if ev.get("type") == "error":
-                raise RuntimeError(f"Live {name} : {str(ev.get('error'))[:200]}")
+                raise RuntimeError(f"Live {name} : {safe(ev.get('error'))[:200]}")
     except BaseException:
         try:
             await ws.close()

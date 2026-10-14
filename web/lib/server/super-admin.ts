@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
-import { authenticatedUser } from "./auth";
 import { DomainError } from "./route";
+import { requireSession } from "./rbac";
 import { createSuperAdminToken, superAdminCookie, verifySuperAdminToken } from "./session";
 
 /** Code confidentiel de l'espace super administrateur, lu uniquement côté serveur. */
@@ -37,10 +37,15 @@ export async function isSuperAdmin(request: NextRequest, userId: string): Promis
   }
 }
 
+/**
+ * Super administrateur = rôle ADMIN relu côté serveur ET jeton dédié obtenu
+ * avec le code confidentiel. Le code seul ne suffit jamais : un compte client
+ * qui le connaîtrait reste refusé.
+ */
 export async function requireSuperAdmin(request: NextRequest) {
-  const user = await authenticatedUser(request).catch(() => {
-    throw new DomainError("Authentification requise.", 401);
-  });
-  if (!(await isSuperAdmin(request, user.id))) throw new DomainError("Accès réservé au super administrateur.", 403);
+  const user = await requireSession(request);
+  if (user.role !== "ADMIN" || !(await isSuperAdmin(request, user.id))) {
+    throw new DomainError("Accès réservé au super administrateur.", 403);
+  }
   return user;
 }

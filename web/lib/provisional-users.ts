@@ -3,6 +3,15 @@
 import { timingSafeEqual } from "node:crypto";
 import { SANDBOX_DATASET } from "./sandbox-dataset";
 
+/** Rôles applicatifs, alignés sur l'énumération Prisma `UserRole`. */
+export type UserRole = "CUSTOMER" | "AGENT" | "ADMIN";
+
+export const USER_ROLES: readonly UserRole[] = ["CUSTOMER", "AGENT", "ADMIN"];
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === "string" && (USER_ROLES as readonly string[]).includes(value);
+}
+
 export type ProvisionalUser = {
   id: string;
   displayName: string;
@@ -10,6 +19,12 @@ export type ProvisionalUser = {
   phoneE164: string;
   locale: string;
   initials: string;
+  /**
+   * Rôle de départ du compte de démonstration. Il peut être modifié par un
+   * administrateur : le rôle effectif se lit toujours côté serveur
+   * (`resolveRole`), jamais dans ce champ seul.
+   */
+  role: UserRole;
 };
 
 /**
@@ -26,6 +41,7 @@ export const PROVISIONAL_USERS: Record<string, ProvisionalUser> = Object.fromEnt
       phoneE164: account.phoneE164,
       locale: account.locale,
       initials: account.initials,
+      role: isUserRole(account.role) ? account.role : "CUSTOMER",
     },
   ]),
 );

@@ -4,7 +4,9 @@ import { createLiveToken, createSessionToken, createSuperAdminToken, sessionCook
 import { isSuperAdmin, requireSuperAdmin, superAdminCodeMatches } from "../lib/server/super-admin";
 import { SANDBOX_DATASET } from "../lib/sandbox-dataset";
 
-const USER = SANDBOX_DATASET.accounts[0].id;
+/** Le super administrateur exige le rôle ADMIN : le compte de démonstration administrateur sert de référence. */
+const USER = SANDBOX_DATASET.accounts.find((account) => account.role === "ADMIN")!.id;
+const CUSTOMER = SANDBOX_DATASET.accounts.find((account) => account.role === "CUSTOMER")!.id;
 
 beforeEach(() => {
   delete process.env.DATABASE_URL;
@@ -40,5 +42,12 @@ describe("espace super administrateur", () => {
     await expect(requireSuperAdmin(request({ [sessionCookie.name]: session }))).rejects.toMatchObject({ status: 403 });
     await expect(requireSuperAdmin(request({}))).rejects.toMatchObject({ status: 401 });
     expect(await requireSuperAdmin(request({ [sessionCookie.name]: session, [superAdminCookie.name]: mine }))).toMatchObject({ id: USER });
+  });
+
+  it("refuse le jeton super administrateur à un compte qui n'a pas le rôle ADMIN", async () => {
+    const session = await createSessionToken(CUSTOMER);
+    const token = await createSuperAdminToken(CUSTOMER);
+    expect(await isSuperAdmin(request({ [superAdminCookie.name]: token }), CUSTOMER)).toBe(true);
+    await expect(requireSuperAdmin(request({ [sessionCookie.name]: session, [superAdminCookie.name]: token }))).rejects.toMatchObject({ status: 403 });
   });
 });

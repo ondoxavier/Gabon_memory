@@ -2,10 +2,12 @@
  * Repli vocal du navigateur, quand l'API n'a renvoyé aucun son.
  *
  * Règles voix (AGENTS.md) :
- * - AYEM a toujours une voix de femme : on choisit une voix française féminine,
- *   de préférence d'Afrique francophone si le navigateur en propose une ;
- * - une réponse en fang ou en yipunu (OBIANG, MOUSSAVOU) n'est jamais lue par une
- *   voix française du navigateur : sans fichier audio, le texte reste affiché.
+ * - AYEM a toujours une voix de femme : seule une voix française répertoriée comme
+ *   féminine est retenue, de préférence d'Afrique francophone ; une voix au genre
+ *   inconnu n'est jamais prise (la phrase enregistrée d'Ayem prend le relais) ;
+ * - une réponse en fang, en yipunu ou en myènè (OBIANG, MOUSSAVOU, IGONDJO) n'est
+ *   jamais lue par une voix française du navigateur : sans fichier audio, le texte
+ *   reste affiché.
  */
 
 export type VoiceLike = { name: string; lang: string };
@@ -37,10 +39,9 @@ export function pickAyemVoice<T extends VoiceLike>(voices: readonly T[]): { voic
   const african = female.find((v) => AFRICAN_FRENCH.test(v.lang));
   if (african) return { voice: african, pitch: 1 };
   if (female.length) return { voice: female[0], pitch: 1 };
-  // Voix au genre inconnu : acceptée seulement si elle n'est pas connue comme masculine,
-  // avec une hauteur relevée. Que des voix masculines : on se tait plutôt.
-  const unknown = french.find((v) => !isMale(v));
-  return unknown ? { voice: unknown, pitch: 1.25 } : null;
+  // Voix au genre inconnu ou masculine : refusée (règle voix 4). L'appelant joue alors
+  // la phrase enregistrée d'Ayem « Ma réponse s'affiche à l'écran ».
+  return null;
 }
 
 /** La réponse peut-elle être lue par la voix du navigateur ? Jamais pour une langue natale. */
@@ -61,3 +62,54 @@ export const AYEM_FALLBACK_CLIPS = {
   /** « Je n'ai pas pu vous entendre. Pouvez-vous répéter, s'il vous plaît ? » */
   repeat: "/voice/ayem-repeter.mp3",
 } as const;
+
+/**
+ * Accueil parlé d'Ayem quand on touche son visage. Aucun clip d'accueil n'est
+ * enregistré sous `public/voice` : la voix féminine française du navigateur le
+ * lit (règle 4). L'assistante s'y présente comme assistante virtuelle.
+ */
+export const AYEM_WELCOME_FR =
+  "Bonjour, je suis Ayem, votre assistante virtuelle Moov Money. Je vous réponds en français.";
+
+/** Voix du navigateur, en attendant au plus `waitMs` qu'elles soient chargées (chargement asynchrone sur certains navigateurs). */
+async function loadVoices(waitMs = 900): Promise<SpeechSynthesisVoice[]> {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!synth) return [];
+  const now = synth.getVoices();
+  if (now.length) return now;
+  return new Promise((resolve) => {
+    const done = () => {
+      synth.removeEventListener?.("voiceschanged", done);
+      window.clearTimeout(timer);
+      resolve(synth.getVoices());
+    };
+    const timer = window.setTimeout(done, waitMs);
+    synth.addEventListener?.("voiceschanged", done);
+  });
+}
+
+export type SpeakHandlers = { onStart?: () => void; onEnd?: () => void };
+
+/**
+ * Lit un texte FRANÇAIS avec une voix féminine du navigateur (règle voix 4).
+ * À n'appeler que pour une phrase d'Ayem en français : jamais pour une réponse
+ * en fang, en yipunu ou en myènè. Retourne false si aucune voix féminine n'est disponible,
+ * pour que l'appelant joue la phrase enregistrée « Ma réponse s'affiche à l'écran ».
+ */
+export async function speakFrenchAsAyem(text: string, handlers: SpeakHandlers = {}): Promise<boolean> {
+  if (typeof window === "undefined" || !window.speechSynthesis || !text.trim()) return false;
+  const picked = pickAyemVoice(await loadVoices());
+  if (!picked) return false;
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = picked.voice;
+  u.lang = picked.voice.lang || "fr-FR";
+  u.pitch = picked.pitch;
+  u.rate = 0.98;
+  u.onstart = () => handlers.onStart?.();
+  u.onend = () => handlers.onEnd?.();
+  u.onerror = () => handlers.onEnd?.();
+  synth.speak(u);
+  return true;
+}

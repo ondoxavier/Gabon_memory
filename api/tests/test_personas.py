@@ -1,4 +1,4 @@
-"""Personnages par langue natale : OBIANG (fang) et MOUSSAVOU (yipunu).
+"""Personnages par langue natale : OBIANG (fang), MOUSSAVOU (yipunu) et IGONDJO (myènè).
 
 Le personnage est porté par la réponse (`persona`) pour que l'interface
 affiche son avatar, et la langue est reconnue automatiquement : aucun indice
@@ -27,6 +27,7 @@ def _chat(text: str, hint: str = "auto"):
 def test_each_native_language_has_a_persona():
     assert personas.for_language("fang").name == "OBIANG"
     assert personas.for_language("punu").name == "MOUSSAVOU"
+    assert personas.for_language("myene").name == "IGONDJO"
     assert personas.for_language("fr") is None
     assert personas.for_language("en") is None
 
@@ -57,7 +58,23 @@ def test_moussavou_presents_himself_in_punu_frame(dit: str):
     assert out.engine == "punu-demo-canned"
 
 
-@pytest.mark.parametrize("dit", ["Mbolu", "Matondu", "Mbolo", "Akiba"])
+@pytest.mark.parametrize("dit", ["Mbolwani Igondjo", "mbolwani igondjo", "Igondjo", "Mbolwani"])
+def test_igondjo_presents_himself_in_myene(dit: str):
+    out = _chat(dit)
+    assert out.detectedLanguage == "myene"
+    assert out.language == "myene"
+    assert out.persona and out.persona["id"] == "igondjo"
+    assert out.persona["label"] == "myènè"
+    assert out.message.startswith("Mbolwani miè kokonè Igondjo.")
+
+
+@pytest.mark.parametrize("hint", ["fr", "fang", "punu"])
+def test_igondjo_greeting_wins_over_the_client_hint(hint: str):
+    out = _chat("Mbolwani Igondjo", hint=hint)
+    assert out.persona and out.persona["id"] == "igondjo"
+
+
+@pytest.mark.parametrize("dit", ["Mbolu", "Matondu", "Mbolo", "Akiba", "Mbolwani"])
 def test_a_bare_greeting_summons_nobody_by_name(dit: str):
     entry = fang_demo.match_entry(dit)
     assert entry is None
@@ -87,7 +104,10 @@ def test_health_lists_personas_and_lot1_recordings():
 
     data = TestClient(app).get("/api/health/").json()
     ids = {p["id"] for p in data["personas"]}
-    assert ids == {"obiang", "moussavou"}
+    assert ids == {"obiang", "moussavou", "igondjo"}
+    igondjo = next(p for p in data["personas"] if p["id"] == "igondjo")
+    assert igondjo["label"] == "myènè" and igondjo["avatar"] == "/avatars/igondjo.png"
+    assert igondjo["presentation"] is True
     obiang = next(p for p in data["personas"] if p["id"] == "obiang")
     assert obiang["presentation"] is True
     assert isinstance(data["lot1_recorded"], int)

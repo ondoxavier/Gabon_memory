@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx
 
+from app import usage
 from app.deps import httpx_client_kwargs
 from app.gemini_models import FALLBACK_TTS_MODELS, candidate_keys, candidate_models, gemini_configured, post_generate
 from app.logsafe import safe
@@ -354,6 +355,16 @@ def transcribe_audio(
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
+    """Transcription ; le trafic de test est servi depuis son cache de 24 h (`app.usage`)."""
+    key = usage.cache_key("stt", audio_bytes, language)
+    return usage.cached("stt", key, lambda: _transcribe_audio_uncached(audio_bytes, filename, language))
+
+
+def _transcribe_audio_uncached(
+    audio_bytes: bytes,
+    filename: str = "audio.webm",
+    language: str = "fr",
+) -> tuple[str, str]:
     """Transcription en chaîne : checkpoint fang, Groq Whisper, OpenAI, puis Gemini.
 
     Chaque moteur en échec (quota par minute de Groq, crédit OpenAI épuisé, panne)
@@ -403,15 +414,23 @@ def transcribe_audio(
     for _rank, candidate in steps:
         if candidate is None:
             # Transcription par Gemini (audio en entrée), sans Whisper.
+            started = time.monotonic()
             try:
-                return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+                result = _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+                usage.record("stt", "gemini_stt", seconds=time.monotonic() - started)
+                return result
             except Exception as exc:  # noqa: BLE001
+                usage.record("stt", "gemini_stt", ok=False, seconds=time.monotonic() - started)
                 errors.append(f"gemini_stt: {safe(exc)[:120]}")
             continue
         url, key, used_model, engine = candidate
+        started = time.monotonic()
         try:
-            return _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg), engine
+            text = _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg)
+            usage.record("stt", engine, seconds=time.monotonic() - started)
+            return text, engine
         except (httpx.HTTPError, ValueError) as exc:
+            usage.record("stt", engine, ok=False, seconds=time.monotonic() - started)
             errors.append(f"{engine}: {safe(exc)[:120]}")
             logger.warning("STT %s indisponible (%s), moteur suivant", engine, safe(exc)[:160])
             status = getattr(getattr(exc, "response", None), "status_code", 0)
@@ -481,6 +500,121 @@ def ayem_prebuilt_voice(language: str) -> str:
     if language == "en":
         return female_voice(_env("GEMINI_TTS_VOICE_EN"), "Kore")
     return female_voice(_env("GEMINI_TTS_VOICE_FR"), "Aoede")
+
+
+# Voix préconstruites Gemini masculines (documentation Google). Elles ne servent
+# qu'aux valeurs recollées dans un enregistrement d'OBIANG, de MOUSSAVOU ou d'IGONDJO : un
+# montant prononcé par une voix de femme au milieu de la prise d'un homme rompt
+# le personnage. Jamais pour AYEM (règle voix 4).
+MALE_PREBUILT_VOICES = frozenset({
+    "Puck", "Charon", "Fenrir", "Orus", "Enceladus", "Iapetus", "Umbriel", "Algieba",
+    "Algenib", "Rasalgethi", "Alnilam", "Schedar", "Achird", "Zubenelgenubi",
+    "Sadachbia", "Sadaltager",
+})
+MALE_XAI_VOICES = frozenset({"Leo", "Rex"})
+
+# Personnage → (variable de réglage, voix Gemini par défaut, variable xAI, profil lu
+# par le modèle dans les notes de direction, jamais prononcé).
+_PERSONA_VALUE_VOICES: dict[str, tuple[str, str, str, str]] = {
+    "obiang": (
+        "OBIANG_VALUE_VOICE", "Charon", "OBIANG_VALUE_XAI_VOICE",
+        "OBIANG, Moov Money advisor, Gabonese man in his forties, warm low voice, "
+        "calm and assured, natural Central African French accent",
+    ),
+    "moussavou": (
+        "MOUSSAVOU_VALUE_VOICE", "Iapetus", "MOUSSAVOU_VALUE_XAI_VOICE",
+        "MOUSSAVOU, Moov Money advisor, young Gabonese man, clear friendly voice, "
+        "natural Central African French accent",
+    ),
+    "igondjo": (
+        "IGONDJO_VALUE_VOICE", "Puck", "IGONDJO_VALUE_XAI_VOICE",
+        "IGONDJO, Moov Money advisor, young Gabonese man, clear smiling voice, "
+        "natural Central African French accent",
+    ),
+}
+
+
+def persona_value_voice(persona_id: str) -> str:
+    """Voix Gemini masculine du personnage ; une voix configurée non masculine est refusée."""
+    env_name, default, _xai, _profile = _PERSONA_VALUE_VOICES[persona_id]
+    name = _env(env_name).strip()
+    if name and name not in MALE_PREBUILT_VOICES:
+        logger.warning("Voix « %s » refusée pour %s : voix masculine attendue", name, persona_id)
+        name = ""
+    return name or default
+
+
+def synthesize_persona_value(text: str, persona_id: str) -> tuple[bytes, str, str]:
+    """Valeur prononcée par la voix d'un personnage, comptée ; trafic de test mis en cache 24 h."""
+    def compute() -> tuple[bytes, str, str]:
+        started = time.monotonic()
+        try:
+            wav, mime, engine = _synthesize_persona_value_uncached(text, persona_id)
+        except Exception:
+            usage.record("tts", f"valeur_{persona_id}", ok=False, seconds=time.monotonic() - started)
+            raise
+        usage.record("tts", engine, seconds=time.monotonic() - started)
+        return wav, mime, engine
+
+    return usage.cached("tts", usage.cache_key("tts-valeur", text, persona_id), compute)
+
+
+def _synthesize_persona_value_uncached(text: str, persona_id: str) -> tuple[bytes, str, str]:
+    """Prononce une valeur (montant en toutes lettres, en français) avec une voix
+    d'homme proche du personnage qui porte l'enregistrement.
+
+    Aucune bascule vers une voix féminine : si aucune voix masculine n'est
+    disponible, l'appelant laisse un court silence et la valeur reste écrite.
+    """
+    if persona_id not in _PERSONA_VALUE_VOICES:
+        raise ValueError(f"personnage sans voix de valeur : {persona_id}")
+    _env_name, _default, xai_env, profile = _PERSONA_VALUE_VOICES[persona_id]
+    spoken = for_tts(text, "fr")
+    errors: list[str] = []
+    if gemini_configured() and not _voice_cooling(f"value_{persona_id}"):
+        prompt = (
+            f"# AUDIO PROFILE: {profile}.\n"
+            "## STYLE: French figures said in the middle of an ongoing sentence: same steady pace, "
+            "no pause before or after, no final falling intonation. Do not add or rephrase anything.\n"
+            "#### TRANSCRIPT\n"
+            f"{spoken}"
+        )
+        model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
+        models = candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS)
+        try:
+            wav = _prebuilt_wav(prompt, persona_value_voice(persona_id), models)
+            if _wav_seconds(wav) > _max_spoken_seconds(spoken):
+                wav = _prebuilt_wav(spoken, persona_value_voice(persona_id), models)
+            return wav, "audio/wav", "gemini_male_value"
+        except Exception as exc:  # noqa: BLE001
+            _cool_voice(f"value_{persona_id}", float(_env("TTS_VOICE_COOLDOWN_SECONDS", "300")))
+            errors.append(f"Gemini : {safe(exc)[:100]}")
+    from app.live_realtime import _xai_key
+
+    key = _xai_key()
+    if key and not _voice_cooling("xai_male"):
+        voice = _env(xai_env, "Leo").strip()
+        if voice not in MALE_XAI_VOICES:
+            voice = "Leo"
+        try:
+            with httpx.Client(**httpx_client_kwargs(timeout=25.0)) as client:
+                res = client.post(
+                    "https://api.x.ai/v1/tts",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={
+                        "text": spoken,
+                        "voice_id": voice,
+                        "language": "fr",
+                        "output_format": {"codec": "wav", "sample_rate": 24000},
+                    },
+                )
+            if res.status_code >= 400:
+                raise RuntimeError(f"xAI TTS HTTP {res.status_code}")
+            return _wav_from_stream(res.content), "audio/wav", "xai_male_value"
+        except Exception as exc:  # noqa: BLE001
+            _cool_voice("xai_male", float(_env("TTS_VOICE_COOLDOWN_SECONDS", "300")))
+            errors.append(f"xAI : {safe(exc)[:100]}")
+    raise RuntimeError("aucune voix masculine disponible" + (f" ({' ; '.join(errors)})" if errors else ""))
 
 
 def ayem_voice_fr() -> str:
@@ -657,6 +791,21 @@ def _synthesize_custom_voice(
 
 
 def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool = False) -> tuple[bytes, str, str]:
+    """Synthèse de la voix d'Ayem, comptée ; trafic de test servi depuis son cache de 24 h."""
+    def compute() -> tuple[bytes, str, str]:
+        started = time.monotonic()
+        try:
+            wav, mime, engine = _synthesize_speech_uncached(text, language, prefer_prebuilt=prefer_prebuilt)
+        except Exception:
+            usage.record("tts", "échec", ok=False, seconds=time.monotonic() - started)
+            raise
+        usage.record("tts", engine, seconds=time.monotonic() - started)
+        return wav, mime, engine
+
+    return usage.cached("tts", usage.cache_key("tts", text, language, prefer_prebuilt), compute)
+
+
+def _synthesize_speech_uncached(text: str, language: str = "fr", *, prefer_prebuilt: bool = False) -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine).
 
     `prefer_prebuilt` : voix préconstruite directement, sans tenter la voix conçue

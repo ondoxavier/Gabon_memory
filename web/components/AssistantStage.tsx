@@ -6,14 +6,15 @@ import {
   History,
   Keyboard,
   Languages,
+  LayoutGrid,
   Mic,
   MoreHorizontal,
-  Radio,
   Send,
   Square,
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  UserCog,
   X,
 } from "lucide-react";
 import { LiveVoiceSession } from "../lib/live-voice";
@@ -24,15 +25,60 @@ import {
   looksLikeHandoff,
   repairSpokenText,
 } from "../lib/speech-repair";
-import { facilitatorTicketMessage, ticketReference } from "../lib/escalate-copy";
+import {
+  facilitatorTicketMessage,
+  spokenOperationConfirmation,
+  spokenTicketConfirmation,
+  ticketReference,
+} from "../lib/escalate-copy";
 import { contextualSuggestions } from "../lib/chat-suggestions";
+import { DEFAULT_ESCALATE_MOTIVE, buildEscalateBody } from "../lib/assist-escalate";
 import PersonaAvatar from "./PersonaAvatar";
 import { PersonaFaces, PersonaPeers } from "./PersonaStage";
 import { toUserNotice } from "../lib/user-notice";
-import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
-import { AYEM_FALLBACK_CLIPS, browserMaySpeak, pickAyemVoice } from "../lib/browser-voice";
+import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona, type StageId } from "../lib/personas";
+import type { DisplayLanguage as StageDisplay } from "../lib/assist-tiles";
+
+/** Visage touché → langue d'affichage (et présentation) correspondante. */
+const STAGE_DISPLAY: Record<StageId, StageDisplay> = { ayem: "fr", obiang: "fang", moussavou: "punu", igondjo: "myene" };
+import {
+  AYEM_FALLBACK_CLIPS,
+  AYEM_WELCOME_FR,
+  browserMaySpeak,
+  speakFrenchAsAyem,
+} from "../lib/browser-voice";
 import { LIVE_AUTH_ERROR, fetchLiveToken } from "../lib/live-token";
 import UssdPinModal, { type PendingMoneyAction } from "./UssdPinModal";
+import {
+  PRESENTATION_PROMPTS,
+  chipsFor,
+  nativeLangAttr,
+  nextQuickReplies,
+  tilesFor,
+  type DisplayLanguage,
+  type TileView,
+} from "../lib/assist-tiles";
+import {
+  normalizeRole,
+  readDisplayLanguage,
+  readViewMode,
+  roleAllowsSimple,
+  roleBadge,
+  writeDisplayLanguage,
+  writeViewMode,
+  type Role,
+  type ViewMode,
+} from "../lib/display-preferences";
+import { nextSpokenHint, type SpokenHint } from "../lib/spoken-language";
+import { isRecordedAudio } from "../lib/recorded-audio";
+import { EndOfSpeechDetector, rmsLevel } from "../lib/end-of-speech";
+import { earconDurationMs, playEarcon, unlockAudio } from "../lib/earcons";
+import { micApiAvailable, micProblem, recognitionMicProblem, type MicProblem } from "../lib/mic-permission";
+import { STATUS, idleStatus, micStatus, speakingStatus } from "../lib/assist-status";
+import SimpleTiles from "./assist/SimpleTiles";
+import { greeting } from "../lib/assist-greeting";
+import MicHelp from "./assist/MicHelp";
+import { onMenuKeyDown, useDialogFocus } from "./assist/useDialogFocus";
 
 type ChatCard = {
   type?: string;
@@ -61,8 +107,10 @@ type Msg = {
   quickReplies?: string[];
   escalate?: boolean;
   escalateReason?: string;
-  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu). */
+  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè). */
   persona?: Persona | null;
+  /** Langue d'un texte natif (« fan », « puu », « mye ») pour les lecteurs d'écran. */
+  lang?: string;
 };
 
 type HistoryItem = {
@@ -125,10 +173,16 @@ function moneyContext(action: PendingMoneyAction) {
   return { type: "transfer" as const, amount: action.amount, recipient: action.recipient || "" };
 }
 
-/** Langues que le moteur de transcription sait viser explicitement. */
-const SPOKEN_LANGS = new Set(["fr", "en", "fang"]);
+/** Animations réduites demandées par la personne : défilement immédiat plutôt que glissé. */
+function prefersReducedMotion(): boolean {
+  try {
+    return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
 
-/** Langues natales reconnues — libellés affichés au client. */
+/** Langues natales reconnues : libellés affichés au client. */
 const VERNACULAR_LABELS: Record<string, string> = {
   fang: "fang",
   punu: "yipunu (punu)",
@@ -136,24 +190,8 @@ const VERNACULAR_LABELS: Record<string, string> = {
   myene: "myènè (mpongwè)",
 };
 
-const SUGGESTIONS = [
-  "Mon solde",
-  "Envoyer de l’argent",
-  "Retrait Moov Money",
-  "Mes transactions",
-  "Parler à un agent",
-  "Statut de ma réclamation",
-];
-
-const SUGGESTIONS_FANG = [
-  "Mbolo",
-  "Ma nsua solde",
-  "Ma nsua Moov Money *555#",
-  "Ma koumou mwan",
-  "Ma nsua agent",
-];
-
-const SILENCE_MS = 3000;
+/** Dictée du navigateur : silence qui clôt la phrase (même délai que la fin de parole mesurée). */
+const SILENCE_MS = 1800;
 
 const TICKET_STATUS_FR: Record<string, string> = {
   OPEN: "ouverte",
@@ -165,8 +203,12 @@ const TICKET_STATUS_FR: Record<string, string> = {
 
 type Props = {
   notify: (s: string) => void;
-  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU) ou null pour Ayem. */
+  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU, IGONDJO) ou null pour Ayem. */
   onPersona?: (persona: Persona | null) => void;
+  /** Rôle de la personne connectée (contrat C8) : client par défaut. */
+  role?: Role;
+  /** Nom affiché de la personne connectée, pour la saluer par son prénom. */
+  userName?: string;
 };
 
 type Recognition = {
@@ -178,17 +220,37 @@ type Recognition = {
   onresult: ((event: {
     results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
   }) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { error?: string }) => void) | null;
   onend: (() => void) | null;
 };
 
 type VoiceMode = "live" | "turn";
 
-/** Expérience assistant Moov — Live bidirectionnel par défaut ; tour Whisper seulement si l’API force turn. */
-export default function AssistantStage({ notify, onPersona }: Props) {
+type RequestAgentOptions = {
+  replaceLastAssistant?: boolean;
+  /** Dernier message du client ou réponse à l'origine de la demande (contexte détaillé). */
+  summary?: string;
+  /** Conversation du tour en cours, quand l'état React n'est pas encore à jour. */
+  conversationId?: string;
+};
+
+type SendOptions = {
+  /** Langue du texte envoyé, pour la bulle de la personne (« fan », « puu »). */
+  lang?: string;
+  /** Faire entendre la réponse même en mode texte (présentation demandée en touchant un visage). */
+  forceAudio?: boolean;
+};
+
+/** Expérience assistant Moov : Live bidirectionnel par défaut ; tour seulement si l’API force turn. */
+export default function AssistantStage({ notify, onPersona, role: roleProp, userName }: Props) {
+  const role = normalizeRole(roleProp);
+  const canSimple = roleAllowsSimple(role);
+  /** Seul un client ouvre un dossier auprès d'un conseiller (la route refuse les autres rôles). */
+  const canEscalate = role === "CUSTOMER";
+  const badge = roleBadge(role);
+
   const [messages, setMessages] = useState<Msg[]>([]);
   const [message, setMessage] = useState("");
-  const [conversationId, setConversationId] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -198,8 +260,10 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const [liveActive, setLiveActive] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [status, setStatus] = useState("Touchez la bulle pour démarrer la conversation");
-  /** Langue natale reconnue (fang, yipunu, ikota, myènè) — affichée en badge. */
+  const [status, setStatus] = useState<string>(STATUS.idle);
+  /** Transcription en cours (Live, dictée) : visible, mais hors de la région annoncée. */
+  const [caption, setCaption] = useState("");
+  /** Langue natale reconnue (fang, yipunu, ikota, myènè) : affichée en badge. */
   const [detectedLang, setDetectedLang] = useState("");
   /** D'où vient la voix réellement entendue (prise de cabine, synthèse, repli
    *  navigateur). Information de diagnostic : elle va dans la console, pas à l'écran. */
@@ -210,6 +274,12 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const [activePersona, setActivePersona] = useState<Persona | null>(null);
   /** Miroir de `activePersona` pour les rappels Live, qui ne voient pas l'état courant. */
   const activePersonaRef = useRef<Persona | null>(null);
+  /** Le visage suit la voix : le personnage pendant sa réponse, puis Ayem reprend la scène
+   *  (le serveur n'annonce pas toujours ce retour, notamment après une réponse enregistrée). */
+  const backToAyem = useCallback(() => {
+    activePersonaRef.current = null;
+    setActivePersona(null);
+  }, []);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -219,10 +289,27 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdError, setUssdError] = useState("");
   const [ussdBusy, setUssdBusy] = useState(false);
-  const [quickReplies, setQuickReplies] = useState<string[]>(SUGGESTIONS);
+  const [quickReplies, setQuickReplies] = useState<string[]>([]);
+  /** Préférence d'affichage (visage choisi) : ordonne tuiles et consignes, ne décide pas de la langue de réponse. */
+  const [displayLang, setDisplayLang] = useState<DisplayLanguage>("fr");
+  const [displayLangStored, setDisplayLangStored] = useState<DisplayLanguage | null>(null);
+  const [presenting, setPresenting] = useState<DisplayLanguage | null>(null);
+  const presentingTimer = useRef<number | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>(canSimple ? "simple" : "full");
+  /** Micro refusé, absent ou occupé : plus de boucle, bascule vers tuiles et texte. */
+  const [micIssue, setMicIssue] = useState<MicProblem | null>(null);
+  const [micHelpOpen, setMicHelpOpen] = useState(false);
+  const [advisorBusy, setAdvisorBusy] = useState(false);
+  /** Session web expirée : un lien de reconnexion accompagne le message. */
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  const simple = canSimple && viewMode === "simple";
+
   const chatEnd = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<Recognition | null>(null);
   const silenceTimer = useRef<number | null>(null);
   const transcriptBuf = useRef("");
@@ -230,21 +317,19 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  /** Arrête la mesure de fin de parole du mode tour. */
+  const silenceWatchStopRef = useRef<(() => void) | null>(null);
+  /** Prise sans aucune parole : ne pas l'envoyer à la transcription. */
+  const discardTakeRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const liveRef = useRef<LiveVoiceSession | null>(null);
   const liveUserPartial = useRef("");
   const liveAssistantPartial = useRef("");
   /** Personnage annoncé par l'API pour le tour Live en cours (réponse enregistrée). */
   const livePersonaRef = useRef<Persona | null>(null);
-  /** Langue parlée telle que l'API l'a reconnue, pour la prise vocale suivante.
-   *  Whisper n'a qu'une amorce fang si on la lui demande : envoyer « fr » par
-   *  défaut condamnait toute reconnaissance du fang au micro. */
-  const spokenLangRef = useRef<"fr" | "en" | "fang">("fr");
-  const rememberSpokenLang = (lang?: string) => {
-    if (lang && SPOKEN_LANGS.has(lang)) {
-      spokenLangRef.current = lang as "fr" | "en" | "fang";
-    }
-  };
+  /** Indice de langue de la prise vocale suivante : fang seulement après une réponse
+   *  d'OBIANG, retour au français dès qu'Ayem répond (jamais collant). */
+  const spokenLangRef = useRef<SpokenHint>("fr");
   const textModeRef = useRef(false);
   const apiBaseRef = useRef<string | undefined>(undefined);
   /** Jeton Live (scope assistant:live) fourni par /api/assistant/status. */
@@ -263,13 +348,42 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   const lastUserTextRef = useRef("");
   const escalateInFlight = useRef(false);
   const skipAssistantRefusalRef = useRef(false);
-  const requestAgentRef = useRef<(reason?: string, opts?: { replaceLastAssistant?: boolean; summary?: string }) => Promise<void>>(
-    async () => undefined,
-  );
+  const requestAgentRef = useRef<(reason?: string, opts?: RequestAgentOptions) => Promise<void>>(async () => undefined);
+  /** Faux dès que l'écran est quitté : une réponse arrivée après ne s'affiche ni ne se fait entendre. */
+  const mountedRef = useRef(true);
+  /** Conversation en cours, lue de façon synchrone : l'escalade du même tour la connaît avant le rendu suivant. */
+  const conversationIdRef = useRef<string | undefined>(undefined);
+  /** Requêtes en cours (réponse, tour vocal), annulées quand l'écran est quitté. */
+  const inflightRef = useRef<Set<AbortController>>(new Set());
+
+  const rememberConversation = (id: string | undefined) => {
+    conversationIdRef.current = id;
+  };
+
+  /** Contrôleur d'annulation d'une requête, retiré de la liste à la fin. */
+  const trackRequest = () => {
+    const controller = new AbortController();
+    inflightRef.current.add(controller);
+    return { signal: controller.signal, done: () => inflightRef.current.delete(controller) };
+  };
 
   useEffect(() => {
     textModeRef.current = textMode;
   }, [textMode]);
+
+  /** Quitte le mode texte tout de suite : `startLive` lit la référence, mise à jour sinon au rendu suivant. */
+  const leaveTextMode = () => {
+    textModeRef.current = false;
+    setTextMode(false);
+  };
+
+  // Préférences propres à l'appareil, lues après le montage (le rendu serveur ne les connaît pas).
+  useEffect(() => {
+    const stored = readDisplayLanguage();
+    setDisplayLangStored(stored);
+    if (stored) setDisplayLang(stored);
+    setViewMode(readViewMode(role));
+  }, [role]);
 
   // Le personnage remonte à l'app (barre d'en-tête) et retombe sur Ayem quand la scène se ferme.
   useEffect(() => {
@@ -322,8 +436,25 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   }, [notify]);
 
   useEffect(() => {
-    chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, loading, textMode, status]);
+    chatEnd.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "end" });
+  }, [messages, loading, textMode]);
+
+  // Menu « … » : le focus entre dans le menu à l'ouverture (navigation au clavier).
+  useEffect(() => {
+    if (!chatMenuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [chatMenuOpen]);
+
+  const closeMenu = (restoreFocus = true) => {
+    setChatMenuOpen(false);
+    if (restoreFocus) menuTriggerRef.current?.focus();
+  };
+
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    menuTriggerRef.current?.focus();
+  };
+  const historyRef = useDialogFocus<HTMLDivElement>(historyOpen, closeHistory, { trap: false, restore: false });
 
   const clearSilence = () => {
     if (silenceTimer.current) {
@@ -332,17 +463,34 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     }
   };
 
+  const stopSilenceWatch = () => {
+    silenceWatchStopRef.current?.();
+    silenceWatchStopRef.current = null;
+  };
+
   const stopAudio = () => {
     window.speechSynthesis?.cancel();
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
+    const audio = audioRef.current;
+    audioRef.current = null;
+    if (audio) {
+      // Gestionnaires détachés avant de vider la source : sinon l'événement « error »
+      // qu'elle déclenche relancerait une voix de repli après l'arrêt demandé.
+      audio.onplay = null;
+      audio.onended = null;
+      audio.onerror = null;
+      try {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+      } catch {
+        /* ignore */
+      }
     }
     setSpeaking(false);
   };
 
   const stopRecording = () => {
+    stopSilenceWatch();
     try {
       mediaRecorderRef.current?.state === "recording" && mediaRecorderRef.current.stop();
     } catch {
@@ -353,19 +501,34 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     mediaStreamRef.current = null;
   };
 
+  /** Micro refusé ou absent : plus de nouvelle demande, place à ce qui marche sans micro. */
+  const handleMicProblem = (problem: MicProblem) => {
+    setMicIssue(problem);
+    setMicHelpOpen(true);
+    setListening(false);
+    setMicLevel(0);
+    setStatus(micStatus(problem));
+    playEarcon("error");
+  };
+
   const stopLive = useCallback(async () => {
     await liveRef.current?.stop();
     liveRef.current = null;
+    livePersonaRef.current = null;
     setLiveActive(false);
     setListening(false);
     setSpeaking(false);
     setMicLevel(0);
-  }, []);
+    setCaption("");
+    backToAyem();
+  }, [backToAyem]);
 
-  // Si la socket meurt sans callback, l'UI ne doit pas rester « Live actif ».
+  // Si la socket meurt sans callback, l'UI ne doit pas rester « conversation active ».
   useEffect(() => {
     if (!liveActive) return;
     const id = window.setInterval(() => {
+      // Connexion en cours d'ouverture : la socket n'est pas encore ouverte, ce n'est pas une panne.
+      if (liveStartingRef.current) return;
       const session = liveRef.current;
       if (session && !session.isActive) {
         void session.stop().catch(() => undefined);
@@ -374,7 +537,8 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         setListening(false);
         setSpeaking(false);
         setMicLevel(0);
-        setStatus("Live interrompu — touchez la bulle pour reprendre");
+        setCaption("");
+        setStatus(STATUS.interrupted);
       }
     }, 1500);
     return () => window.clearInterval(id);
@@ -388,12 +552,14 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     // et la session web (24 h) est renouvelée si besoin.
     const fresh = await fetchLiveToken();
     if (fresh.token) {
+      setSessionExpired(false);
       liveTokenRef.current = fresh.token;
       if (fresh.userId) liveUserIdRef.current = fresh.userId;
     } else if (fresh.reason === "session") {
       liveStartingRef.current = false;
       notify("Votre session a expiré : reconnectez-vous pour utiliser l'assistant vocal.");
-      setStatus("Session expirée — reconnectez-vous");
+      setStatus(STATUS.sessionExpired);
+      setSessionExpired(true);
       return;
     }
     const previous = liveRef.current;
@@ -411,71 +577,73 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     setLiveActive(true);
     setListening(true);
     setVoiceMode("live");
-    setStatus("Connexion…");
+    setStatus(STATUS.connecting);
+    setCaption("");
     liveUserPartial.current = "";
     liveAssistantPartial.current = "";
+    // Nouvelle session : le serveur repart d'Ayem, l'écran aussi (pas de visage resté d'avant).
+    livePersonaRef.current = null;
+    backToAyem();
 
     try {
       await session.start("fr", {
         onReady: () => {
           liveAuthRetryRef.current = false;
           setBackendOnline(true);
-          setStatus("Je vous écoute, parlez librement");
+          setStatus(STATUS.listening);
           setListening(true);
+          // Signal d'écoute joué avant l'ouverture du micro : il n'est pas renvoyé au modèle.
+          playEarcon("listen");
         },
         onLevel: (level: number) => {
           setMicLevel(level);
-          // Feedback léger tant qu’aucune transcription n’est arrivée.
-          if (
-            level > 0.02 &&
-            !liveUserPartial.current &&
-            !liveAssistantPartial.current
-          ) {
-            setStatus("Je vous entends…");
+          // Retour léger tant qu’aucune transcription n’est arrivée.
+          if (level > 0.02 && !liveUserPartial.current && !liveAssistantPartial.current) {
+            setStatus(STATUS.hearing);
           }
         },
         onSpeaking: (isSpeaking: boolean) => {
           setSpeaking(isSpeaking);
           if (isSpeaking) {
-            setStatus("Je parle… (parlez pour m’interrompre)");
+            setStatus(speakingStatus(activePersonaRef.current));
           } else if (!textModeRef.current) {
-            setStatus("Live — j’écoute…");
+            setStatus(STATUS.listening);
             setListening(true);
           }
         },
         onInterrupted: () => {
           setSpeaking(false);
           setListening(true);
-          setStatus("Live — j’écoute…");
+          setStatus(STATUS.listening);
         },
         onTranscript: (role: "user" | "assistant", text: string) => {
           if (!text.trim()) return;
           if (role === "user") {
             liveUserPartial.current = appendLiveTranscript(liveUserPartial.current, text);
-            setStatus(`Vous : ${liveUserPartial.current.trim().slice(0, 80)}`);
+            setStatus(STATUS.hearing);
+            setCaption(`Vous : ${liveUserPartial.current.trim().slice(0, 120)}`);
           } else {
-            liveAssistantPartial.current = appendLiveTranscript(
-              liveAssistantPartial.current,
-              text,
-            );
-            setStatus(`${personaName(activePersonaRef.current)} : ${liveAssistantPartial.current.trim().slice(0, 80)}`);
+            liveAssistantPartial.current = appendLiveTranscript(liveAssistantPartial.current, text);
+            setCaption(`${personaName(activePersonaRef.current)} : ${liveAssistantPartial.current.trim().slice(0, 120)}`);
           }
         },
         onLanguage: (lang: string, label: string) => {
-          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu,
+          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè,
           // Ayem dès que le client repasse au français ou à l'anglais.
           const persona = personaForLanguage(lang);
           livePersonaRef.current = persona;
+          activePersonaRef.current = persona;
           setActivePersona(persona);
           setDetectedLang(VERNACULAR_LABELS[lang] ? label : "");
-          rememberSpokenLang(lang);
         },
         onPersona: (raw) => {
           // Réponse enregistrée servie par l'API pendant le Live : le personnage prend l'orbe
           // et signera la bulle du tour ; null quand Ayem reprend en français.
           const persona = asPersona(raw);
           livePersonaRef.current = persona;
+          activePersonaRef.current = persona;
           setActivePersona(persona);
+          spokenLangRef.current = nextSpokenHint({ personaId: persona?.id });
           if (!persona) setDetectedLang("");
         },
         onNotice: (msg: string) => {
@@ -504,14 +672,16 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           const assistant = liveAssistantPartial.current.trim();
           liveUserPartial.current = "";
           liveAssistantPartial.current = "";
+          setCaption("");
           const takeCharge = looksLikeHandoff(user) || skipAssistantRefusalRef.current;
           const hideRefusal = takeCharge && looksLikeCapabilityRefusal(assistant);
           const persona = livePersonaRef.current;
           livePersonaRef.current = null;
+          const lang = nativeLangAttr(persona?.language);
           setMessages((old) => {
             const next = [...old];
-            if (user) next.push({ role: "user", text: user, mode: "live" });
-            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live", persona });
+            if (user) next.push({ role: "user", text: user, mode: "live", lang });
+            if (assistant && !hideRefusal) next.push({ role: "assistant", text: assistant, mode: "live", persona, lang });
             return next;
           });
           if (takeCharge) {
@@ -528,29 +698,33 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           } else {
             skipAssistantRefusalRef.current = false;
           }
+          // Tour terminé (lecture comprise) : Ayem reprend la scène.
+          backToAyem();
           setListening(true);
-          setStatus("Live — continuez, je vous écoute");
+          setStatus(STATUS.listening);
         },
         onDisconnected: (reason: string) => {
           void stopLive();
-          setStatus("Live interrompu — touchez la bulle pour reprendre");
-          notify(reason || "Connexion Live interrompue");
+          setStatus(STATUS.interrupted);
+          playEarcon("error");
+          notify(reason || "La conversation vocale s’est interrompue.");
         },
         onError: (msg: string) => {
           // Refus d'accès : la reprise avec un jeton neuf est gérée à l'échec du démarrage.
           if (LIVE_AUTH_ERROR.test(msg)) return;
           if (/retouchez la bulle|session live termin/i.test(msg)) {
             void stopLive();
-            setStatus("Live interrompu — touchez la bulle pour reprendre");
+            setStatus(STATUS.interrupted);
             notify(msg);
             return;
           }
           notify(msg);
+          playEarcon("error");
           void (async () => {
             await stopLive();
-            // Fallback produit : mode tour (voix femme Gemini Aoede).
+            // Repli produit : mode tour (voix d'Ayem).
             setVoiceMode("turn");
-            setStatus("Touchez la bulle pour parler");
+            setStatus(STATUS.idle);
           })();
         },
         onDebug: (msg: string) => {
@@ -564,11 +738,18 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         setLiveActive(false);
         setListening(false);
         setSpeaking(false);
+      } else if (session.isActive) {
+        // Le micro répond : l'aide éventuelle n'a plus lieu d'être.
+        setMicIssue(null);
+        setMicHelpOpen(false);
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "Live indisponible";
-      const name = error instanceof DOMException ? error.name : "";
+      const msg = error instanceof Error ? error.message : "Conversation vocale indisponible.";
+      // Arrêt volontaire (pause, passage au texte, écran quitté) ou session remplacée
+      // pendant l'ouverture : ce n'est pas une panne, aucune bascule en mode tour.
+      const superseded = liveRef.current !== session || !mountedRef.current;
       await session.stop();
+      if (superseded) return;
       liveRef.current = null;
       setLiveActive(false);
       setListening(false);
@@ -577,7 +758,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       if (LIVE_AUTH_ERROR.test(msg) && !liveAuthRetryRef.current) {
         liveAuthRetryRef.current = true;
         liveStartingRef.current = false;
-        setStatus("Reconnexion du Live…");
+        setStatus(STATUS.reconnecting);
         try {
           await startLiveRef.current?.();
         } finally {
@@ -585,23 +766,31 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         }
         return;
       }
-      notify(msg);
-      // Micro / geste utilisateur : rester en Live, demander un tap.
-      if (name === "NotAllowedError" || /permission|micro|NotAllowed/i.test(msg)) {
+      // Micro refusé ou absent : rester en conversation vocale ne sert à rien tant que
+      // l'accès n'est pas rendu ; la boucle s'arrête et la scène bascule vers tuiles et texte.
+      const problem = micProblem(error);
+      if (problem) {
+        console.info("[voix] micro inaccessible :", msg);
         setVoiceMode("live");
-        setStatus("Touchez la bulle pour autoriser le micro");
+        handleMicProblem(problem);
         return;
       }
+      notify(msg);
+      playEarcon("error");
       setVoiceMode("turn");
-      setStatus("Touchez la bulle pour parler");
+      setStatus(STATUS.idle);
     } finally {
       liveStartingRef.current = false;
     }
-  }, [notify, stopLive]);
+    // `handleMicProblem` ne lit que des setters stables.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backToAyem, notify, stopLive]);
   startLiveRef.current = startLive;
 
   useEffect(() => {
     let cancelled = false;
+    mountedRef.current = true;
+    const inflight = inflightRef.current;
     (async () => {
       try {
         const res = await fetch("/api/assistant/status", {
@@ -629,31 +818,80 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         setVoiceMode(mode);
         // Ne pas auto-démarrer : sans geste utilisateur, AudioContext reste
         // suspendu → aucun audio n’est envoyé (symptôme « je parle, rien »).
-        setStatus(
-          mode === "live"
-            ? "Touchez la bulle pour démarrer la conversation"
-            : "Touchez la bulle pour parler",
-        );
+        setStatus(STATUS.idle);
       } catch {
         if (!cancelled) {
           setBackendOnline(false);
           forceTurnRef.current = false;
           setVoiceMode("live");
-          setStatus("Connexion en cours, un instant…");
+          setStatus(STATUS.connecting);
         }
       }
     })();
     return () => {
       cancelled = true;
+      mountedRef.current = false;
+      // Réponses en route : abandonnées, elles ne doivent plus parler sur un autre écran.
+      inflight.forEach((controller) => controller.abort());
+      inflight.clear();
       void liveRef.current?.stop();
       liveRef.current = null;
       if (silenceTimer.current) window.clearTimeout(silenceTimer.current);
       recognitionRef.current?.stop();
+      // La prise en cours n'est pas envoyée quand la personne quitte l'écran.
+      discardTakeRef.current = true;
       stopRecording();
       stopAudio();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Phrase enregistrée par la voix d'Ayem : le tout dernier recours, jamais de silence.
+  const playClip = (url: string) => {
+    if (!mountedRef.current) return;
+    stopAudio();
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onplay = () => {
+      if (audioRef.current === audio) setSpeaking(true);
+    };
+    audio.onended = () => {
+      if (audioRef.current !== audio) return;
+      setSpeaking(false);
+      audioRef.current = null;
+      backToAyem();
+      setStatus(idleStatus(textModeRef.current));
+    };
+    void audio.play().catch(() => {
+      if (audioRef.current === audio) setSpeaking(false);
+    });
+  };
+
+  /**
+   * Phrase française d'Ayem lue par la voix féminine du navigateur (règle voix 4).
+   * Sans voix féminine : sa phrase enregistrée « Ma réponse s'affiche à l'écran ».
+   * Jamais pour une réponse en fang, en yipunu ou en myènè.
+   */
+  const speakAyemFrench = (text: string, onDone?: () => void) => {
+    if (!mountedRef.current) return;
+    stopAudio();
+    void speakFrenchAsAyem(text, {
+      onStart: () => {
+        setSpeaking(true);
+        setStatus(speakingStatus(null));
+      },
+      onEnd: () => {
+        setSpeaking(false);
+        setStatus(idleStatus(textModeRef.current));
+        onDone?.();
+      },
+    }).then((spoken) => {
+      if (spoken || !mountedRef.current) return;
+      noteVoiceSource("aucune voix féminine dans ce navigateur : Ayem signale la réponse à l'écran");
+      playClip(AYEM_FALLBACK_CLIPS.screen);
+      onDone?.();
+    });
+  };
 
   const playServerAudio = (
     b64: string,
@@ -662,126 +900,100 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     ttsEngine?: string,
     mayUseBrowser = true,
   ) => {
-    // Règle voix : une réponse d'OBIANG ou de MOUSSAVOU n'est jamais lue par une
+    // Écran quitté entre-temps : plus aucun son.
+    if (!mountedRef.current) return;
+    // Règle voix : une réponse d'OBIANG, de MOUSSAVOU ou d'IGONDJO n'est jamais lue par une
     // voix française du navigateur ; sans fichier audio, le texte reste affiché.
     const fallback = (reason: string) => {
       if (!mayUseBrowser) {
         // Jamais muet : Ayem signale (en français) que la réponse native est à l'écran.
-        noteVoiceSource(`${reason} — réponse native affichée, Ayem le signale`);
+        noteVoiceSource(`${reason} : réponse native affichée, Ayem le signale`);
         playClip(AYEM_FALLBACK_CLIPS.screen);
         return;
       }
-      noteVoiceSource(`voix du navigateur — ${reason}`);
-      speakBrowser(fallbackText);
+      noteVoiceSource(`voix du navigateur (${reason})`);
+      speakAyemFrench(fallbackText);
     };
     if (!b64) {
       fallback("l’API n’a renvoyé aucun son");
       return;
     }
-    // Prises humaines : cabine du corpus de démonstration (`*cabine-wav`) et lot 1
-    // (`fang-recorded`, avec ou sans valeur recollée). Tout le reste est synthétisé.
-    const recorded = /cabine-wav|fang-recorded|fang-synth/.test(ttsEngine || "");
-    noteVoiceSource(
-      recorded
-        ? `prise de cabine (voix enregistrée${ttsEngine?.includes("+valeur") ? ", valeur recollée" : ""})`
-        : `voix de synthèse (${ttsEngine || "inconnue"})`,
-    );
+    // Contrat C4 : « recorded » pour un fichier enregistré, « synthesis » sinon ;
+    // les noms bruts de moteur restent reconnus. Diagnostic seulement : le son est toujours joué.
+    const recorded = isRecordedAudio(ttsEngine);
+    noteVoiceSource(recorded ? "fichier enregistré" : `voix de synthèse (${ttsEngine || "inconnue"})`);
     stopAudio();
     const url = `data:${mime || "audio/wav"};base64,${b64}`;
     const audio = new Audio(url);
     audioRef.current = audio;
+    // Un seul repli par son : un vrai échec déclenche à la fois « error » et le rejet de play().
+    let fellBack = false;
+    const fallbackOnce = (reason: string) => {
+      if (fellBack || audioRef.current !== audio) return;
+      fellBack = true;
+      audio.onplay = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audioRef.current = null;
+      fallback(reason);
+    };
     audio.onplay = () => {
+      if (audioRef.current !== audio) return;
       setSpeaking(true);
-      setStatus("Je parle… (touchez pour arrêter)");
+      setStatus(speakingStatus(activePersonaRef.current));
     };
     audio.onended = () => {
+      if (audioRef.current !== audio) return;
       setSpeaking(false);
       audioRef.current = null;
-      setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
+      setPresenting(null);
+      backToAyem();
+      setStatus(idleStatus(textModeRef.current));
     };
-    audio.onerror = () => {
-      audioRef.current = null;
-      fallback("le son de l’API n’a pas pu être lu");
-    };
-    void audio.play().catch(() => {
-      fallback("lecture refusée par le navigateur");
-    });
+    audio.onerror = () => fallbackOnce("le son de l’API n’a pas pu être lu");
+    void audio.play().catch(() => fallbackOnce("lecture refusée par le navigateur"));
   };
 
-  // Phrase enregistrée par la voix d'Ayem : le tout dernier recours, jamais de silence.
-  const playClip = (url: string) => {
-    stopAudio();
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    audio.onplay = () => setSpeaking(true);
-    audio.onended = () => {
-      setSpeaking(false);
-      audioRef.current = null;
-      setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
-    };
-    void audio.play().catch(() => setSpeaking(false));
-  };
-
-  const speakBrowser = (text: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) {
-      playClip(AYEM_FALLBACK_CLIPS.screen);
-      return;
-    }
-    stopAudio();
-    // Ayem a toujours une voix de femme : sans voix féminine, sa phrase enregistrée.
-    const picked = pickAyemVoice(window.speechSynthesis.getVoices());
-    if (!picked) {
-      noteVoiceSource("aucune voix féminine dans ce navigateur — Ayem signale la réponse à l'écran");
-      playClip(AYEM_FALLBACK_CLIPS.screen);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = picked.voice;
-    u.lang = picked.voice.lang || "fr-FR";
-    u.pitch = picked.pitch;
-    u.rate = 1.02;
-    u.onstart = () => {
-      setSpeaking(true);
-      setStatus("Je parle… (touchez pour arrêter)");
-    };
-    u.onend = () => {
-      setSpeaking(false);
-      setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
-    };
-    window.speechSynthesis.speak(u);
-  };
-
-  const applyReply = (payload: {
-    message?: string;
-    spoken?: string;
-    conversationId?: string;
-    audio_base64?: string;
-    audio_mime?: string;
-    cards?: ChatCard[];
-    sources?: ChatSource[];
-    quickReplies?: string[];
-    escalate?: boolean;
-    escalateReason?: string;
-    escalateAuto?: boolean;
-    detectedLanguage?: string;
-    tts_engine?: string;
-    pendingAction?: PendingMoneyAction | null;
-    persona?: unknown;
-  }) => {
-    if (payload.conversationId) setConversationId(payload.conversationId);
+  const applyReply = (
+    payload: {
+      message?: string;
+      spoken?: string;
+      conversationId?: string;
+      audio_base64?: string;
+      audio_mime?: string;
+      cards?: ChatCard[];
+      sources?: ChatSource[];
+      quickReplies?: string[];
+      escalate?: boolean;
+      escalateReason?: string;
+      escalateAuto?: boolean;
+      detectedLanguage?: string;
+      tts_engine?: string;
+      pendingAction?: PendingMoneyAction | null;
+      persona?: unknown;
+    },
+    options: { forceAudio?: boolean } = {},
+  ) => {
+    const inText = textModeRef.current;
+    if (payload.conversationId) rememberConversation(payload.conversationId);
     const vern = VERNACULAR_LABELS[payload.detectedLanguage || ""];
-    // Le badge suit la réponse courante : il disparaît quand on repasse au français.
+    // Le badge suit la réponse courante : il disparaît au retour du français.
     setDetectedLang(vern || "");
     const persona = resolvePersona(payload.persona, payload.detectedLanguage);
+    activePersonaRef.current = persona;
     setActivePersona(persona);
-    rememberSpokenLang(payload.detectedLanguage);
+    spokenLangRef.current = nextSpokenHint({ personaId: persona?.id, detectedLanguage: payload.detectedLanguage });
     const reply = (payload.message || "").trim();
     const spoken = (payload.spoken || reply).trim();
-    // Priorité à l'intention détectée côté client (garantit des suggestions qui
-    // varient réellement avec la conversation) ; à défaut, on garde celles du backend.
-    const detected = contextualSuggestions(lastUserTextRef.current, reply);
-    if (detected.length) setQuickReplies(detected);
-    else if (payload.quickReplies?.length) setQuickReplies(payload.quickReplies);
+    // Réponse d'OBIANG : les puces fang (questions natives à fichier) ne sont pas écrasées
+    // par les suggestions contextuelles, déduites de mots français.
+    setQuickReplies(
+      nextQuickReplies({
+        personaId: persona?.id,
+        contextual: contextualSuggestions(lastUserTextRef.current, reply),
+        backend: payload.quickReplies,
+      }),
+    );
     if (payload.escalateAuto) {
       setPendingEscalate(null);
     } else if (payload.escalate) {
@@ -793,25 +1005,37 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       setUssdOpen(true);
       setUssdError("");
     }
-    setMessages((old) => [
-      ...old,
-      {
+    const lang = nativeLangAttr(persona?.language);
+    setMessages((old) => {
+      const next = [...old];
+      // La question à laquelle le personnage répond était dans sa langue.
+      const last = next[next.length - 1];
+      if (lang && last?.role === "user" && !last.lang) next[next.length - 1] = { ...last, lang };
+      next.push({
         role: "assistant",
         text: reply,
-        mode: textMode ? "text" : "voice",
+        mode: inText ? "text" : "voice",
         cards: payload.cards || [],
         sources: payload.sources || [],
         quickReplies: payload.quickReplies || [],
         escalate: Boolean(payload.escalate) && !payload.escalateAuto,
         escalateReason: payload.escalateReason,
         persona,
-      },
-    ]);
+        lang,
+      });
+      return next;
+    });
     if (payload.escalateAuto) {
-      void requestAgentRef.current(payload.escalateReason, { replaceLastAssistant: true, summary: reply });
+      // Premier tour : l'identifiant vient d'arriver avec la réponse, il est passé tel quel.
+      void requestAgentRef.current(payload.escalateReason, {
+        replaceLastAssistant: true,
+        summary: reply,
+        conversationId: payload.conversationId || conversationIdRef.current,
+      });
     }
     const liveStillOn = Boolean(liveRef.current?.isActive);
-    if (!textMode && !liveStillOn) {
+    if ((!inText || options.forceAudio) && !liveStillOn) {
+      playEarcon("understood");
       playServerAudio(
         payload.audio_base64 || "",
         payload.audio_mime || "",
@@ -819,10 +1043,10 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         payload.tts_engine,
         browserMaySpeak(payload.detectedLanguage, Boolean(persona)),
       );
-    } else if (textMode) {
-      setStatus("Écrivez votre question");
+    } else if (inText) {
+      setStatus(STATUS.idleText);
     } else {
-      setStatus("Live — continuez, je vous écoute");
+      setStatus(STATUS.listening);
     }
   };
 
@@ -844,7 +1068,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Impossible d’ouvrir l’historique");
-      setConversationId(id);
+      rememberConversation(id);
       setMessages(
         (data.messages || []).map((m: { role: string; text: string }) => ({
           role: m.role === "user" ? "user" : "assistant",
@@ -854,40 +1078,42 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       );
       setHistoryOpen(false);
       setTextMode(true);
-      setStatus("Historique chargé — mode texte");
+      setStatus(STATUS.historyLoaded);
       notify("Conversation restaurée.");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Historique indisponible");
     }
   };
 
-  const requestAgent = async (reason?: string, opts?: { replaceLastAssistant?: boolean; summary?: string }) => {
-    if (escalateInFlight.current) return;
+  const requestAgent = async (reason?: string, opts?: RequestAgentOptions) => {
+    // Conseiller et administrateur ne s'escaladent pas eux-mêmes : la route le refuse.
+    if (!canEscalate || escalateInFlight.current) return;
     escalateInFlight.current = true;
-    const recent = messages.slice(-8);
-    const transcript = recent
-      .map((m) => `${m.role === "user" ? "Client" : "Ayem"}: ${m.text.replace(/\n/g, " ").slice(0, 200)}`)
-      .join(" | ");
-    const summary = [reason || pendingEscalate?.reason || "Demande conseiller", opts?.summary, transcript]
-      .filter(Boolean)
-      .join(" || Contexte: ")
-      .slice(0, 1200);
+    setAdvisorBusy(true);
+    setStatus(STATUS.advisorOpening);
+    // Motif court et lisible pour la liste de l'espace conseiller ; le contexte
+    // (dernier message, échanges récents) va dans le motif détaillé.
+    const body = buildEscalateBody({
+      motive: reason || pendingEscalate?.reason,
+      lastMessage: opts?.summary,
+      recent: messages.map((m) => ({ speaker: m.role === "user" ? "Client" : personaName(m.persona), text: m.text })),
+      conversationId: opts?.conversationId || conversationIdRef.current,
+    });
+    // Pas d'annulation au départ de l'écran : le dossier peut déjà être ouvert côté serveur.
     try {
       const res = await fetch("/api/escalate", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conversationId,
-          reason: reason || pendingEscalate?.reason || "Demande conseiller",
-          summary,
-        }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
+      if (!mountedRef.current) return;
       if (!res.ok) throw new Error(data.error || "Escalade impossible");
       setPendingEscalate(null);
       const reference = ticketReference(data);
       const confirmation = facilitatorTicketMessage(reference);
+      const inText = textModeRef.current;
       setMessages((old) => {
         const next = [...old];
         const last = next[next.length - 1];
@@ -895,28 +1121,45 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           Boolean(opts?.replaceLastAssistant && last?.role === "assistant") ||
           Boolean(last?.role === "assistant" && looksLikeCapabilityRefusal(last.text));
         if (shouldReplace && last) {
-          next[next.length - 1] = { ...last, text: confirmation, escalate: false };
+          next[next.length - 1] = { ...last, text: confirmation, escalate: false, persona: null, lang: undefined };
           return next;
         }
-        return [...next, { role: "assistant", text: confirmation, mode: textMode ? "text" : "live" }];
+        return [...next, { role: "assistant", text: confirmation, mode: inText ? "text" : "live" }];
       });
-      notify(`Dossier ${reference} ouvert — un conseiller prend le relais.`);
-      if (liveActive && liveRef.current?.isActive) {
-        liveRef.current.sendText(
-          `[SYSTÈME] Dossier ${reference} ouvert. Confirme en une phrase chaleureuse que TU t’en occupes, ` +
-            `donne la référence ${reference}, un conseiller Moov Money rappelle. ` +
-            `N’affirme pas que tu ne peux pas. Ne dis pas d’appeler le 222.`,
-        );
+      notify(`Dossier ${reference} ouvert : un conseiller prend le relais.`);
+      setStatus(STATUS.advisorOpened);
+      // Confirmation orale. Pendant la conversation vocale continue, le navigateur
+      // signale seulement l'ouverture (contrat C6) : l'API compose la phrase et Ayem
+      // la prononce. Sinon, voix d'Ayem renvoyée par l'API, ou voix féminine du navigateur.
+      if (liveRef.current?.isActive) {
+        if (!liveRef.current.sendHandoffOpened(reference)) playEarcon("understood");
+      } else if (!inText) {
+        playEarcon("understood");
+        const audio = typeof data.audio_base64 === "string" ? data.audio_base64 : "";
+        if (audio) {
+          playServerAudio(audio, typeof data.audio_mime === "string" ? data.audio_mime : "", spokenTicketConfirmation(), data.tts_engine);
+        } else {
+          speakAyemFrench(spokenTicketConfirmation());
+        }
       }
     } catch (error) {
+      if (!mountedRef.current) return;
+      playEarcon("error");
+      setStatus(idleStatus(textModeRef.current));
       notify(error instanceof Error ? error.message : "Escalade impossible");
     } finally {
       escalateInFlight.current = false;
+      setAdvisorBusy(false);
     }
   };
   requestAgentRef.current = requestAgent;
 
-  const send = async (promptRaw?: string) => {
+  const askAdvisor = () => {
+    unlockAudio();
+    void requestAgent(DEFAULT_ESCALATE_MOTIVE);
+  };
+
+  const send = async (promptRaw?: string, options: SendOptions = {}) => {
     const prompt = (promptRaw ?? message).trim();
     if (!prompt || loading || sendingRef.current) return;
 
@@ -935,10 +1178,10 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     }
 
     if (liveActive && liveRef.current?.isActive && !textMode) {
-      setMessages((old) => [...old, { role: "user", text: prompt, mode: "live" }]);
+      setMessages((old) => [...old, { role: "user", text: prompt, mode: "live", lang: options.lang }]);
       setMessage("");
       liveRef.current.sendText(prompt);
-      setStatus("Live — message envoyé…");
+      setStatus(STATUS.sent);
       return;
     }
 
@@ -946,38 +1189,56 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     clearSilence();
     recognitionRef.current?.stop();
     setListening(false);
+    setCaption("");
     transcriptBuf.current = "";
     stopAudio();
-    setMessages((old) => [...old, { role: "user", text: prompt, mode: "text" }]);
+    setMessages((old) => [...old, { role: "user", text: prompt, mode: "text", lang: options.lang }]);
     setMessage("");
     setLoading(true);
-    setStatus("Je contrôle la réponse…");
+    setStatus(STATUS.thinking);
+    const request = trackRequest();
     try {
+      // L'acteur vient de la session côté serveur (contrat C2) : aucun identifiant envoyé d'ici.
       const response = await fetch("/api/chat", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
+        signal: request.signal,
         body: JSON.stringify({
           message: prompt,
-          conversationId,
+          conversationId: conversationIdRef.current,
           language: "auto",
-          userId: liveUserIdRef.current || undefined,
-          includeAudio: !textMode && !liveRef.current?.isActive,
+          includeAudio: (options.forceAudio || !textMode) && !liveRef.current?.isActive,
         }),
       });
       const payload = await response.json();
+      // Écran quitté pendant l'attente : la réponse n'est ni affichée ni jouée.
+      if (!mountedRef.current) return;
       if (!response.ok) throw new Error(payload.error || "Service indisponible.");
       lastUserTextRef.current = prompt;
-      applyReply(payload);
+      applyReply(payload, { forceAudio: options.forceAudio });
     } catch (error) {
+      if (!mountedRef.current) return;
       console.info("[assistant] échec de la réponse :", error);
       const err = toUserNotice(error);
+      // Un message d'erreur est dit par Ayem, en français : la scène lui revient,
+      // sinon l'orbe garderait le visage du personnage du tour précédent.
+      activePersonaRef.current = null;
+      setActivePersona(null);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
-      setStatus(textMode ? "Écrivez votre question" : "Touchez la bulle pour parler");
+      setStatus(idleStatus(textModeRef.current));
+      setPresenting(null);
+      playEarcon("error");
     } finally {
+      request.done();
       setLoading(false);
       sendingRef.current = false;
     }
+  };
+
+  const pickTile = (tile: TileView) => {
+    unlockAudio();
+    void send(tile.prompt, { lang: tile.promptLang });
   };
 
   const confirmUssd = async (pin: string) => {
@@ -1039,12 +1300,24 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         );
       }
       if (!result.ok) throw new Error(result.error);
-      const receipt = `Opération confirmée (simulation) : ${pendingUssd.label} — ${formatXaf(result.data.amount)}. Réf. ${result.data.reference}.`;
-      setMessages((old) => [...old, { role: "assistant", text: receipt, mode: textMode ? "text" : "live" }]);
+      const amountText = formatXaf(result.data.amount);
+      const receipt = `Opération confirmée (simulation) : ${pendingUssd.label}, ${amountText}. Réf. ${result.data.reference}.`;
+      const inText = textModeRef.current;
+      setMessages((old) => [...old, { role: "assistant", text: receipt, mode: inText ? "text" : "live" }]);
+      const label = pendingUssd.label;
       setPendingUssd(null);
       setUssdOpen(false);
       notify("Opération simulée confirmée.");
+      setStatus(STATUS.operationDone);
+      playEarcon("understood");
+      // Confirmation orale en français, sans code PIN ni référence épelée. Pendant la
+      // conversation vocale continue, une voix du navigateur repartirait dans le micro :
+      // le reçu reste alors écrit.
+      if (!inText && !liveRef.current?.isActive) {
+        speakAyemFrench(spokenOperationConfirmation(label, amountText));
+      }
     } catch (cause) {
+      playEarcon("error");
       setUssdError(cause instanceof Error ? cause.message : "Validation impossible.");
     } finally {
       setUssdBusy(false);
@@ -1052,20 +1325,22 @@ export default function AssistantStage({ notify, onPersona }: Props) {
   };
 
   const sendVoiceBlob = async (blob: Blob) => {
-    if (loading || sendingRef.current) return;
+    if (!mountedRef.current || loading || sendingRef.current) return;
     sendingRef.current = true;
     stopAudio();
     setLoading(true);
-    setStatus("Je réfléchis…");
-    setMessages((old) => [...old, { role: "user", text: "🎤 Message vocal…", mode: "voice" }]);
+    setStatus(STATUS.thinking);
+    setMessages((old) => [...old, { role: "user", text: "Message vocal…", mode: "voice" }]);
+    const request = trackRequest();
     try {
       const form = new FormData();
       form.append("file", blob, "audio.webm");
       form.append("language", spokenLangRef.current);
-      if (conversationId) form.append("conversationId", conversationId);
+      if (conversationIdRef.current) form.append("conversationId", conversationIdRef.current);
       form.append("includeAudio", "true");
-      const response = await fetch("/api/voice", { method: "POST", body: form });
+      const response = await fetch("/api/voice", { method: "POST", body: form, signal: request.signal });
       const payload = await response.json();
+      if (!mountedRef.current) return;
       if (!response.ok) throw new Error(payload.error || "Voice indisponible.");
       if (payload.transcript) {
         setMessages((old) => {
@@ -1080,13 +1355,20 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       lastUserTextRef.current = payload.transcript || lastUserTextRef.current;
       applyReply(payload);
     } catch (error) {
+      if (!mountedRef.current) return;
       console.info("[voix] échec du tour vocal :", error);
       const err = toUserNotice(error);
+      // Un message d'erreur est dit par Ayem, en français : la scène lui revient,
+      // sinon l'orbe garderait le visage du personnage du tour précédent.
+      activePersonaRef.current = null;
+      setActivePersona(null);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
-      setStatus("Touchez la bulle pour parler");
+      setStatus(STATUS.idle);
       notify(err);
-      if (!textMode) playClip(AYEM_FALLBACK_CLIPS.repeat);  // jamais un échec muet
+      playEarcon("error");
+      if (!textModeRef.current) playClip(AYEM_FALLBACK_CLIPS.repeat); // jamais un échec muet
     } finally {
+      request.done();
       setLoading(false);
       sendingRef.current = false;
     }
@@ -1098,9 +1380,10 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     clearSilence();
     recognitionRef.current?.stop();
     setListening(false);
+    setCaption("");
     if (t) void send(t);
     else {
-      setStatus("Je n’ai pas saisi. Retouchez la bulle.");
+      setStatus(STATUS.notHeard);
       notify("Aucune parole détectée.");
     }
   };
@@ -1112,50 +1395,137 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     }, SILENCE_MS);
   };
 
+  const stopWhisperRec = () => {
+    clearSilence();
+    stopSilenceWatch();
+    if (mediaRecorderRef.current?.state === "recording") {
+      mediaRecorderRef.current.stop();
+    } else {
+      setListening(false);
+      stopRecording();
+    }
+  };
+
+  /**
+   * Fin de parole mesurée : niveau du micro toutes les 60 ms ; l'enregistrement
+   * s'arrête seul après environ 1,8 s de silence suivant une vraie parole. Sans
+   * analyse possible, le bouton « Envoyer » reste le moyen d'arrêter.
+   */
+  const startSilenceWatch = (stream: MediaStream) => {
+    stopSilenceWatch();
+    try {
+      const Ctor =
+        window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      const ctx = new Ctor();
+      // Créé après l'attente du signal d'écoute, donc hors du geste : sans reprise,
+      // certains navigateurs le laissent suspendu et le niveau reste à zéro.
+      if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const frame = new Float32Array(analyser.fftSize);
+      const detector = new EndOfSpeechDetector();
+      const timer = window.setInterval(() => {
+        analyser.getFloatTimeDomainData(frame);
+        const level = rmsLevel(frame);
+        setMicLevel(level);
+        const state = detector.push(level, performance.now());
+        if (state === "speaking") setStatus(STATUS.hearing);
+        if (state === "end") {
+          stopWhisperRec();
+        } else if (state === "no-speech") {
+          discardTakeRef.current = true;
+          stopWhisperRec();
+        }
+      }, 60);
+      silenceWatchStopRef.current = () => {
+        window.clearInterval(timer);
+        try {
+          source.disconnect();
+        } catch {
+          /* ignore */
+        }
+        void ctx.close().catch(() => undefined);
+        setMicLevel(0);
+      };
+    } catch {
+      /* analyse indisponible : le bouton Envoyer reste affiché */
+    }
+  };
+
   const startWhisperRec = async () => {
     if (loading || speaking) return;
     stopAudio();
+    if (!micApiAvailable()) {
+      // Navigateur sans accès programmatique au micro : dictée du navigateur.
+      setUseWhisper(false);
+      startBrowserVoice();
+      return;
+    }
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      // Refus du micro : la dictée du navigateur demanderait le même micro. Rien de plus à tenter.
+      const problem = micProblem(error);
+      if (problem) {
+        handleMicProblem(problem);
+        return;
+      }
+      notify("Micro inaccessible. Nous utilisons la reconnaissance vocale de votre navigateur.");
+      setUseWhisper(false);
+      startBrowserVoice();
+      return;
+    }
+    try {
       mediaStreamRef.current = stream;
       chunksRef.current = [];
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
+      discardTakeRef.current = false;
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
       const recorder = new MediaRecorder(stream, { mimeType: mime });
       mediaRecorderRef.current = recorder;
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       recorder.onstop = () => {
+        stopSilenceWatch();
         const blob = new Blob(chunksRef.current, { type: mime });
         chunksRef.current = [];
         mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
         setListening(false);
+        if (discardTakeRef.current) {
+          discardTakeRef.current = false;
+          if (!mountedRef.current) return;
+          // Passage au texte pendant la prise : la consigne du mode texte reste affichée.
+          setStatus(textModeRef.current ? STATUS.idleText : STATUS.notHeard);
+          return;
+        }
         if (blob.size > 800) void sendVoiceBlob(blob);
         else {
-          setStatus("Trop court. Retouchez la bulle.");
+          setStatus(STATUS.tooShort);
           notify("Enregistrement trop court.");
         }
       };
-      recorder.start();
+      setMicIssue(null);
+      setMicHelpOpen(false);
       setListening(true);
-      setStatus("Je vous écoute… touchez la bulle pour envoyer");
+      setStatus(STATUS.listeningTurn);
+      // Le signal d'écoute passe avant l'enregistrement : il n'est pas transcrit.
+      playEarcon("listen");
+      window.setTimeout(() => {
+        if (mediaRecorderRef.current !== recorder || recorder.state !== "inactive") return;
+        recorder.start();
+        startSilenceWatch(stream);
+      }, earconDurationMs("listen") + 40);
     } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
       notify("Micro inaccessible. Nous utilisons la reconnaissance vocale de votre navigateur.");
       setUseWhisper(false);
       startBrowserVoice();
-    }
-  };
-
-  const stopWhisperRec = () => {
-    clearSilence();
-    if (mediaRecorderRef.current?.state === "recording") {
-      mediaRecorderRef.current.stop();
-    } else {
-      setListening(false);
-      stopRecording();
     }
   };
 
@@ -1165,9 +1535,9 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       (window as typeof window & { SpeechRecognition?: new () => Recognition }).SpeechRecognition ||
       (window as typeof window & { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
     if (!BrowserRecognition) {
-      notify("Reconnaissance vocale indisponible — passez en mode texte.");
+      notify("Reconnaissance vocale indisponible : vous pouvez écrire votre question.");
       setTextMode(true);
-      setStatus("Écrivez votre question");
+      setStatus(STATUS.idleText);
       return;
     }
     stopAudio();
@@ -1190,18 +1560,21 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         transcriptBuf.current = `${transcriptBuf.current} ${finalChunk}`.trim();
       }
       if (transcriptBuf.current || interim) {
-        setStatus(
-          interim
-            ? `J’écoute… « ${interim.trim()} »`
-            : "J’écoute… pause 3 s ou Envoyer",
-        );
+        setStatus(STATUS.hearing);
+        setCaption(`Vous : ${(interim || transcriptBuf.current).trim().slice(0, 120)}`);
         armSilence();
       }
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setListening(false);
       clearSilence();
-      setStatus("Je n’ai pas saisi. Retouchez la bulle.");
+      setCaption("");
+      const problem = recognitionMicProblem(event?.error);
+      if (problem) {
+        handleMicProblem(problem);
+        return;
+      }
+      setStatus(STATUS.notHeard);
       notify("Dictée non reconnue.");
     };
     recognition.onend = () => {
@@ -1209,7 +1582,8 @@ export default function AssistantStage({ notify, onPersona }: Props) {
       clearSilence();
     };
     setListening(true);
-    setStatus("J’écoute… pause 3 s ou Envoyer");
+    setStatus(STATUS.listeningTurn);
+    playEarcon("listen");
     recognition.start();
   };
 
@@ -1218,13 +1592,37 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     else startBrowserVoice();
   };
 
+  /** « Réessayer » de l'aide micro : un geste de la personne, donc une demande d'accès légitime. */
+  const retryMic = () => {
+    unlockAudio();
+    setMicIssue(null);
+    setMicHelpOpen(false);
+    if (textMode) leaveTextMode();
+    if (voiceMode === "live") void startLive();
+    else startVoice();
+  };
+
   const onOrbTap = () => {
+    unlockAudio();
+    // Micro refusé : pas de nouvelle demande à chaque toucher (la boucle d'avant),
+    // mais l'aide et ce qui marche sans micro.
+    if (micIssue && !listening && !liveActive) {
+      if (speaking) {
+        stopAudio();
+        setStatus(STATUS.audioStopped);
+        return;
+      }
+      setMicHelpOpen(true);
+      setStatus(micStatus(micIssue));
+      return;
+    }
+
     if (textMode) {
-      setTextMode(false);
+      leaveTextMode();
       if (voiceMode === "live") {
         void startLive();
       } else {
-        setStatus("Touchez la bulle pour parler");
+        setStatus(STATUS.idle);
       }
       return;
     }
@@ -1232,7 +1630,7 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     if (voiceMode === "live") {
       if (liveActive) {
         void stopLive().then(() => {
-          setStatus("Live arrêté — touchez pour reprendre");
+          setStatus(STATUS.paused);
         });
       } else {
         void startLive();
@@ -1247,19 +1645,71 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     }
     if (speaking) {
       stopAudio();
-      setStatus("Audio arrêté · touchez pour parler");
+      setStatus(STATUS.audioStopped);
       return;
     }
     startVoice();
   };
 
-  const orbState = listening
-    ? "listening"
-    : loading
-      ? "thinking"
-      : speaking
-        ? "speaking"
-        : "idle";
+  // ------------------------------------------------- Choix du visage et de la langue
+  const chooseDisplayLanguage = (lang: DisplayLanguage) => {
+    unlockAudio();
+    setDisplayLang(lang);
+    setDisplayLangStored(lang);
+    writeDisplayLanguage(lang);
+    if (loading || sendingRef.current) return; // une réponse est déjà en route : le choix suffit
+    setPresenting(lang);
+    // Filet : en conversation continue, la fin de lecture n'est pas signalée ici.
+    if (presentingTimer.current) window.clearTimeout(presentingTimer.current);
+    presentingTimer.current = window.setTimeout(() => setPresenting(null), 9000);
+    if (lang === "fr") {
+      // Conversation continue ouverte : une voix du navigateur repartirait dans le micro
+      // et serait prise pour une parole de la personne. Le choix suffit alors.
+      if (liveRef.current?.isActive) {
+        setPresenting(null);
+        return;
+      }
+      // Aucun clip d'accueil enregistré : voix féminine française du navigateur (règle 4).
+      speakAyemFrench(AYEM_WELCOME_FR, () => setPresenting(null));
+      return;
+    }
+    // OBIANG, MOUSSAVOU et IGONDJO : leur présentation ENREGISTRÉE, servie par l'API sur la
+    // salutation (jamais de synthèse quand le fichier existe).
+    void send(PRESENTATION_PROMPTS[lang], { lang: nativeLangAttr(lang), forceAudio: true });
+  };
+
+  /** Toucher un visage en attente : ce personnage prend la parole aussitôt (présentation
+   *  enregistrée pour OBIANG, MOUSSAVOU et IGONDJO ; accueil d'Ayem en français). Le choix
+   *  vaut aussi préférence d'affichage. Une seule façon de choisir : pas d'écran à part. */
+  const choosePersona = (id: StageId) => {
+    if (id === "ayem") {
+      backToAyem();
+      // Choix explicite d'Ayem : la prise suivante part avec l'indice français.
+      spokenLangRef.current = "fr";
+    }
+    chooseDisplayLanguage(STAGE_DISPLAY[id]);
+  };
+
+  const toggleView = () => {
+    const next: ViewMode = viewMode === "simple" ? "full" : "simple";
+    setViewMode(next);
+    writeViewMode(next);
+    if (next === "simple" && textMode) {
+      leaveTextMode();
+      setStatus(STATUS.idle);
+    }
+  };
+
+  const orbState = listening ? "listening" : loading ? "thinking" : speaking ? "speaking" : "idle";
+
+  const orbLabel = (() => {
+    const name = personaName(activePersona);
+    if (micIssue && !listening && !liveActive) return "Aide pour réautoriser le micro";
+    if (voiceMode === "live") return liveActive ? "Mettre la conversation en pause" : `Parler à ${name}`;
+    if (speaking) return "Arrêter la lecture";
+    if (listening) return "Envoyer mon message";
+    return `Parler à ${name}`;
+  })();
 
   const chatStart = textMode ? 0 : Math.max(0, messages.length - 8);
   const visibleMessages = messages.slice(chatStart);
@@ -1272,17 +1722,21 @@ export default function AssistantStage({ notify, onPersona }: Props) {
 
   const clearChat = () => {
     setMessages([]);
-    setConversationId(undefined);
+    backToAyem();
+    spokenLangRef.current = "fr";
+    setDetectedLang("");
+    rememberConversation(undefined);
     setFeedback({});
     setPendingEscalate(null);
-    setQuickReplies(SUGGESTIONS);
-    setChatMenuOpen(false);
+    setQuickReplies([]);
+    closeMenu();
     notify("Conversation effacée.");
   };
 
   const sendFeedback = (index: number, value: "up" | "down") => {
     setFeedback((prev) => ({ ...prev, [index]: value }));
-    notify(value === "up" ? "Merci pour votre retour positif." : "Merci — nous améliorerons cette réponse.");
+    // Avis noté sur cet écran seulement : aucune promesse de suite.
+    notify("Merci pour votre avis.");
   };
 
   useEffect(() => {
@@ -1313,12 +1767,14 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     return () => window.clearTimeout(t);
   }, [textMode]);
 
+  const showComposer = textMode || Boolean(micIssue);
+
   useEffect(() => {
     const el = composerRef.current;
-    if (!el || !textMode) return;
+    if (!el || !showComposer) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(180, Math.max(44, el.scrollHeight))}px`;
-  }, [message, textMode]);
+  }, [message, showComposer]);
 
   useEffect(() => {
     if (!textMode) {
@@ -1339,10 +1795,35 @@ export default function AssistantStage({ notify, onPersona }: Props) {
     };
   }, [textMode, message]);
 
+  // Tuiles : affichage simple du client, ou micro inaccessible (elles marchent sans micro).
+  const showTiles = canSimple && (simple || Boolean(micIssue));
+  const greet = greeting(displayLang, new Date().getHours(), userName);
+  const chips = chipsFor({ hasMessages: messages.length > 0, display: displayLang, quickReplies });
+
   return (
     <div
-      className={`assist-stage ${textMode ? "assist-stage--text" : "assist-stage--live"}${liveActive ? " assist-stage--active" : ""}`}
+      className={`assist-stage ${textMode ? "assist-stage--text" : "assist-stage--live"}${liveActive ? " assist-stage--active" : ""}${simple ? " assist-stage--simple" : ""}`}
+      data-persona={activePersona?.id || "ayem"}
+      data-state={orbState}
     >
+      {/* Teinte d'ambiance : elle suit, en fondu lent, le personnage qui parle. */}
+      <span className="assist-ambient" aria-hidden />
+      {canSimple && (
+        <div className="assist-controls">
+          <button type="button" className="assist-control" aria-pressed={simple} onClick={toggleView} aria-label="Affichage simple">
+            <LayoutGrid size={18} aria-hidden /> <span className="assist-control-label">Affichage simple</span>
+          </button>
+        </div>
+      )}
+
+      {canSimple && (
+        /* Accueil à la gabonaise : salutation dans la langue choisie, puis le prénom. */
+        <div className="assist-greeting" key={`greet-${displayLang}`}>
+          {greet.native && <p className="assist-greeting-native">{greet.native} !</p>}
+          <h2 className="assist-greeting-title">{greet.title}</h2>
+        </div>
+      )}
+
       <div className="assist-hero">
         <div className="assist-hero-core">
           <div
@@ -1351,24 +1832,11 @@ export default function AssistantStage({ notify, onPersona }: Props) {
             style={{ ["--assist-level" as string]: liveActive || listening ? micLevel.toFixed(3) : "0" }}
           >
             <span className="assist-orb-halo" aria-hidden />
-            <PersonaPeers active={activePersona} />
+            {/* Un anneau de lumière, une seule fois, à chaque changement de voix. */}
+            <span className="assist-orb-flash" key={`flash-${activePersona?.id || "ayem"}`} aria-hidden />
+            <PersonaPeers active={activePersona} onSelect={choosePersona} />
             <span className="assist-orb-ring" aria-hidden />
-            <button
-              type="button"
-              className={`assist-orb moov-orb ${orbState}`}
-              onClick={onOrbTap}
-              aria-label={
-                voiceMode === "live"
-                  ? liveActive
-                    ? "Arrêter la conversation Live"
-                    : "Démarrer la conversation Live"
-                  : speaking
-                    ? "Arrêter l’audio"
-                    : listening
-                      ? "Envoyer la dictée"
-                      : `Parler à ${personaName(activePersona)}`
-              }
-            >
+            <button type="button" className={`assist-orb moov-orb ${orbState}`} onClick={onOrbTap} aria-label={orbLabel}>
               <PersonaFaces active={activePersona} size={210} />
               <span className="assist-orb-veil" aria-hidden />
               <span className="assist-eq" aria-hidden>
@@ -1386,27 +1854,38 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
               <span className="ahyeme-name" key={activePersona?.id || "ayem"}>{personaName(activePersona)}</span>
-              <span className="ahyeme-tag">
-                {activePersona ? `Vous répond en ${activePersona.label} · Moov Money` : "Assistante virtuelle · Moov Money"}
-              </span>
             </p>
-            <p className="assist-status" key={status}>
+            {badge && (
+              <p className="assist-role-badge">
+                <UserCog size={16} aria-hidden /> {badge}
+              </p>
+            )}
+            {/* Région annoncée : une phrase simple, jamais tronquée. */}
+            {/* L'état et l'action ne font qu'un : le bouton dit ce qui se passe et ce
+                qu'un toucher va faire. La région annoncée reste à part, pour les lecteurs d'écran. */}
+            <button type="button" className="assist-cta" onClick={onOrbTap} aria-label={orbLabel}>
+              <span className="assist-cta-icon" aria-hidden>
+                {listening || liveActive || speaking ? <Square size={14} fill="currentColor" /> : textMode ? <Keyboard size={18} /> : <Mic size={18} />}
+              </span>
+              <span className="assist-status-text" key={status}>{status}</span>
+            </button>
+            <p className="assist-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
               {status}
             </p>
+            {sessionExpired && (
+              <p className="assist-session-expired">
+                <a href="/auth?next=/assistant">Me reconnecter</a>
+              </p>
+            )}
+            {caption && <p className="assist-caption">{caption}</p>}
             {/* Le personnage dit déjà la langue ; le badge ne reste que pour les
-                langues reconnues sans personnage (ikota, myènè). */}
+                langues reconnues sans personnage (ikota). */}
             {detectedLang && !activePersona && (
               <p className="assist-lang-badge" key={detectedLang}>
                 <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
               </p>
             )}
-            {liveActive && (
-              <p className="assist-sub">
-                <Radio size={14} style={{ display: "inline", verticalAlign: "-2px" }} /> Live · micro{" "}
-                {Math.round(micLevel * 100)} %
-              </p>
-            )}
-            {liveActive && (
+            {(liveActive || listening) && (
               <div className="assist-level" aria-hidden>
                 <div style={{ width: `${Math.min(100, Math.round(micLevel * 100))}%` }} />
               </div>
@@ -1415,102 +1894,120 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         </div>
       </div>
 
-      <div className="assist-toolbar" role="toolbar" aria-label="Mode de saisie">
-        <div className="assist-mode-switch" role="group" aria-label="Vocal ou texte">
+      {!simple && (
+        <div className="assist-toolbar" role="toolbar" aria-label="Mode de saisie">
+          <div className="assist-mode-switch" role="group" aria-label="Vocal ou texte">
+            <button
+              type="button"
+              className={!textMode ? "active" : ""}
+              aria-pressed={!textMode}
+              onClick={() => {
+                leaveTextMode();
+                setChatMenuOpen(false);
+                if (voiceMode === "live" && !liveActive && !micIssue) void startLive();
+                else setStatus(micIssue ? micStatus(micIssue) : liveActive ? STATUS.listening : STATUS.idle);
+              }}
+            >
+              <Mic size={16} aria-hidden /> Vocal
+            </button>
+            <button
+              type="button"
+              className={textMode ? "active" : ""}
+              aria-pressed={textMode}
+              onClick={() => {
+                recognitionRef.current?.stop();
+                // Passage au texte : la prise vocale en cours est abandonnée, pas envoyée.
+                discardTakeRef.current = true;
+                textModeRef.current = true;
+                stopRecording();
+                clearSilence();
+                setListening(false);
+                void stopLive();
+                setTextMode(true);
+                setStatus(STATUS.idleText);
+              }}
+            >
+              <Keyboard size={16} aria-hidden /> Texte
+            </button>
+          </div>
+          {canSimple && (
+            <button type="button" className="assist-tool-btn assist-tool-btn--label" onClick={askAdvisor} disabled={advisorBusy}>
+              <Headphones size={16} aria-hidden /> Conseiller
+            </button>
+          )}
           <button
+            ref={menuTriggerRef}
             type="button"
-            className={!textMode ? "active" : ""}
-            onClick={() => {
-              setTextMode(false);
-              setChatMenuOpen(false);
-              if (voiceMode === "live" && !liveActive) void startLive();
-              else
-                setStatus(
-                  liveActive
-                    ? "Live — parlez librement"
-                    : voiceMode === "live"
-                      ? "Touchez la bulle pour démarrer la conversation"
-                      : "Mode tour — touchez la bulle pour parler",
-                );
-            }}
+            id="assist-menu-trigger"
+            className={`assist-tool-btn ${chatMenuOpen ? "active" : ""}`}
+            onClick={() => setChatMenuOpen((v) => !v)}
+            aria-expanded={chatMenuOpen}
+            aria-haspopup="menu"
+            aria-controls="assist-chat-menu"
+            aria-label="Options de la conversation"
           >
-            <Mic size={16} /> Vocal
+            <MoreHorizontal size={16} aria-hidden />
           </button>
-          <button
-            type="button"
-            className={textMode ? "active" : ""}
-            onClick={() => {
-              recognitionRef.current?.stop();
-              stopRecording();
-              clearSilence();
-              setListening(false);
-              void stopLive();
-              setTextMode(true);
-              setStatus("Écrivez votre question");
-            }}
-          >
-            <Keyboard size={16} /> Texte
-          </button>
+          {(speaking || liveActive) && (
+            <button
+              type="button"
+              className="assist-tool-btn active"
+              onClick={() => {
+                if (liveActive) void stopLive().then(() => setStatus(STATUS.paused));
+                else stopAudio();
+              }}
+              aria-label="Arrêter"
+            >
+              <Square size={14} fill="currentColor" aria-hidden />
+            </button>
+          )}
         </div>
-        <button
-          type="button"
-          className={`assist-tool-btn ${chatMenuOpen ? "active" : ""}`}
-          onClick={() => setChatMenuOpen((v) => !v)}
-          aria-expanded={chatMenuOpen}
-          aria-label="Options du chat"
-        >
-          <MoreHorizontal size={16} />
-        </button>
-        {(speaking || liveActive) && (
-          <button
-            type="button"
-            className="assist-tool-btn active"
-            onClick={() => {
-              if (liveActive) void stopLive().then(() => setStatus("Live arrêté"));
-              else stopAudio();
-            }}
-            aria-label="Stop"
-          >
-            <Square size={14} fill="currentColor" />
-          </button>
-        )}
-      </div>
+      )}
 
-      {chatMenuOpen && (
-        <div className="assist-chat-menu" role="menu">
+      {chatMenuOpen && !simple && (
+        <div
+          ref={menuRef}
+          id="assist-chat-menu"
+          className="assist-chat-menu"
+          role="menu"
+          aria-labelledby="assist-menu-trigger"
+          onKeyDown={(event) => onMenuKeyDown(event, () => closeMenu())}
+        >
           <button
             type="button"
             role="menuitem"
             onClick={() => {
-              setChatMenuOpen(false);
+              closeMenu(false);
               setHistoryOpen(true);
               void loadHistory();
             }}
           >
-            <History size={16} /> Historique des conversations
+            <History size={16} aria-hidden /> Historique des conversations
           </button>
           <button type="button" role="menuitem" onClick={clearChat}>
-            <Trash2 size={16} /> Effacer la conversation
+            <Trash2 size={16} aria-hidden /> Effacer la conversation
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setChatMenuOpen(false);
-              void requestAgent("Demande manuelle");
-            }}
-          >
-            <Headphones size={16} /> Parler à un agent
-          </button>
+          {canEscalate && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeMenu();
+                void requestAgent(DEFAULT_ESCALATE_MOTIVE);
+              }}
+            >
+              <Headphones size={16} aria-hidden /> Parler à un conseiller
+            </button>
+          )}
         </div>
       )}
 
       {historyOpen && (
-        <div className="assist-history" role="dialog" aria-label="Historique">
+        <div ref={historyRef} className="assist-history" role="dialog" aria-labelledby="assist-history-title">
           <div className="assist-history-head">
-            <strong>Historique</strong>
-            <button type="button" onClick={() => setHistoryOpen(false)} aria-label="Fermer">
-              <X size={16} />
+            <strong id="assist-history-title">Historique</strong>
+            <button type="button" onClick={closeHistory} aria-label="Fermer l’historique">
+              <X size={18} aria-hidden />
             </button>
           </div>
           {historyItems.length === 0 ? (
@@ -1530,15 +2027,25 @@ export default function AssistantStage({ notify, onPersona }: Props) {
         </div>
       )}
 
-      {pendingEscalate && (
+      {micIssue && micHelpOpen && (
+        <MicHelp
+          problem={micIssue}
+          advisorBusy={advisorBusy}
+          onRetry={retryMic}
+          onAdvisor={canEscalate ? askAdvisor : undefined}
+          onClose={() => setMicHelpOpen(false)}
+        />
+      )}
+
+      {pendingEscalate && canEscalate && (
         <div className="assist-escalate">
           <p>
             Un conseiller peut prendre le relais
             {pendingEscalate.reason ? ` (${pendingEscalate.reason})` : ""}.
           </p>
           <div className="assist-escalate-actions">
-            <button type="button" className="primary" onClick={() => void requestAgent()}>
-              <Headphones size={16} /> Parler à un agent
+            <button type="button" className="primary" onClick={() => void requestAgent()} disabled={advisorBusy}>
+              <Headphones size={16} aria-hidden /> Parler à un conseiller
             </button>
             <button type="button" className="secondary" onClick={() => setPendingEscalate(null)}>
               Continuer avec Ayem
@@ -1566,90 +2073,93 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           className="assist-send"
           onClick={() => (useWhisper ? stopWhisperRec() : flushVoice())}
         >
-          <Send size={16} /> Envoyer
+          <Send size={18} aria-hidden /> Envoyer
         </button>
       )}
 
-      <div className="assist-chat" aria-live="polite">
-        {messages.length === 0 && (
-          <div className="assist-row assistant">
-            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
-            <div className="ai-bubble">
-              Bonjour. Je suis Ayem, l’assistante Moov Money.
-              Je vous aide sur votre identité et Moov Money : solde, envois, retraits
-              et factures (démo). Confirmation uniquement via *555#, jamais de code PIN ici.
-              Je vous réponds en français ou en anglais ; OBIANG prend le relais en fang
-              et MOUSSAVOU en yipunu.
-            </div>
-          </div>
-        )}
+      <div
+        className={`assist-chat${messages.length === 0 && !loading ? " assist-chat--empty" : ""}`}
+        aria-live="polite"
+        aria-relevant="additions"
+      >
         {visibleMessages.map((m, offset) => {
           const absoluteIndex = chatStart + offset;
           return (
-            <div key={`${m.role}-${absoluteIndex}`} className={`assist-row ${m.role}`}>
+            <div
+              key={`${m.role}-${absoluteIndex}`}
+              className={`assist-row ${m.role}`}
+              data-persona={m.role === "assistant" ? m.persona?.id || "ayem" : undefined}
+            >
               {m.role === "assistant" && <PersonaAvatar persona={m.persona} size={30} className="assist-row-avatar" />}
               <div className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
-              <p className="assist-bubble-text">{m.text}</p>
-              {!!m.cards?.length && (
-                <div className={`assist-cards ${m.cards.some((c) => c.type === "offer") ? "carousel" : ""}`}>
-                  {m.cards.map((card, ci) => (
+                <p className="assist-bubble-text" lang={m.lang}>
+                  {m.text}
+                </p>
+                {!!m.cards?.length && (
+                  <div className={`assist-cards ${m.cards.some((c) => c.type === "offer") ? "carousel" : ""}`}>
+                    {m.cards.map((card, ci) => (
                       <article key={`${card.id || card.title}-${ci}`} className={`assist-card color-${card.color || "orange"}`}>
-                      <h4>{card.title}</h4>
-                      <p>{card.text}</p>
-                      {(card.price || card.meta) && <small>{card.price || card.meta}</small>}
-                      {card.type === "money" && pendingUssd && (
-                        <button type="button" className="assist-escalate-inline" onClick={() => setUssdOpen(true)}>
-                          Confirmer *555#
-                        </button>
-                      )}
-                    </article>
-                  ))}
-                </div>
-              )}
-              {m.escalate && (
-                <button type="button" className="assist-escalate-inline" onClick={() => void requestAgent(m.escalateReason)}>
-                  <Headphones size={14} /> Parler à un agent
-                </button>
-              )}
-              {!!m.sources?.length && (
-                <details className="assist-sources">
-                  <summary>Sources Moov ({m.sources.length})</summary>
-                  <ul>
-                    {m.sources.slice(0, 5).map((s, si) => (
-                      <li key={`${s.title || "src"}-${si}`}>
-                        {s.source_url ? (
-                          <a href={s.source_url} target="_blank" rel="noreferrer">
-                            {s.title || s.source_url}
-                          </a>
-                        ) : (
-                          <span>{s.title || "Documentation Moov"}</span>
+                        <h4>{card.title}</h4>
+                        <p>{card.text}</p>
+                        {(card.price || card.meta) && <small>{card.price || card.meta}</small>}
+                        {card.type === "money" && pendingUssd && (
+                          <button type="button" className="assist-escalate-inline" onClick={() => setUssdOpen(true)}>
+                            Confirmer *555#
+                          </button>
                         )}
-                        {(s.layer || s.source_type) && (
-                          <small> · {s.layer || s.source_type}</small>
-                        )}
-                      </li>
+                      </article>
                     ))}
-                  </ul>
-                </details>
-              )}
-              {m.role === "assistant" && absoluteIndex === lastAssistantIdx && (
-                <div className="assist-feedback" role="group" aria-label="Votre avis">
+                  </div>
+                )}
+                {m.escalate && canEscalate && (
                   <button
                     type="button"
-                    className={feedback[absoluteIndex] === "up" ? "on" : ""}
-                    aria-label="Réponse utile"
-                    onClick={() => sendFeedback(absoluteIndex, "up")}
+                    className="assist-escalate-inline"
+                    onClick={() => void requestAgent(m.escalateReason)}
+                    disabled={advisorBusy}
                   >
-                    <ThumbsUp size={14} />
+                    <Headphones size={14} aria-hidden /> Parler à un conseiller
                   </button>
-                  <button
-                    type="button"
-                    className={feedback[absoluteIndex] === "down" ? "on" : ""}
-                    aria-label="Réponse à améliorer"
-                    onClick={() => sendFeedback(absoluteIndex, "down")}
-                  >
-                    <ThumbsDown size={14} />
-                  </button>
+                )}
+                {!!m.sources?.length && (
+                  <details className="assist-sources">
+                    <summary>Sources Moov ({m.sources.length})</summary>
+                    <ul>
+                      {m.sources.slice(0, 5).map((s, si) => (
+                        <li key={`${s.title || "src"}-${si}`}>
+                          {s.source_url ? (
+                            <a href={s.source_url} target="_blank" rel="noreferrer">
+                              {s.title || s.source_url}
+                            </a>
+                          ) : (
+                            <span>{s.title || "Documentation Moov"}</span>
+                          )}
+                          {(s.layer || s.source_type) && <small> · {s.layer || s.source_type}</small>}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {m.role === "assistant" && absoluteIndex === lastAssistantIdx && !simple && (
+                  <div className="assist-feedback" role="group" aria-label="Votre avis">
+                    <button
+                      type="button"
+                      className={feedback[absoluteIndex] === "up" ? "on" : ""}
+                      aria-pressed={feedback[absoluteIndex] === "up"}
+                      aria-label="Réponse utile"
+                      onClick={() => sendFeedback(absoluteIndex, "up")}
+                    >
+                      <ThumbsUp size={16} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className={feedback[absoluteIndex] === "down" ? "on" : ""}
+                      aria-pressed={feedback[absoluteIndex] === "down"}
+                      aria-label="Réponse à améliorer"
+                      onClick={() => sendFeedback(absoluteIndex, "down")}
+                    >
+                      <ThumbsDown size={16} aria-hidden />
+                    </button>
                   </div>
                 )}
               </div>
@@ -1657,36 +2167,58 @@ export default function AssistantStage({ notify, onPersona }: Props) {
           );
         })}
         {loading && (
-          <div className="assist-row assistant">
-            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
+          /* Tant que la réponse n'est pas là, on ne sait pas encore qui la portera :
+             Ayem, l'hôtesse, fait patienter sans nommer d'avance le personnage du
+             tour précédent (une question en français après OBIANG reviendrait à Ayem). */
+          <div className="assist-row assistant" data-persona="ayem">
+            <PersonaAvatar persona={null} size={30} className="assist-row-avatar" />
             <div className="ai-bubble typing">
               <i />
               <i />
               <i />
-              <span>{personaName(activePersona)} réfléchit…</span>
+              <span>Un instant…</span>
             </div>
           </div>
         )}
         <div ref={chatEnd} />
       </div>
 
-      <div className="assist-dock" ref={dockRef}>
-        <div className="suggestions">
-          {(messages.length === 0
-            ? [...SUGGESTIONS_FANG, ...SUGGESTIONS.filter((s) => !SUGGESTIONS_FANG.includes(s))]
-            : detectedLang === "fang" && !quickReplies.length
-              ? SUGGESTIONS_FANG
-              : quickReplies.length
-                ? quickReplies
-                : SUGGESTIONS
-          ).map((x) => (
-            <button key={x} type="button" onClick={() => void send(x)}>
-              {x}
-            </button>
-          ))}
-        </div>
+      {canSimple && simple && (
+        <button type="button" className="assist-advisor" onClick={askAdvisor} disabled={advisorBusy}>
+          <Headphones size={26} aria-hidden />
+          <span>{advisorBusy ? "Ouverture du dossier…" : "Parler à un conseiller"}</span>
+        </button>
+      )}
 
-        {textMode && (
+      {showTiles && (
+        <section className="assist-help" aria-label="Je peux vous aider pour">
+          <SimpleTiles tiles={tilesFor(displayLang)} disabled={loading} onPick={pickTile} />
+        </section>
+      )}
+
+      <div className="assist-dock" ref={dockRef}>
+        {!simple && (
+          <div className="suggestions" role="group" aria-label="Suggestions">
+            {/* Trois suggestions au plus : l'essentiel, pas un catalogue. */}
+            {chips.slice(0, 3).map((chip, index) => (
+              <button
+                key={`${index}-${chip.prompt}`}
+                type="button"
+                lang={chip.lang}
+                title={chip.label}
+                style={{ ["--i" as string]: index }}
+                onClick={() => {
+                  unlockAudio();
+                  void send(chip.prompt, { lang: chip.lang });
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {showComposer && (
           <div className="composer assist-composer">
             <textarea
               ref={composerRef}
@@ -1700,7 +2232,9 @@ export default function AssistantStage({ notify, onPersona }: Props) {
               spellCheck
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                // Entrée envoie ; Maj+Entrée va à la ligne ; pendant une composition
+                // (clavier à accents, saisie prédictive), Entrée valide la composition.
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   void send();
                 }
@@ -1708,13 +2242,12 @@ export default function AssistantStage({ notify, onPersona }: Props) {
               placeholder={`Écrivez à ${personaName(activePersona)}…`}
             />
             <button type="button" aria-label="Envoyer" disabled={loading || !message.trim()} onClick={() => void send()}>
-              <Send size={18} />
+              <Send size={18} aria-hidden />
             </button>
           </div>
         )}
       </div>
 
-      <p className="assist-cdc">POC Kimba Connect · CDC-MM-BOT-2026-03</p>
     </div>
   );
 }

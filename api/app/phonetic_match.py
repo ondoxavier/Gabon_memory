@@ -125,7 +125,11 @@ def _french_forms() -> list[str]:
                             out.append(_phonetic_line(q))
                 except (OSError, ValueError):
                     pass
-    for path in (API_DIR / "knowledge" / "test_fang.json", API_DIR / "knowledge" / "test_punu.json"):
+    for path in (
+        API_DIR / "knowledge" / "test_fang.json",
+        API_DIR / "knowledge" / "test_punu.json",
+        API_DIR / "knowledge" / "test_myene.json",
+    ):
         try:
             for case in json.loads(path.read_text(encoding="utf-8")):
                 q = str(case.get("question_fr") or "").strip()
