@@ -126,6 +126,14 @@ def offline(monkeypatch):
         return _wav(), "audio/wav", FEMALE_ENGINE
 
     monkeypatch.setattr(voice, "synthesize_speech", fake_tts)
+
+    def fake_value(text, persona_id):
+        # Valeur recollée dans une prise : voix d'homme du personnage (marquée comme
+        # « préconstruite » pour les contrôles qui n'autorisent que les valeurs).
+        calls.append((text, "fr", True))
+        return _wav(), "audio/wav", f"male_value_{persona_id}"
+
+    monkeypatch.setattr(voice, "synthesize_persona_value", fake_value)
     monkeypatch.setattr(voice, "gemini_configured", lambda: True)
     monkeypatch.setattr(audio_faq, "enabled", lambda: False)
     monkeypatch.setattr(text_faq, "enabled", lambda: False)
@@ -182,6 +190,8 @@ def test_balance_answer_keeps_its_file_without_balance_or_voice(monkeypatch):
     _assert_obiang(out.persona, out.tts_engine, "solde inconnu")
     assert out.tts_engine.endswith("+valeur_muette")
     monkeypatch.setattr(voice, "synthesize_speech", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
+    monkeypatch.setattr(voice, "synthesize_persona_value", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
+    canned_audio._SPOKEN_CACHE.clear()
     out = compose_chat(question, conversation_id=None, user_id="ci", language_hint="auto", include_audio=True, balance=12500)
     _assert_obiang(out.persona, out.tts_engine, "valeur imprononçable")
     assert "12 500" in out.message

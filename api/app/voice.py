@@ -483,6 +483,101 @@ def ayem_prebuilt_voice(language: str) -> str:
     return female_voice(_env("GEMINI_TTS_VOICE_FR"), "Aoede")
 
 
+# Voix préconstruites Gemini masculines (documentation Google). Elles ne servent
+# qu'aux valeurs recollées dans un enregistrement d'OBIANG ou de MOUSSAVOU : un
+# montant prononcé par une voix de femme au milieu de la prise d'un homme rompt
+# le personnage. Jamais pour AYEM (règle voix 4).
+MALE_PREBUILT_VOICES = frozenset({
+    "Puck", "Charon", "Fenrir", "Orus", "Enceladus", "Iapetus", "Umbriel", "Algieba",
+    "Algenib", "Rasalgethi", "Alnilam", "Schedar", "Achird", "Zubenelgenubi",
+    "Sadachbia", "Sadaltager",
+})
+MALE_XAI_VOICES = frozenset({"Leo", "Rex"})
+
+# Personnage → (variable de réglage, voix Gemini par défaut, variable xAI, profil lu
+# par le modèle dans les notes de direction, jamais prononcé).
+_PERSONA_VALUE_VOICES: dict[str, tuple[str, str, str, str]] = {
+    "obiang": (
+        "OBIANG_VALUE_VOICE", "Charon", "OBIANG_VALUE_XAI_VOICE",
+        "OBIANG, Moov Money advisor, Gabonese man in his forties, warm low voice, "
+        "calm and assured, natural Central African French accent",
+    ),
+    "moussavou": (
+        "MOUSSAVOU_VALUE_VOICE", "Iapetus", "MOUSSAVOU_VALUE_XAI_VOICE",
+        "MOUSSAVOU, Moov Money advisor, young Gabonese man, clear friendly voice, "
+        "natural Central African French accent",
+    ),
+}
+
+
+def persona_value_voice(persona_id: str) -> str:
+    """Voix Gemini masculine du personnage ; une voix configurée non masculine est refusée."""
+    env_name, default, _xai, _profile = _PERSONA_VALUE_VOICES[persona_id]
+    name = _env(env_name).strip()
+    if name and name not in MALE_PREBUILT_VOICES:
+        logger.warning("Voix « %s » refusée pour %s : voix masculine attendue", name, persona_id)
+        name = ""
+    return name or default
+
+
+def synthesize_persona_value(text: str, persona_id: str) -> tuple[bytes, str, str]:
+    """Prononce une valeur (montant en toutes lettres, en français) avec une voix
+    d'homme proche du personnage qui porte l'enregistrement.
+
+    Aucune bascule vers une voix féminine : si aucune voix masculine n'est
+    disponible, l'appelant laisse un court silence et la valeur reste écrite.
+    """
+    if persona_id not in _PERSONA_VALUE_VOICES:
+        raise ValueError(f"personnage sans voix de valeur : {persona_id}")
+    _env_name, _default, xai_env, profile = _PERSONA_VALUE_VOICES[persona_id]
+    spoken = for_tts(text, "fr")
+    errors: list[str] = []
+    if gemini_configured() and not _voice_cooling(f"value_{persona_id}"):
+        prompt = (
+            f"# AUDIO PROFILE: {profile}.\n"
+            "## STYLE: French figures said in the middle of an ongoing sentence: same steady pace, "
+            "no pause before or after, no final falling intonation. Do not add or rephrase anything.\n"
+            "#### TRANSCRIPT\n"
+            f"{spoken}"
+        )
+        model = _env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
+        models = candidate_models("GEMINI_TTS_MODEL", "GEMINI_TTS_MODELS", model, fallbacks=FALLBACK_TTS_MODELS)
+        try:
+            wav = _prebuilt_wav(prompt, persona_value_voice(persona_id), models)
+            if _wav_seconds(wav) > _max_spoken_seconds(spoken):
+                wav = _prebuilt_wav(spoken, persona_value_voice(persona_id), models)
+            return wav, "audio/wav", "gemini_male_value"
+        except Exception as exc:  # noqa: BLE001
+            _cool_voice(f"value_{persona_id}", float(_env("TTS_VOICE_COOLDOWN_SECONDS", "300")))
+            errors.append(f"Gemini : {safe(exc)[:100]}")
+    from app.live_realtime import _xai_key
+
+    key = _xai_key()
+    if key and not _voice_cooling("xai_male"):
+        voice = _env(xai_env, "Leo").strip()
+        if voice not in MALE_XAI_VOICES:
+            voice = "Leo"
+        try:
+            with httpx.Client(**httpx_client_kwargs(timeout=25.0)) as client:
+                res = client.post(
+                    "https://api.x.ai/v1/tts",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={
+                        "text": spoken,
+                        "voice_id": voice,
+                        "language": "fr",
+                        "output_format": {"codec": "wav", "sample_rate": 24000},
+                    },
+                )
+            if res.status_code >= 400:
+                raise RuntimeError(f"xAI TTS HTTP {res.status_code}")
+            return _wav_from_stream(res.content), "audio/wav", "xai_male_value"
+        except Exception as exc:  # noqa: BLE001
+            _cool_voice("xai_male", float(_env("TTS_VOICE_COOLDOWN_SECONDS", "300")))
+            errors.append(f"xAI : {safe(exc)[:100]}")
+    raise RuntimeError("aucune voix masculine disponible" + (f" ({' ; '.join(errors)})" if errors else ""))
+
+
 def ayem_voice_fr() -> str:
     """Description de la voix française d'Ayem (surchargée par `AYEM_VOICE_FR`)."""
     return _env("AYEM_VOICE_FR", AYEM_VOICE_FR_DEFAULT)

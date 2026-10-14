@@ -8,8 +8,11 @@ pour une FAQ qui possède un WAV, l'API renvoie ce WAV au lieu de synthétiser.
 Réponses à variables (`{solde}`, `{adresse}`…) : le texte natif porte la variable
 et la colonne `decoupage` indique, en secondes, la plage du WAV qu'elle occupe
 (`solde=0.95-1.30`). À la lecture, cette plage est retirée, la valeur du moment
-est prononcée par la voix d'Ayem (montants en français, règle keep_fr) et le
-tout est recollé : enregistrement avant + valeur + enregistrement après.
+est prononcée en français (règle keep_fr) par une voix d'homme proche du
+personnage qui porte la prise (OBIANG en fang, MOUSSAVOU en yipunu), à un niveau
+sonore aligné sur l'enregistrement, et le tout est recollé : enregistrement avant
++ valeur + enregistrement après. Sans voix masculine disponible, la valeur devient
+un court silence : jamais une voix de femme au milieu de la prise d'un homme.
 
 Réglages :
 - `FANG_RECORDED_AUDIO=0` désactive la lecture (retour au TTS) ;
@@ -319,20 +322,52 @@ def decode_audio(data: bytes, mime: str) -> tuple[array.array, int]:
 _SPOKEN_CACHE: dict[str, tuple[bytes, str]] = {}
 _SPOKEN_CACHE_MAX = 64
 
+# Langue de la prise → personnage dont la voix d'homme prononce la valeur.
+_VALUE_SPEAKER = {"fang": "obiang", "punu": "moussavou"}
+
+
+def value_speaker_for(language: str) -> Speaker:
+    """Voix qui prononce la valeur dans une prise de cette langue, mise en cache :
+    le même solde redit plusieurs fois ne coûte qu'un appel."""
+    persona_id = _VALUE_SPEAKER.get((language or "").lower(), "obiang")
+
+    def speak(text: str) -> tuple[bytes, str]:
+        key = f"{persona_id}:{text}"
+        cached = _SPOKEN_CACHE.get(key)
+        if cached is not None:
+            return cached
+        from app.voice import synthesize_persona_value
+
+        audio, mime, _engine = synthesize_persona_value(text, persona_id)
+        if len(_SPOKEN_CACHE) >= _SPOKEN_CACHE_MAX:
+            _SPOKEN_CACHE.pop(next(iter(_SPOKEN_CACHE)))
+        _SPOKEN_CACHE[key] = (audio, mime)
+        return audio, mime
+
+    return speak
+
 
 def _default_speak(text: str) -> tuple[bytes, str]:
-    """Valeur prononcée (synthèse Gemini, voix préconstruite directe), mise en cache :
-    le même solde redit plusieurs fois ne coûte qu'un appel."""
-    cached = _SPOKEN_CACHE.get(text)
-    if cached is not None:
-        return cached
-    from app.voice import synthesize_speech
+    """Valeur prononcée par la voix d'OBIANG (prises fang du lot 1)."""
+    return value_speaker_for("fang")(text)
 
-    audio, mime, _engine = synthesize_speech(text, "fr", prefer_prebuilt=True)
-    if len(_SPOKEN_CACHE) >= _SPOKEN_CACHE_MAX:
-        _SPOKEN_CACHE.pop(next(iter(_SPOKEN_CACHE)))
-    _SPOKEN_CACHE[text] = (audio, mime)
-    return audio, mime
+
+def _rms(pcm: array.array) -> float:
+    """Niveau efficace des passages parlés (les silences sont ignorés)."""
+    voiced = [x for x in pcm if abs(x) > 500]
+    if not voiced:
+        return 0.0
+    return (sum(x * x for x in voiced) / len(voiced)) ** 0.5
+
+
+def _match_level(value: array.array, reference: array.array) -> array.array:
+    """Aligne le niveau de la valeur sur celui de l'enregistrement, pour que le
+    montant ne surgisse ni plus fort ni plus faible que la voix qui l'entoure."""
+    ref, val = _rms(reference), _rms(value)
+    if not ref or not val:
+        return value
+    gain = max(0.5, min(3.0, ref / val))
+    return array.array("h", (max(-32768, min(32767, int(x * gain))) for x in value))
 
 
 def render(
@@ -373,7 +408,7 @@ def render(
         pcm, rate = _read_wav_bytes(rec.path.read_bytes())
     except Exception:  # noqa: BLE001
         return None
-    speak = speak or _default_speak
+    speak = speak or (_default_speak if language == "fang" else value_speaker_for(language))
     gap = _silence(rate, _JOIN_SILENCE_MS)
     out = array.array("h")
     cursor = 0
@@ -393,7 +428,7 @@ def render(
             try:
                 audio, mime = speak(spoken_value(name, values[name]))
                 vpcm, vrate = decode_audio(audio, mime)
-                value_pcm = _fade(_resample(vpcm, vrate, rate), rate)
+                value_pcm = _fade(_match_level(_resample(vpcm, vrate, rate), pcm), rate)
             except Exception:  # noqa: BLE001
                 value_pcm = None
         out.extend(_fade(array.array("h", pcm[cursor:a]), rate))
