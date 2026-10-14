@@ -27,6 +27,25 @@ jobs:
           MOOV_API_URL: https://api-production-c0fd.up.railway.app
           NEXT_PUBLIC_MOOV_API_URL: https://api-production-c0fd.up.railway.app
 
+  # Application mobile : types, conversions audio du Live, et règles voix côté
+  # application (aucune synthèse vocale locale, transcriptions identiques au web).
+  validate-mobile:
+    name: Application mobile
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   # Règles voix (AGENTS.md) : OBIANG répond avec ses fichiers audio dans tous les
   # modes, AYEM répond en français strict avec une voix féminine, et chaque fichier
   # servi est présent, lisible et identique à sa source. Hors ligne, sans clé.

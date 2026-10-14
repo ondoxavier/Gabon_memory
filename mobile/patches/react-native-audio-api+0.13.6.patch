@@ -1,0 +1,18 @@
+diff --git a/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp b/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp
+index 0f997f8..abb876c 100644
+--- a/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp
++++ b/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioRecorder.cpp
+@@ -69,8 +69,12 @@ Result<NoneType, std::string> AndroidAudioRecorder::openAudioStream() {
+   }
+ 
+   oboe::AudioStreamBuilder builder;
+-  builder.setSharingMode(oboe::SharingMode::Exclusive)
++  // Moov Assist : préréglage « communication vocale » (annulation d'écho et
++  // réduction de bruit d'Android), en mode partagé car le mode exclusif
++  // contourne ces traitements.
++  builder.setSharingMode(oboe::SharingMode::Shared)
+       ->setDirection(oboe::Direction::Input)
++      ->setInputPreset(oboe::InputPreset::VoiceCommunication)
+       ->setFormat(oboe::AudioFormat::Float)
+       ->setFormatConversionAllowed(true)
+       ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
