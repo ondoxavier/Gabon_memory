@@ -25,3 +25,12 @@ test("la scène montre les quatre visages, Ayem en premier", () => {
     ["ayem", "obiang", "moussavou", "igondjo"],
   );
 });
+
+test("visage touché : même salutation que le web (présentation enregistrée)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const web = readFileSync(new URL("../../web/lib/assist-tiles.ts", import.meta.url), "utf8");
+  for (const p of STAGE.filter((s) => s.greeting)) {
+    assert.ok(web.includes(`"${p.greeting}"`), `${p.name} : « ${p.greeting} » absent de PRESENTATION_PROMPTS`);
+  }
+  assert.equal(STAGE.filter((s) => s.greeting).length, 3);
+});

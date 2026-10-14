@@ -10,7 +10,6 @@ import {
   Mic,
   MoreHorizontal,
   Send,
-  ShieldCheck,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -75,7 +74,7 @@ import { isRecordedAudio } from "../lib/recorded-audio";
 import { EndOfSpeechDetector, rmsLevel } from "../lib/end-of-speech";
 import { earconDurationMs, playEarcon, unlockAudio } from "../lib/earcons";
 import { micApiAvailable, micProblem, recognitionMicProblem, type MicProblem } from "../lib/mic-permission";
-import { STATUS, idleStatus, introText, micStatus, speakingStatus } from "../lib/assist-status";
+import { STATUS, idleStatus, micStatus, speakingStatus } from "../lib/assist-status";
 import SimpleTiles from "./assist/SimpleTiles";
 import { greeting } from "../lib/assist-greeting";
 import MicHelp from "./assist/MicHelp";
@@ -275,6 +274,12 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
   const [activePersona, setActivePersona] = useState<Persona | null>(null);
   /** Miroir de `activePersona` pour les rappels Live, qui ne voient pas l'état courant. */
   const activePersonaRef = useRef<Persona | null>(null);
+  /** Le visage suit la voix : le personnage pendant sa réponse, puis Ayem reprend la scène
+   *  (le serveur n'annonce pas toujours ce retour, notamment après une réponse enregistrée). */
+  const backToAyem = useCallback(() => {
+    activePersonaRef.current = null;
+    setActivePersona(null);
+  }, []);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -509,12 +514,14 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
   const stopLive = useCallback(async () => {
     await liveRef.current?.stop();
     liveRef.current = null;
+    livePersonaRef.current = null;
     setLiveActive(false);
     setListening(false);
     setSpeaking(false);
     setMicLevel(0);
     setCaption("");
-  }, []);
+    backToAyem();
+  }, [backToAyem]);
 
   // Si la socket meurt sans callback, l'UI ne doit pas rester « conversation active ».
   useEffect(() => {
@@ -574,6 +581,9 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
     setCaption("");
     liveUserPartial.current = "";
     liveAssistantPartial.current = "";
+    // Nouvelle session : le serveur repart d'Ayem, l'écran aussi (pas de visage resté d'avant).
+    livePersonaRef.current = null;
+    backToAyem();
 
     try {
       await session.start("fr", {
@@ -622,6 +632,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
           // Ayem dès que le client repasse au français ou à l'anglais.
           const persona = personaForLanguage(lang);
           livePersonaRef.current = persona;
+          activePersonaRef.current = persona;
           setActivePersona(persona);
           setDetectedLang(VERNACULAR_LABELS[lang] ? label : "");
         },
@@ -630,6 +641,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
           // et signera la bulle du tour ; null quand Ayem reprend en français.
           const persona = asPersona(raw);
           livePersonaRef.current = persona;
+          activePersonaRef.current = persona;
           setActivePersona(persona);
           spokenLangRef.current = nextSpokenHint({ personaId: persona?.id });
           if (!persona) setDetectedLang("");
@@ -686,6 +698,8 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
           } else {
             skipAssistantRefusalRef.current = false;
           }
+          // Tour terminé (lecture comprise) : Ayem reprend la scène.
+          backToAyem();
           setListening(true);
           setStatus(STATUS.listening);
         },
@@ -770,7 +784,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
     }
     // `handleMicProblem` ne lit que des setters stables.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notify, stopLive]);
+  }, [backToAyem, notify, stopLive]);
   startLiveRef.current = startLive;
 
   useEffect(() => {
@@ -845,6 +859,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
       if (audioRef.current !== audio) return;
       setSpeaking(false);
       audioRef.current = null;
+      backToAyem();
       setStatus(idleStatus(textModeRef.current));
     };
     void audio.play().catch(() => {
@@ -932,6 +947,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
       setSpeaking(false);
       audioRef.current = null;
       setPresenting(null);
+      backToAyem();
       setStatus(idleStatus(textModeRef.current));
     };
     audio.onerror = () => fallbackOnce("le son de l’API n’a pas pu être lu");
@@ -1667,8 +1683,9 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
    *  vaut aussi préférence d'affichage. Une seule façon de choisir : pas d'écran à part. */
   const choosePersona = (id: StageId) => {
     if (id === "ayem") {
-      activePersonaRef.current = null;
-      setActivePersona(null);
+      backToAyem();
+      // Choix explicite d'Ayem : la prise suivante part avec l'indice français.
+      spokenLangRef.current = "fr";
     }
     chooseDisplayLanguage(STAGE_DISPLAY[id]);
   };
@@ -1705,6 +1722,9 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
 
   const clearChat = () => {
     setMessages([]);
+    backToAyem();
+    spokenLangRef.current = "fr";
+    setDetectedLang("");
     rememberConversation(undefined);
     setFeedback({});
     setPendingEscalate(null);
@@ -1801,7 +1821,6 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
         <div className="assist-greeting" key={`greet-${displayLang}`}>
           {greet.native && <p className="assist-greeting-native">{greet.native} !</p>}
           <h2 className="assist-greeting-title">{greet.title}</h2>
-          {messages.length === 0 && <p className="assist-greeting-sub">{greet.subtitle}</p>}
         </div>
       )}
 
@@ -1835,9 +1854,6 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
           <div className="assist-hero-copy">
             <p className="ahyeme-brand">
               <span className="ahyeme-name" key={activePersona?.id || "ayem"}>{personaName(activePersona)}</span>
-              <span className="ahyeme-tag">
-                {activePersona ? `Vous répond en ${activePersona.label} · Moov Money` : "Assistante virtuelle · Moov Money"}
-              </span>
             </p>
             {badge && (
               <p className="assist-role-badge">
@@ -2062,16 +2078,10 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
       )}
 
       <div
-        className={`assist-chat${simple && messages.length === 0 && !loading ? " assist-chat--empty" : ""}`}
+        className={`assist-chat${messages.length === 0 && !loading ? " assist-chat--empty" : ""}`}
         aria-live="polite"
         aria-relevant="additions"
       >
-        {messages.length === 0 && (
-          <div className="assist-row assistant" data-persona={activePersona?.id || "ayem"}>
-            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
-            <div className="ai-bubble">{introText(displayLang)}</div>
-          </div>
-        )}
         {visibleMessages.map((m, offset) => {
           const absoluteIndex = chatStart + offset;
           return (
@@ -2181,23 +2191,16 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
       )}
 
       {showTiles && (
-        <section className="assist-help" aria-labelledby="assist-help-title">
-          <h3 id="assist-help-title" className="assist-section-title">Je peux vous aider pour</h3>
+        <section className="assist-help" aria-label="Je peux vous aider pour">
           <SimpleTiles tiles={tilesFor(displayLang)} disabled={loading} onPick={pickTile} />
         </section>
-      )}
-
-      {canSimple && (
-        <p className="assist-trust">
-          <ShieldCheck size={18} aria-hidden />
-          <span>Ayem ne vous demande jamais votre code PIN. Toute opération se confirme par *555#.</span>
-        </p>
       )}
 
       <div className="assist-dock" ref={dockRef}>
         {!simple && (
           <div className="suggestions" role="group" aria-label="Suggestions">
-            {chips.map((chip, index) => (
+            {/* Trois suggestions au plus : l'essentiel, pas un catalogue. */}
+            {chips.slice(0, 3).map((chip, index) => (
               <button
                 key={`${index}-${chip.prompt}`}
                 type="button"

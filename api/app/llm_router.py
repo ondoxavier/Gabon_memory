@@ -11,10 +11,12 @@ from __future__ import annotations
 import logging
 import os
 
+from app import usage
 from app.gemini_models import candidate_models, post_generate, primary_key
 from app.logsafe import safe
 import hashlib
 import threading
+import time
 from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -30,6 +32,11 @@ _conversation: ContextVar[str | None] = ContextVar("llm_conversation", default=N
 # Fournisseur retenu par conversation (borné : les plus anciennes sont oubliées).
 _BY_CONVERSATION: "OrderedDict[str, str]" = OrderedDict()
 _MAX_CONVERSATIONS = 5000
+# Fournisseurs en échec ou trop lents, mis en fin de file un moment (nom → échéance).
+# Sans cela, une conversation liée à un fournisseur lent l'était à chaque tour (pics
+# de 22 à 28 s mesurés le 14 oct. 2026), et un fournisseur sans crédit était réessayé
+# à chaque question.
+_COOLING: dict[str, float] = {}
 
 
 @dataclass
@@ -109,6 +116,34 @@ def providers() -> list[ProviderSpec]:
     return ordered
 
 
+def _seconds(name: str, default: float) -> float:
+    try:
+        return max(0.0, float(_env(name, str(default)) or default))
+    except ValueError:
+        return default
+
+
+def cooling(name: str) -> bool:
+    """Vrai tant que le fournisseur est écarté après un échec ou une réponse trop lente."""
+    with _lock:
+        until = _COOLING.get(name)
+        if until is None:
+            return False
+        if until <= time.monotonic():
+            _COOLING.pop(name, None)
+            return False
+        return True
+
+
+def _cool(name: str, reason: str) -> None:
+    pause = _seconds("LLM_COOLDOWN_SECONDS", 300.0)
+    if pause <= 0:
+        return
+    with _lock:
+        _COOLING[name] = time.monotonic() + pause
+    logger.info("LLM %s écarté %.0f s (%s)", name, pause, reason)
+
+
 def available_providers() -> list[str]:
     return [p.name for p in providers()]
 
@@ -147,8 +182,10 @@ def begin_turn(preferred: str | None = None, *, conversation: str | None = None)
         if known in names:
             _sticky_provider.set(known)
             return
+        # Répartition stable entre conversations, parmi les fournisseurs qui répondent.
+        candidates = [n for n in names if not cooling(n)] or names
         digest = int(hashlib.sha256(conversation.encode()).hexdigest()[:8], 16)
-        pick = names[digest % len(names)]
+        pick = candidates[digest % len(candidates)]
         _remember(conversation, pick)
         _sticky_provider.set(pick)
         return
@@ -241,19 +278,25 @@ def _ordered_specs() -> list[ProviderSpec]:
         return []
     sticky = _sticky_provider.get()
     if sticky:
-        primary = [s for s in specs if s.name == sticky]
-        rest = [s for s in specs if s.name != sticky]
-        return primary + rest
-    return specs
+        specs = [s for s in specs if s.name == sticky] + [s for s in specs if s.name != sticky]
+    # Les fournisseurs écartés passent en dernier : ils restent un recours, jamais un détour.
+    return [s for s in specs if not cooling(s.name)] + [s for s in specs if cooling(s.name)]
 
 
 def generate_text(system: str, user: str) -> LlmResult | None:
+    """Réponse du premier fournisseur qui répond ; trafic de test servi depuis son cache de 24 h."""
+    return usage.cached("llm", usage.cache_key("llm", system, user), lambda: _generate_text(system, user))
+
+
+def _generate_text(system: str, user: str) -> LlmResult | None:
     timeout = float(_env("LLM_TIMEOUT_SECONDS", "12") or "12")
     ordered = _ordered_specs()
     if not ordered:
         return None
     last_err: Exception | None = None
+    slow = _seconds("LLM_SLOW_SECONDS", 8.0)
     for spec in ordered:
+        started = time.monotonic()
         try:
             if spec.kind == "anthropic":
                 text = _call_anthropic(spec, system, user, timeout)
@@ -261,6 +304,11 @@ def generate_text(system: str, user: str) -> LlmResult | None:
                 text = _call_gemini(spec, system, user, timeout)
             else:
                 text = _call_openai_compat(spec, system, user, timeout)
+            elapsed = time.monotonic() - started
+            usage.record("llm", spec.name, ok=bool(text), seconds=elapsed)
+            if text and slow and elapsed > slow:
+                # Réponse servie, mais trop lente : les tours suivants passent ailleurs.
+                _cool(spec.name, f"réponse en {elapsed:.1f} s")
             if text:
                 if _sticky_provider.get() != spec.name:
                     # Bascule après échec : le fournisseur qui a répondu devient
@@ -271,6 +319,8 @@ def generate_text(system: str, user: str) -> LlmResult | None:
         except Exception as exc:  # noqa: BLE001
             last_err = exc
             logger.warning("LLM %s failed: %s", spec.name, safe(exc))
+            usage.record("llm", spec.name, ok=False, seconds=time.monotonic() - started)
+            _cool(spec.name, "échec")
     if last_err:
         logger.error("All LLM providers failed: %s", safe(last_err))
     return None

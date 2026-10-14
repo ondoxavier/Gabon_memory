@@ -2,7 +2,7 @@
   "expo": {
     "name": "Moov Assist",
     "slug": "moov-assist",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "scheme": "moovassist",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "ga.moov.assist",
-      "versionCode": 2,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#FFFFFF"

@@ -8,6 +8,9 @@
 # Variables facultatives : MOOV_ANDROID_KEYSTORE, MOOV_ANDROID_KEYSTORE_PASSWORD,
 # MOOV_ANDROID_KEY_ALIAS, MOOV_ANDROID_KEY_PASSWORD, EXPO_PUBLIC_WEB_URL,
 # EXPO_PUBLIC_API_URL.
+#
+# MOOV_LOCAL_TEST=1 : APK d'essai contre le web (:3000) et l'API (:8020) locaux,
+# joints par `adb reverse` ; déposé dans mobile/build-local/, jamais publié.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +24,14 @@ if [[ -z "${JAVA_HOME:-}" && -d "/Applications/Android Studio.app/Contents/jbr/C
   export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 fi
 export PATH="$JAVA_HOME/bin:$PATH"
+
+ARCHS="arm64-v8a,armeabi-v7a"
+if [[ "${MOOV_LOCAL_TEST:-}" == "1" ]]; then
+  export EXPO_PUBLIC_WEB_URL="${EXPO_PUBLIC_WEB_URL:-http://localhost:3000}"
+  export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://localhost:8020}"
+  ARCHS="arm64-v8a"
+  OUT_DIR="$APP/build-local"
+fi
 
 cd "$APP"
 [[ -d node_modules ]] || npm ci
@@ -56,7 +67,7 @@ cd android
 # Téléchargement léger : code réduit par R8, ressources inutilisées retirées,
 # bibliothèques natives compressées dans l'APK (ARM 64 et 32 bits, téléphones d'entrée de gamme compris).
 ./gradlew assembleRelease --no-daemon \
-  -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+  -PreactNativeArchitectures="$ARCHS" \
   -Pandroid.enableMinifyInReleaseBuilds=true \
   -Pandroid.enableShrinkResourcesInReleaseBuilds=true \
   -Pexpo.useLegacyPackaging=true \
@@ -70,6 +81,11 @@ APK="$APP/android/app/build/outputs/apk/release/app-release.apk"
 
 # --- Dépôt pour le site --------------------------------------------------------
 mkdir -p "$OUT_DIR"
+if [[ "${MOOV_LOCAL_TEST:-}" == "1" ]]; then
+  cp "$APK" "$OUT_DIR/moov-assist-local.apk"
+  echo "APK d'essai local : $OUT_DIR/moov-assist-local.apk (web $EXPO_PUBLIC_WEB_URL, API $EXPO_PUBLIC_API_URL)"
+  exit 0
+fi
 cp "$APK" "$OUT_DIR/moov-assist.apk"
 VERSION="$(node -p "require('$APP/app.json').expo.version")"
 VERSION_CODE="$(node -p "require('$APP/app.json').expo.android.versionCode")"

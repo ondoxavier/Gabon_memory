@@ -87,6 +87,19 @@ SETTINGS: tuple[Setting, ...] = (
         options=_GEMINI_FEMALE,
     ),
     Setting(
+        "LIVE_THINKING_BUDGET", "Réflexion du modèle Live", "voix", "choice", "0",
+        "Sans réflexion, Ayem répond deux à trois fois plus vite (mesure du 14 oct. 2026 : 2,0 à 2,8 s "
+        "contre 4,3 à 7,5 s).",
+        options=("0", "256", "1024", "auto"),
+        option_labels={"0": "Sans réflexion (le plus réactif)", "256": "Courte", "1024": "Moyenne", "auto": "Réglage du modèle"},
+    ),
+    Setting(
+        "VOICE_TEST_DAILY_BUDGET", "Plafond quotidien des tests de voix (appels payants)", "voix", "number", "200",
+        "Au-delà, l'API refuse le trafic des contrôles automatiques jusqu'au lendemain (UTC) : "
+        "le quota des clients n'est jamais entamé par les tests.",
+        minimum=0, maximum=5000,
+    ),
+    Setting(
         "XAI_LIVE_VOICE", "Voix d'Ayem en Live (Grok)", "voix", "choice", "Ara",
         "Voix féminines uniquement.", options=tuple(sorted(FEMALE_VOICES["xai"])),
     ),
@@ -114,6 +127,16 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(
         "LLM_TIMEOUT_SECONDS", "Délai maximal par fournisseur (s)", "llm", "number", "12",
         "Au-delà, le fournisseur suivant de la rotation est essayé.", minimum=4, maximum=60,
+    ),
+    Setting(
+        "LLM_SLOW_SECONDS", "Réponse jugée trop lente (s)", "llm", "number", "8",
+        "Un fournisseur plus lent est écarté un moment, comme un fournisseur en échec. 0 : jamais.",
+        minimum=0, maximum=60,
+    ),
+    Setting(
+        "LLM_COOLDOWN_SECONDS", "Durée d'écart d'un fournisseur (s)", "llm", "number", "300",
+        "Temps pendant lequel un fournisseur en échec ou trop lent passe en fin de rotation. 0 : jamais.",
+        minimum=0, maximum=3600,
     ),
     # ——— Modèles par fournisseur ———
     Setting("GEMINI_MODEL", "Gemini (texte)", "modeles", "model", "gemini-2.5-flash", provider="gemini"),

@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radius } from "../theme";
 
@@ -51,19 +50,6 @@ export function Button({ label, onPress, icon, variant = "primary", loading, dis
   );
 }
 
-export function DemoBadge({ label = "Mode démonstration" }: { label?: string }) {
-  return (
-    <View style={styles.badge}>
-      <Ionicons name="lock-closed" size={12} color={colors.blue} />
-      <Text style={styles.badgeText}>{label}</Text>
-    </View>
-  );
-}
-
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.card, style]}>{children}</View>;
-}
-
 const styles = StyleSheet.create({
   button: {
     minHeight: 52,
@@ -78,22 +64,4 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.orangeStrong },
   ghost: { backgroundColor: "transparent" },
   buttonText: { fontSize: 16, fontWeight: "800" },
-  badge: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blueSoft,
-  },
-  badgeText: { color: colors.blue, fontSize: 12, fontWeight: "700" },
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 18,
-  },
 });

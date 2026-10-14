@@ -2033,3 +2033,7 @@ summary:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
   }
   .shell-assist .assist-stage--text .assist-cta-icon{display:none}
 }
+
+/* Accueil : quatrième visage (IGONDJO), en haut à droite de l'orbe. */
+.pulse-chip-igondjo{top:12%;right:4%;animation-delay:1.6s}
+@media(max-width:820px){.pulse-chip-igondjo{right:0;top:4%}}

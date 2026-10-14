@@ -37,10 +37,7 @@ export default function AndroidApkLink({ desktop = false }: { desktop?: boolean 
         Télécharger l’application Android
       </a>
       <p className="install-mobile-hint">
-        Version {info.version} · {size} Mo ·{" "}
-        {desktop
-          ? "fichier à ouvrir sur un téléphone Android."
-          : "si Android le demande, autorisez votre navigateur à installer l’application."}
+        Version {info.version} · {size} Mo{desktop ? " · pour téléphone Android" : ""}
       </p>
     </div>
   );

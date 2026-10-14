@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app import provider_status, runtime_settings
+from app import provider_status, runtime_settings, usage
 from app.security import _verify_hs256_jwt, assistant_api_key, client_ip, rate_limit
 
 router = APIRouter(prefix="/api/admin", tags=["super-admin"])
@@ -62,6 +62,8 @@ def overview(_claims: Admin):
         "settings": runtime_settings.describe(),
         "history": runtime_settings.history(),
         "cooldowns": runtime_settings.cooldowns(),
+        # Consommation du jour par fournisseur, clients et contrôles automatiques séparés.
+        "usage": usage.snapshot(),
     }
 
 

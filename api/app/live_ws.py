@@ -16,7 +16,7 @@ import logging
 import os
 import uuid
 
-from app import live_canned, live_realtime
+from app import live_canned, live_realtime, usage
 from app.gemini_models import candidate_keys, primary_key
 from app.logsafe import safe
 import re
@@ -149,6 +149,23 @@ def _normalize_live_lang(language: str) -> str:
     if lang in ("en", "fang"):
         return lang
     return "fr"
+
+
+def live_thinking_budget() -> int | None:
+    """Réflexion du modèle Live (`LIVE_THINKING_BUDGET`), désactivée par défaut (0).
+
+    Le modèle audio natif réfléchit avant de parler si rien n'est précisé : mesuré le
+    14 oct. 2026 sur la même question et la même consigne, le premier son arrivait en
+    4,3 à 7,5 s avec la réflexion par défaut, en 2,0 à 2,8 s sans. Valeur « auto » :
+    réglage du modèle ; un entier positif : budget de réflexion en jetons.
+    """
+    raw = os.getenv("LIVE_THINKING_BUDGET", "0").strip().lower()
+    if raw in ("auto", "default"):
+        return None
+    try:
+        return max(0, int(raw or "0"))
+    except ValueError:
+        return 0
 
 
 def live_temperature() -> float:
@@ -586,6 +603,15 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
         await websocket.close(code=1008)
         return
 
+    # Contrôles automatiques : jeton signé portant « usage: test » (un client ne peut
+    # pas se déclarer ainsi). Leur consommation est comptée à part et plafonnée.
+    usage.set_origin("test" if claims.get("usage") == "test" else "client")
+    if usage.is_test() and usage.test_budget_left() <= 0:
+        logger.warning("Live refusé : budget quotidien des tests de voix atteint")
+        await _send(websocket, {"type": "error", "message": "Budget quotidien des tests de voix atteint", "code": "test_budget"})
+        await websocket.close(code=1008)
+        return
+
     key = primary_key()
     if not key:
         # Détail (clé absente) au journal seulement : le client reçoit un message générique.
@@ -877,6 +903,10 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
             "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_name}},
         },
     }
+    thinking_budget = live_thinking_budget()
+    if thinking_budget is not None:
+        # Réactivité : sans réflexion, Ayem répond deux à trois fois plus tôt.
+        generation_config["thinkingConfig"] = {"thinkingBudget": thinking_budget}
     setup = {
         "setup": {
             "model": f"models/{model}",
@@ -921,7 +951,9 @@ async def live_voice_session(websocket: WebSocket, language: str = "fr") -> None
                 if name != "gemini":
                     live_realtime.cool(name)
         if gemini_conn is None:
+            usage.record("live", "aucun", ok=False)
             raise RuntimeError("Live indisponible : " + " ; ".join(failures))
+        usage.record("live", live_provider)
         if live_provider != "gemini":
             logger.info("Live : session de secours sur %s (%s)", live_provider, live_model)
 

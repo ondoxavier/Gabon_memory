@@ -379,7 +379,6 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
               <Menu />
             </button>
             <div>
-              <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
               <h1>{ALL_SCREENS.find(([path]) => path === initialScreen)?.[1]}</h1>
             </div>
             <div className="header-actions">
@@ -409,7 +408,6 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
                 <PersonaAvatar persona={persona} size={40} ring />
               </span>
               <div>
-                <span className="eyebrow">MOOV ASSIST · MOOV MONEY</span>
                 <h1 className="ahyeme-title persona-name-swap" key={persona?.id || "ayem"}>{personaName(persona)}</h1>
               </div>
             </div>

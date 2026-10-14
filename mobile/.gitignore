@@ -42,3 +42,6 @@ yarn-error.*
 
 # Clé de signature Android (jamais dans le dépôt)
 /credentials
+
+# APK d’essai local (MOOV_LOCAL_TEST=1)
+/build-local

@@ -49,8 +49,16 @@ export default function ClientLayout() {
         options={{ title: "Ayem", tabBarIcon: ({ color, size }) => <Ionicons name="mic" color={color} size={size} /> }}
       />
       <Tabs.Screen
+        name="payer"
+        options={{ title: "Payer", tabBarIcon: ({ color, size }) => <Ionicons name="swap-horizontal" color={color} size={size} /> }}
+      />
+      <Tabs.Screen
+        name="aide"
+        options={{ title: "Aide", tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles" color={color} size={size} /> }}
+      />
+      <Tabs.Screen
         name="compte"
-        options={{ title: "Mon compte", tabBarIcon: ({ color, size }) => <Ionicons name="wallet" color={color} size={size} /> }}
+        options={{ title: "Compte", tabBarIcon: ({ color, size }) => <Ionicons name="wallet" color={color} size={size} /> }}
       />
     </Tabs>
   );

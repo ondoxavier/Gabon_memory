@@ -1,0 +1,86 @@
+# Contrôle qualité avant production (scripts/qa_gate.py), sur l'environnement teste déployé.
+#
+# Il tourne après chaque déploiement réussi (workflow Deploy), sur chaque pull request
+# vers main (passage en production) et à la demande. Rendre ce job obligatoire dans la
+# protection de la branche main (Settings → Branches → « QA / Contrôle qualité avant
+# production ») bloque toute fusion tant qu'il n'est pas vert.
+#
+# Quotas : le trafic du contrôle est marqué « test » ; l'API le compte à part (espace
+# super administrateur), le sert depuis un cache de 24 h et le plafonne par jour.
+# Secrets : ASSISTANT_API_KEY et SESSION_SECRET (ceux du service Railway).
+
+name: QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: Adresse du web à contrôler (défaut : déploiement Vercel du commit)
+        required: false
+  pull_request:
+    branches: [main]
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+
+permissions:
+  contents: read
+  deployments: read
+
+concurrency:
+  group: qa-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: true
+
+env:
+  API_PUBLIC_URL: https://api-production-c0fd.up.railway.app
+
+jobs:
+  qa:
+    name: Contrôle qualité avant production
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r api/requirements.txt
+
+      - name: Adresse du web à contrôler
+        id: web
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          GIVEN: ${{ github.event.inputs.web_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "${GIVEN:-}" ]; then echo "url=${GIVEN%/}" >> "$GITHUB_OUTPUT"; exit 0; fi
+          SHA=$(git rev-parse HEAD)
+          # Jusqu'à 15 minutes : construction Vercel du commit comprise.
+          for i in $(seq 1 60); do
+            for DEPLOY_ID in $(gh api "repos/${REPO}/deployments?sha=${SHA}&per_page=10" \
+                | jq -r '.[] | select(.creator.login == "vercel[bot]") | .id'); do
+              STATUS=$(gh api "repos/${REPO}/deployments/${DEPLOY_ID}/statuses?per_page=1")
+              if [ "$(echo "$STATUS" | jq -r '.[0].state // ""')" = "success" ]; then
+                URL=$(echo "$STATUS" | jq -r '.[0].environment_url // empty')
+                echo "Web contrôlé : ${URL}"
+                echo "url=${URL%/}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+            echo "Déploiement Vercel du commit ${SHA} pas encore prêt (essai ${i})"
+            sleep 15
+          done
+          echo "::error::Aucun déploiement Vercel réussi pour ${SHA}"
+          exit 1
+
+      - name: Contrôle qualité
+        env:
+          ASSISTANT_API_KEY: ${{ secrets.ASSISTANT_API_KEY }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        run: python scripts/qa_gate.py --api "${{ env.API_PUBLIC_URL }}" --web "${{ steps.web.outputs.url }}"

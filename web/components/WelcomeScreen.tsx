@@ -1,63 +1,63 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Headphones,
-  KeyRound,
-  Languages,
-  Lock,
-  Shield,
-  Volume2,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, Headphones, KeyRound, Languages, Volume2 } from "lucide-react";
 import MoovLogo from "./MoovLogo";
-import AhyemeAvatar from "./AhyemeAvatar";
+import PersonaAvatar from "./PersonaAvatar";
 import InstallPrompt from "./InstallPrompt";
+import { personaForLanguage } from "../lib/personas";
 import { speakFrenchAsAyem } from "../lib/browser-voice";
 
-const JOURNEY = [
-  { n: "01", title: "Parlez", text: "Exprimez-vous librement." },
-  { n: "02", title: "Comprenez", text: "Le système analyse et comprend." },
-  { n: "03", title: "Agissez", text: "Réalisez vos opérations sans effort." },
-  { n: "04", title: "Suivez", text: "Gardez un œil sur vos services." },
-] as const;
+/** Présentation d'accueil enregistrée avec la voix conçue d'Ayem (règle voix 4). */
+const WELCOME_AUDIO = "/voice/ayem-bienvenue.mp3";
 
-/**
- * Repères du service, sans chiffre : l'ancienne bande affichait des indicateurs
- * (délai, disponibilité, nombre de services) qu'aucune mesure ne sourçait.
- * Chaque libellé ci-dessous décrit une fonction réellement en place.
- */
-const FEATURES = [
-  { title: "À la voix ou par écrit", text: "Parlez ou écrivez, comme vous préférez." },
-  { title: "Quatre visages", text: "Ayem en français, OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè." },
-  { title: "Code PIN protégé", text: "Jamais demandé dans la conversation." },
-  { title: "Conseiller sur demande", text: "Ayem ouvre un dossier, un conseiller vous recontacte." },
-] as const;
-
-/** Présentation parlée de l'accueil, lue par une voix féminine française (règle voix 4). */
+/** Même texte, lu par la voix féminine française du navigateur si le fichier ne peut être joué. */
 const WELCOME_SPOKEN =
-  "Bienvenue. Je suis Ayem, l’assistante virtuelle de Moov Money. " +
-  "Touchez « Entrer dans Moov Assist » pour commencer. " +
-  "Vous pourrez me parler en français ; OBIANG vous répond en fang, MOUSSAVOU vous accueille en yipunu et IGONDJO en myènè.";
+  "Bonjour, je suis Ayem, l’assistante virtuelle de Moov Money. Touchez « Entrer » pour commencer. " +
+  "Vous pourrez me parler en français. OBIANG vous répond en fang, MOUSSAVOU en yipunu, et IGONDJO en myènè.";
 
-/** Landing Moov Pulse : identité Moov Money (logo officiel moovmoney.ga). */
+/** Les quatre visages, autour de l'orbe : qui parle, dans quelle langue. */
+const FACES = [
+  { key: "ayem", persona: null, name: "Ayem", lang: "Français", spot: "pulse-chip-ahyeme" },
+  { key: "obiang", persona: personaForLanguage("fang"), name: "OBIANG", lang: "Fang", spot: "pulse-chip-wallet" },
+  { key: "moussavou", persona: personaForLanguage("punu"), name: "MOUSSAVOU", lang: "Yipunu", spot: "pulse-chip-safe" },
+  { key: "igondjo", persona: personaForLanguage("myene"), name: "IGONDJO", lang: "Myènè", spot: "pulse-chip-igondjo" },
+] as const;
+
+/** Accueil Moov Money : une promesse, deux portes d'entrée, la voix d'Ayem, les quatre visages. */
 export default function WelcomeScreen() {
   const [listening, setListening] = useState(false);
   const [voiceMissing, setVoiceMissing] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const listen = async () => {
-    if (listening) {
-      window.speechSynthesis?.cancel();
-      setListening(false);
-      return;
-    }
+  useEffect(() => () => audioRef.current?.pause(), []);
+
+  const stop = () => {
+    audioRef.current?.pause();
+    window.speechSynthesis?.cancel();
+    setListening(false);
+  };
+
+  const fallback = async () => {
     const ok = await speakFrenchAsAyem(WELCOME_SPOKEN, {
       onStart: () => setListening(true),
       onEnd: () => setListening(false),
     });
+    if (!ok) setListening(false);
     setVoiceMissing(!ok);
+  };
+
+  const listen = () => {
+    if (listening) return stop();
+    // La vraie voix d'Ayem (fichier enregistré) ; la voix du navigateur n'est qu'un repli.
+    const audio = audioRef.current ?? new Audio(WELCOME_AUDIO);
+    audioRef.current = audio;
+    audio.currentTime = 0;
+    audio.onended = () => setListening(false);
+    audio.onerror = () => void fallback();
+    setListening(true);
+    void audio.play().catch(() => void fallback());
   };
 
   return (
@@ -81,19 +81,14 @@ export default function WelcomeScreen() {
 
       <section className="pulse-hero">
         <div className="pulse-hero-copy">
-          <span className="pulse-badge">
-            <Lock size={13} strokeWidth={2.4} />
-            Mode démonstration sécurisé
-          </span>
           <p className="pulse-eyebrow">Moov Money présente Ayem</p>
           <h1 className="pulse-title">
             <span>Tout Moov.</span>
             <span className="pulse-title-accent">En un battement.</span>
           </h1>
           <p className="pulse-lead">
-            Avec <b>Ayem</b> (« connaître » en fang), gérez votre <b>identité</b> et votre
-            portefeuille <b>Moov Money</b> : solde, envois et retraits en démonstration.
-            Confirmation uniquement via <b>*555#</b>, jamais de PIN dans le chat.
+            Parlez à <b>Ayem</b> de votre compte <b>Moov Money</b> : solde, envois, retraits et factures,
+            à la voix ou par écrit.
           </p>
           <div className="pulse-actions">
             <Link className="pulse-btn-primary" href="/auth?mode=login">
@@ -103,9 +98,9 @@ export default function WelcomeScreen() {
               Créer mon espace
             </Link>
           </div>
-          <button type="button" className="pulse-listen" onClick={() => void listen()} aria-pressed={listening}>
+          <button type="button" className="pulse-listen" onClick={listen} aria-pressed={listening}>
             <Volume2 size={20} aria-hidden />
-            {listening ? "Arrêter la lecture" : "Écouter la présentation"}
+            {listening ? "Arrêter la lecture" : "Écouter Ayem"}
           </button>
           {voiceMissing && (
             <p className="pulse-listen-note" role="status">
@@ -114,10 +109,10 @@ export default function WelcomeScreen() {
           )}
           <ul className="pulse-trust">
             <li>
-              <KeyRound size={15} aria-hidden /> Confirmation par *555#
+              <KeyRound size={15} aria-hidden /> Code PIN jamais demandé, confirmation par *555#
             </li>
             <li>
-              <Languages size={15} aria-hidden /> Accueil en français, fang, yipunu et myènè
+              <Languages size={15} aria-hidden /> Français, fang, yipunu et myènè
             </li>
             <li>
               <Headphones size={15} aria-hidden /> Conseiller sur demande
@@ -132,81 +127,20 @@ export default function WelcomeScreen() {
           <div className="pulse-orb">
             <span>Ayem</span>
           </div>
-          <div className="pulse-chip pulse-chip-ahyeme">
-            <AhyemeAvatar size={38} ring priority />
-            <div>
-              <strong>Ayem</strong>
-              <small>Assistante virtuelle · vocale</small>
+          {FACES.map((face) => (
+            <div key={face.key} className={`pulse-chip ${face.spot}`}>
+              <PersonaAvatar persona={face.persona} size={38} ring />
+              <div>
+                <strong>{face.name}</strong>
+                <small>{face.lang}</small>
+              </div>
             </div>
-          </div>
-          <div className="pulse-chip pulse-chip-wallet">
-            <Wallet size={16} />
-            <div>
-              <strong>Solde Moov Money</strong>
-              <small>Portefeuille démo</small>
-            </div>
-          </div>
-          <div className="pulse-chip pulse-chip-safe">
-            <Shield size={16} />
-            <div>
-              <strong>Compte protégé</strong>
-              <small>Code PIN jamais demandé</small>
-            </div>
-          </div>
-          <span className="pulse-tag pulse-tag-id">Identité</span>
-          <span className="pulse-tag pulse-tag-pay">Paiements</span>
-        </div>
-      </section>
-
-      <section className="pulse-stats pulse-features" aria-label="Ce que propose Ayem">
-        {FEATURES.map((f) => (
-          <div key={f.title} className="pulse-stat">
-            <strong>{f.title}</strong>
-            <span>{f.text}</span>
-          </div>
-        ))}
-      </section>
-
-      <section className="pulse-journey">
-        <div className="pulse-journey-copy">
-          <p className="pulse-journey-kicker">MVP Identité + Moov Money</p>
-          <h2>De votre compte au portefeuille.</h2>
-          <p>
-            Ayem (Moov Assist) vous aide sur l’identité client et les données Moov Money :
-            solde, historiques et opérations de démonstration. Un seul interlocuteur, à la
-            voix ou par écrit.
-          </p>
-          <Link className="pulse-nav-login" href="/auth?mode=login">
-            Accéder à mon espace <ArrowRight size={16} />
-          </Link>
-        </div>
-        <div className="pulse-journey-grid">
-          {JOURNEY.map((step) => (
-            <article key={step.n} className="pulse-step">
-              <span>{step.n}</span>
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-            </article>
           ))}
         </div>
       </section>
 
-      <section className="pulse-cta-banner">
-        <div className="pulse-cta-mark" aria-hidden />
-        <div className="pulse-cta-text">
-          <p>Prêt à vous lancer</p>
-          <h2>Le futur de Moov Money commence par votre voix.</h2>
-        </div>
-        <Link className="pulse-cta-btn" href="/auth?mode=login">
-          Démarrer <ArrowRight size={18} />
-        </Link>
-      </section>
-
       <footer className="pulse-foot">
         <InstallPrompt compact />
-        <p className="assist-cdc">
-          POC Kimba Connect · CDC-MM-BOT-2026-03 · MVP Identité + Moov Money
-        </p>
       </footer>
     </div>
   );

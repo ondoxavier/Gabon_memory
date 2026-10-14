@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx
 
+from app import usage
 from app.deps import httpx_client_kwargs
 from app.gemini_models import FALLBACK_TTS_MODELS, candidate_keys, candidate_models, gemini_configured, post_generate
 from app.logsafe import safe
@@ -354,6 +355,16 @@ def transcribe_audio(
     filename: str = "audio.webm",
     language: str = "fr",
 ) -> tuple[str, str]:
+    """Transcription ; le trafic de test est servi depuis son cache de 24 h (`app.usage`)."""
+    key = usage.cache_key("stt", audio_bytes, language)
+    return usage.cached("stt", key, lambda: _transcribe_audio_uncached(audio_bytes, filename, language))
+
+
+def _transcribe_audio_uncached(
+    audio_bytes: bytes,
+    filename: str = "audio.webm",
+    language: str = "fr",
+) -> tuple[str, str]:
     """Transcription en chaîne : checkpoint fang, Groq Whisper, OpenAI, puis Gemini.
 
     Chaque moteur en échec (quota par minute de Groq, crédit OpenAI épuisé, panne)
@@ -403,15 +414,23 @@ def transcribe_audio(
     for _rank, candidate in steps:
         if candidate is None:
             # Transcription par Gemini (audio en entrée), sans Whisper.
+            started = time.monotonic()
             try:
-                return _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+                result = _transcribe_gemini(audio_bytes, mime, language, cfg["prompt"] or _STT_PROMPT_FR)
+                usage.record("stt", "gemini_stt", seconds=time.monotonic() - started)
+                return result
             except Exception as exc:  # noqa: BLE001
+                usage.record("stt", "gemini_stt", ok=False, seconds=time.monotonic() - started)
                 errors.append(f"gemini_stt: {safe(exc)[:120]}")
             continue
         url, key, used_model, engine = candidate
+        started = time.monotonic()
         try:
-            return _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg), engine
+            text = _whisper_request(url, key, used_model, audio_bytes, fname, mime, cfg)
+            usage.record("stt", engine, seconds=time.monotonic() - started)
+            return text, engine
         except (httpx.HTTPError, ValueError) as exc:
+            usage.record("stt", engine, ok=False, seconds=time.monotonic() - started)
             errors.append(f"{engine}: {safe(exc)[:120]}")
             logger.warning("STT %s indisponible (%s), moteur suivant", engine, safe(exc)[:160])
             status = getattr(getattr(exc, "response", None), "status_code", 0)
@@ -526,6 +545,21 @@ def persona_value_voice(persona_id: str) -> str:
 
 
 def synthesize_persona_value(text: str, persona_id: str) -> tuple[bytes, str, str]:
+    """Valeur prononcée par la voix d'un personnage, comptée ; trafic de test mis en cache 24 h."""
+    def compute() -> tuple[bytes, str, str]:
+        started = time.monotonic()
+        try:
+            wav, mime, engine = _synthesize_persona_value_uncached(text, persona_id)
+        except Exception:
+            usage.record("tts", f"valeur_{persona_id}", ok=False, seconds=time.monotonic() - started)
+            raise
+        usage.record("tts", engine, seconds=time.monotonic() - started)
+        return wav, mime, engine
+
+    return usage.cached("tts", usage.cache_key("tts-valeur", text, persona_id), compute)
+
+
+def _synthesize_persona_value_uncached(text: str, persona_id: str) -> tuple[bytes, str, str]:
     """Prononce une valeur (montant en toutes lettres, en français) avec une voix
     d'homme proche du personnage qui porte l'enregistrement.
 
@@ -757,6 +791,21 @@ def _synthesize_custom_voice(
 
 
 def synthesize_speech(text: str, language: str = "fr", *, prefer_prebuilt: bool = False) -> tuple[bytes, str, str]:
+    """Synthèse de la voix d'Ayem, comptée ; trafic de test servi depuis son cache de 24 h."""
+    def compute() -> tuple[bytes, str, str]:
+        started = time.monotonic()
+        try:
+            wav, mime, engine = _synthesize_speech_uncached(text, language, prefer_prebuilt=prefer_prebuilt)
+        except Exception:
+            usage.record("tts", "échec", ok=False, seconds=time.monotonic() - started)
+            raise
+        usage.record("tts", engine, seconds=time.monotonic() - started)
+        return wav, mime, engine
+
+    return usage.cached("tts", usage.cache_key("tts", text, language, prefer_prebuilt), compute)
+
+
+def _synthesize_speech_uncached(text: str, language: str = "fr", *, prefer_prebuilt: bool = False) -> tuple[bytes, str, str]:
     """TTS natif Gemini (audio génératif). Retourne (wav_bytes, mime, engine).
 
     `prefer_prebuilt` : voix préconstruite directement, sans tenter la voix conçue

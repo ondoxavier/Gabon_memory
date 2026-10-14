@@ -1,8 +1,8 @@
 {
-  "version": "1.0.1",
-  "versionCode": 2,
+  "version": "1.0.3",
+  "versionCode": 4,
   "file": "/download/moov-assist.apk",
-  "bytes": 29527400,
-  "sha256": "2cc96c744c2dc59d6d74f6817a0bd7ee9e79ae7a69fd72c5ede6dfcc7c33e2de",
-  "builtAt": "2026-10-14T14:18:26Z"
+  "bytes": 29547484,
+  "sha256": "bde868c4d89f05eebe91528081569324743653b0b6a358b2eac0fbe660ba6a07",
+  "builtAt": "2026-10-14T19:30:19Z"
 }

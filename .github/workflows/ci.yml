@@ -69,12 +69,14 @@ jobs:
         run: python -m pytest tests -q
 
   # Même contrôle, de bout en bout, sur l'API réellement déployée (texte, tour
-  # vocal, Live), à chaque push sur teste. Secrets : ASSISTANT_API_KEY et
-  # SESSION_SECRET (ceux du service Railway) ; sans eux, le job est sauté.
+  # vocal, Live), à la demande seulement. Un push ne déploie pas l'API : ce contrôle
+  # y testait l'ancienne version en consommant des quotas pour rien. Il tourne après
+  # chaque déploiement (workflow Deploy) et dans le contrôle qualité (workflow QA).
+  # Secrets : ASSISTANT_API_KEY et SESSION_SECRET ; sans eux, le job est sauté.
   voice-rules-deployed:
     name: Règles voix sur l'API déployée
     needs: validate-api
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/teste')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       ASSISTANT_API_KEY: ${{ secrets.ASSISTANT_API_KEY }}

@@ -13,14 +13,19 @@ export type Persona = {
   language: string;
   /** Libellé affiché. */
   label: string;
+  /**
+   * Salutation qui déclenche la présentation enregistrée du personnage
+   * (`PRESENTATION_PROMPTS` de `web/lib/assist-tiles.ts`).
+   */
+  greeting?: string;
 };
 
 export const AYEM: Persona = { id: "ayem", name: "Ayem", language: "fr", label: "français" };
 
 const NATIVE: Record<Exclude<PersonaId, "ayem">, Persona> = {
-  obiang: { id: "obiang", name: "OBIANG", language: "fang", label: "fang" },
-  moussavou: { id: "moussavou", name: "MOUSSAVOU", language: "punu", label: "yipunu" },
-  igondjo: { id: "igondjo", name: "IGONDJO", language: "myene", label: "myènè" },
+  obiang: { id: "obiang", name: "OBIANG", language: "fang", label: "fang", greeting: "Mbolo Obiang" },
+  moussavou: { id: "moussavou", name: "MOUSSAVOU", language: "punu", label: "yipunu", greeting: "Marambura Moussavou" },
+  igondjo: { id: "igondjo", name: "IGONDJO", language: "myene", label: "myènè", greeting: "Mbolwani Igondjo" },
 };
 
 export const STAGE: Persona[] = [AYEM, NATIVE.obiang, NATIVE.moussavou, NATIVE.igondjo];

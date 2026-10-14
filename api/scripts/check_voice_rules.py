@@ -19,6 +19,12 @@ Usage :
 `--modes text,turn,live` restreint les modes. Sans SESSION_SECRET le Live est
 sauté (signalé). Code de sortie 1 si une règle est violée.
 
+Quotas : le trafic du contrôle est marqué (en-tête `X-Moov-Usage: test` avec la clé
+service, jeton Live `usage: test`). L'API le compte à part (espace super
+administrateur), le sert depuis un cache de 24 h et le plafonne par jour
+(`VOICE_TEST_DAILY_BUDGET`) : plafond atteint, le contrôle s'arrête avec le code 3
+(« non vérifié »), jamais en entamant le quota des clients.
+
 Le contrôle consomme peu de quota : une synthèse française par question
 française, aucune pour le fang (fichiers). Les quotas épuisés des voix ne
 sont PAS des échecs tant que la chaîne retombe sur une voix féminine ; une
@@ -68,6 +74,21 @@ FRENCH_TEXTS = (
     "Ayem, combien coûte un retrait ?",
     "Bonjour Ayem",
 )
+
+
+class TestBudgetExhausted(RuntimeError):
+    """L'API refuse le trafic de test : plafond quotidien atteint."""
+
+
+def _refuse_on_budget(response: httpx.Response) -> None:
+    if response.status_code == 429:
+        response.read()
+        try:
+            code = response.json().get("code")
+        except ValueError:
+            code = None
+        if code == "test_budget":
+            raise TestBudgetExhausted("budget quotidien des tests de voix atteint")
 
 
 @dataclass
@@ -266,7 +287,7 @@ def _live_token(secret: str) -> str:
 
     now = int(time.time())
     head = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    body = b64(json.dumps({"iss": "moov-assist", "aud": "moov-money", "sub": "ci-voice", "scope": "assistant:live", "iat": now, "exp": now + 300}).encode())
+    body = b64(json.dumps({"iss": "moov-assist", "aud": "moov-money", "sub": "ci-voice", "scope": "assistant:live", "usage": "test", "iat": now, "exp": now + 300}).encode())
     sig = b64(hmac.new(secret.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest())
     return f"{head}.{body}.{sig}"
 
@@ -316,6 +337,8 @@ async def _live_session(api: str, secret: str, clips: list[tuple[str, Path]]) ->
             turns.append({"label": label, "persona": persona, "engines": engines, "text": text, "flipped": flipped,
                           "closed": any(m.get("type") == "error" for m in window)})
         task.cancel()
+    if any(m.get("type") == "error" and m.get("code") == "test_budget" for _, m in events):
+        raise TestBudgetExhausted("budget quotidien des tests de voix atteint (Live)")
     return turns
 
 
@@ -357,11 +380,20 @@ def main() -> int:
     args = parser.parse_args()
     api = args.api.rstrip("/")
     key = os.getenv("ASSISTANT_API_KEY", "")
-    headers = {"X-Assistant-Api-Key": key} if key else {}
+    # Trafic marqué « test » : compté à part, mis en cache 24 h, plafonné (voir l'en-tête du module).
+    headers = {"X-Assistant-Api-Key": key, "X-Moov-Usage": "test"} if key else {"X-Moov-Usage": "test"}
     modes = {m.strip() for m in args.modes.split(",") if m.strip()}
     report = Report()
     print(f"Contrôle des règles de voix sur {api} ({', '.join(sorted(modes))})")
-    with httpx.Client(headers=headers, timeout=90.0, follow_redirects=True) as client:
+    try:
+        return _run(api, headers, modes, report)
+    except TestBudgetExhausted as exc:
+        print(f"\nNON VÉRIFIÉ : {exc}. Relever le plafond dans l'espace super administrateur, ou relancer demain.")
+        return 3
+
+
+def _run(api: str, headers: dict[str, str], modes: set[str], report: "Report") -> int:
+    with httpx.Client(headers=headers, timeout=90.0, follow_redirects=True, event_hooks={"response": [_refuse_on_budget]}) as client:
         health = client.get(f"{api}/api/health/").json()
         print(f"santé : voix FR {health.get('voice_fr')} · réponses lot 1 {health.get('lot1_recorded')} · "
               f"fichiers démo {(health.get('cabine') or {}).get('voix_lecture', {}).get('wav')} · "

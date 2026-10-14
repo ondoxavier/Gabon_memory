@@ -298,3 +298,15 @@ def test_native_answer_without_any_audio_leaves_the_turn_to_the_model(session, m
     )
     assert not [m for m in received if m.get("type") == "persona" and (m.get("persona") or {}).get("name") == "MOUSSAVOU"]
     assert any(m.get("type") == "audio" and not m.get("engine") for m in received), "tour muet"
+
+
+def test_live_thinking_is_off_by_default(monkeypatch):
+    """Réactivité : sans réglage, le Live ne réfléchit pas avant de parler (budget 0)."""
+    monkeypatch.delenv("LIVE_THINKING_BUDGET", raising=False)
+    assert live_ws.live_thinking_budget() == 0
+    monkeypatch.setenv("LIVE_THINKING_BUDGET", "auto")
+    assert live_ws.live_thinking_budget() is None
+    monkeypatch.setenv("LIVE_THINKING_BUDGET", "512")
+    assert live_ws.live_thinking_budget() == 512
+    monkeypatch.setenv("LIVE_THINKING_BUDGET", "n'importe quoi")
+    assert live_ws.live_thinking_budget() == 0

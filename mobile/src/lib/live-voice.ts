@@ -35,7 +35,24 @@ export type LiveHandlers = {
 const MAX_WS_BUFFERED_BYTES = 1024 * 1024;
 const READY_TIMEOUT_MS = 15_000;
 
+/** Journal de diagnostic (logcat, étiquette ReactNativeJS) : étapes et compteurs, jamais de jeton ni de contenu. */
+function log(message: string) {
+  console.log(`[Moov Live] ${message}`);
+}
+
 export type LiveTokenResult = { token: string; userId?: string; reason?: "session" | "unavailable" };
+
+/**
+ * Autorisation du micro, à demander avant `start` : la boîte de dialogue d'Android
+ * fait passer l'application en arrière-plan, ce que l'écran traite comme une sortie.
+ */
+export async function ensureMicPermission(): Promise<boolean> {
+  const current = await AudioManager.checkRecordingPermissions();
+  if (current === "Granted") return true;
+  const asked = await AudioManager.requestRecordingPermissions();
+  log(`autorisation micro : ${asked}`);
+  return asked === "Granted";
+}
 
 /** Jeton Live neuf (5 min), demandé au web juste avant chaque démarrage. */
 export async function fetchLiveToken(): Promise<LiveTokenResult> {
@@ -76,7 +93,8 @@ class PcmPlayer {
         this.pending = event.isLastBufferInQueue ? 0 : Math.max(0, this.pending - 1);
         if (this.pending === 0) this.onDrain?.();
       };
-      queue.start();
+      // Position explicite : la valeur par défaut de la bibliothèque (-1) est refusée par sa propre vérification.
+      queue.start(0, 0);
       this.queue = queue;
     }
     const buffer = ctx.createBuffer(1, samples.length, rate);
@@ -127,6 +145,8 @@ export class LiveVoiceSession {
   private assistantSpeaking = false;
   private pendingTurnComplete = false;
   private generation = 0;
+  private framesSent = 0;
+  private chunksReceived = 0;
 
   get isActive() {
     return this.active && this.ws?.readyState === WebSocket.OPEN;
@@ -140,9 +160,11 @@ export class LiveVoiceSession {
     this.active = true;
     this.assistantSpeaking = false;
     this.pendingTurnComplete = false;
+    this.framesSent = 0;
+    this.chunksReceived = 0;
     this.gate.reset();
 
-    const permission = await AudioManager.requestRecordingPermissions();
+    const permission = await AudioManager.checkRecordingPermissions();
     if (permission !== "Granted") {
       this.active = false;
       throw new Error("Autorisez l’accès au micro pour parler à Ayem.");
@@ -156,6 +178,7 @@ export class LiveVoiceSession {
 
     const live = await fetchLiveToken();
     if (gen !== this.generation) return;
+    log(live.token ? "jeton Live obtenu" : `jeton Live refusé (${live.reason})`);
     if (!live.token) {
       this.active = false;
       throw new Error(
@@ -201,6 +224,7 @@ export class LiveVoiceSession {
 
       ws.onopen = () => {
         if (gen !== this.generation) return;
+        log("socket ouverte");
         ws.send(JSON.stringify({ type: "start", language, userId: live.userId || "", balance: "" }));
       };
       ws.onmessage = (ev) => {
@@ -215,15 +239,22 @@ export class LiveVoiceSession {
         const text = (key: string) => (typeof msg[key] === "string" ? (msg[key] as string) : "");
         switch (type) {
           case "ready":
+            log(`prêt (${text("model") || "modèle non précisé"})`);
             handlers.onReady?.();
             settleOk();
             return;
           case "audio":
             if (!text("data")) return;
+            this.chunksReceived += 1;
+            if (this.chunksReceived === 1 || this.chunksReceived % 50 === 0) log(`audio reçu ×${this.chunksReceived}`);
             this.assistantSpeaking = true;
             this.pendingTurnComplete = false;
             handlers.onSpeaking?.(true);
-            this.player.play(pcm16Base64ToFloat(text("data")), rateFromMime(msg.mime));
+            try {
+              this.player.play(pcm16Base64ToFloat(text("data")), rateFromMime(msg.mime));
+            } catch (err) {
+              log(`lecture impossible : ${err instanceof Error ? err.message : String(err)}`);
+            }
             return;
           case "interrupted": {
             this.player.interrupt();
@@ -269,18 +300,21 @@ export class LiveVoiceSession {
             return;
           case "error": {
             const message = text("message") || "Erreur de la conversation vocale.";
+            log(`erreur serveur : ${message}`);
             handlers.onError?.(message);
             settleErr(new Error(message));
             return;
           }
         }
       };
-      ws.onerror = () => {
+      ws.onerror = (ev) => {
         if (gen !== this.generation) return settleOk();
+        log(`erreur socket : ${(ev as { message?: string }).message || "inconnue"}`);
         settleErr(new Error("Connexion vocale impossible. Vérifiez votre réseau."));
       };
       ws.onclose = (ev) => {
         if (gen !== this.generation) return settleOk();
+        log(`socket fermée (code ${ev.code}${ev.reason ? `, ${ev.reason}` : ""})`);
         const wasActive = this.active;
         this.active = false;
         if (!settled) return settleErr(new Error("Connexion vocale fermée avant d’être prête."));
@@ -305,9 +339,14 @@ export class LiveVoiceSession {
       const playing = this.player.isPlaying() || this.assistantSpeaking;
       if (!this.gate.admit(peak, playing, Date.now())) return;
       const pcm = resampleLinear(input, buffer.sampleRate, MIC_RATE);
+      this.framesSent += 1;
+      if (this.framesSent === 1 || this.framesSent % 50 === 0) {
+        log(`micro envoyé ×${this.framesSent} (${buffer.sampleRate} Hz, crête ${peak.toFixed(2)})`);
+      }
       socket.send(JSON.stringify({ type: "audio", mime: `audio/pcm;rate=${MIC_RATE}`, data: floatToPcm16Base64(pcm) }));
     });
     const started = await rec.start();
+    log(`micro : ${started.status === "error" ? `échec (${started.message})` : "démarré"}`);
     if (started.status === "error") {
       await this.stop();
       throw new Error("Le micro n’a pas pu démarrer. Réessayez.");

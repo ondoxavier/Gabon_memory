@@ -121,4 +121,6 @@ export const api = {
   get: <T>(path: string) => apiRequest<T>(path),
   post: <T>(path: string, body?: unknown, timeoutMs?: number) =>
     apiRequest<T>(path, { method: "POST", body: body === undefined ? "{}" : JSON.stringify(body) }, timeoutMs),
+  patch: <T>(path: string, body?: unknown) =>
+    apiRequest<T>(path, { method: "PATCH", body: body === undefined ? "{}" : JSON.stringify(body) }),
 };
