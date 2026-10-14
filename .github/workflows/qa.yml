@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       web_url:
-        description: Adresse du web à contrôler (défaut : déploiement Vercel du commit)
+        description: "Adresse du web à contrôler (par défaut, déploiement Vercel du commit)"
         required: false
   pull_request:
     branches: [main]
