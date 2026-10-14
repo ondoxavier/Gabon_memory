@@ -1,6 +1,6 @@
 /**
  * Personnages d'Ayem par langue natale, tels que l'API les annonce dans `persona`.
- * OBIANG parle fang, MOUSSAVOU parle yipunu. Ayem reste l'assistante ; le
+ * OBIANG parle fang, MOUSSAVOU parle yipunu, IGONDJO parle myènè. Ayem reste l'assistante ; le
  * personnage prête son visage et sa voix le temps d'une réponse dans sa langue.
  * Portraits : `web/public/avatars/<id>.png` (512 px) et `<id>-sm.png` (160 px).
  */
@@ -23,6 +23,10 @@ const KNOWN: Record<string, Persona> = {
     id: "moussavou", name: "MOUSSAVOU", language: "punu", label: "yipunu",
     avatar: "/avatars/moussavou.png", avatarSmall: "/avatars/moussavou-sm.png",
   },
+  igondjo: {
+    id: "igondjo", name: "IGONDJO", language: "myene", label: "myènè",
+    avatar: "/avatars/igondjo.png", avatarSmall: "/avatars/igondjo-sm.png",
+  },
 };
 
 /**
@@ -42,7 +46,7 @@ export function asPersona(raw: unknown): Persona | null {
   };
 }
 
-/** Personnage attendu pour une langue détectée (fang → OBIANG, punu → MOUSSAVOU). */
+/** Personnage attendu pour une langue détectée (fang → OBIANG, punu → MOUSSAVOU, myene → IGONDJO). */
 export function personaForLanguage(language?: string): Persona | null {
   const lang = (language || "").toLowerCase();
   return Object.values(KNOWN).find((p) => p.language === lang) || null;
@@ -62,10 +66,18 @@ export function personaName(p?: Persona | null): string {
   return p?.name || "Ayem";
 }
 
-/** Les trois visages de la scène, dans un ordre fixe : Ayem, puis les personnages. */
-export const STAGE_IDS = ["ayem", "obiang", "moussavou"] as const;
+/** Les quatre visages de la scène, dans un ordre fixe : Ayem, puis les personnages. */
+export const STAGE_IDS = ["ayem", "obiang", "moussavou", "igondjo"] as const;
 export type StageId = (typeof STAGE_IDS)[number];
-export type StageSlot = "active" | "left" | "right";
+/** Centre (celui qui parle), puis trois places en retrait : gauche, droite, et une troisième, discrète, derrière l'orbe. */
+export type StageSlot = "active" | "left" | "right" | "back";
+
+/** Place de chaque personnage quand Ayem parle ; Ayem prend la place libérée par celui qui parle. */
+const HOME_SLOT: Record<Exclude<StageId, "ayem">, Exclude<StageSlot, "active">> = {
+  obiang: "left",
+  moussavou: "right",
+  igondjo: "back",
+};
 
 /** Personnage d'un visage de la scène ; null pour Ayem. */
 export function stagePersona(id: StageId): Persona | null {
@@ -73,13 +85,29 @@ export function stagePersona(id: StageId): Persona | null {
 }
 
 /**
- * Place de chaque visage : celui qui parle au centre, les deux autres en retrait
- * derrière lui, à gauche puis à droite dans l'ordre fixe. L'ordre fixe évite que
- * le visage resté inactif change de côté : seul l'échange entre l'ancien et le
- * nouveau visage bouge à l'écran.
+ * Place de chaque visage : celui qui parle au centre, les trois autres en retrait
+ * derrière lui. Chaque personnage a une place fixe (OBIANG à gauche, MOUSSAVOU à
+ * droite, IGONDJO derrière l'orbe) ; quand l'un d'eux parle, Ayem prend sa place.
+ * Les visages restés inactifs ne bougent donc jamais : seul l'échange entre Ayem
+ * et le personnage qui prend la parole se voit à l'écran.
  */
 export function stageSlots(active?: Persona | null): Record<StageId, StageSlot> {
   const activeId: StageId = active && (STAGE_IDS as readonly string[]).includes(active.id) ? (active.id as StageId) : "ayem";
-  const idle = STAGE_IDS.filter((id) => id !== activeId);
-  return { [activeId]: "active", [idle[0]]: "left", [idle[1]]: "right" } as Record<StageId, StageSlot>;
+  const slots = { ayem: "active", ...HOME_SLOT } as Record<StageId, StageSlot>;
+  if (activeId !== "ayem") {
+    slots.ayem = HOME_SLOT[activeId];
+    slots[activeId] = "active";
+  }
+  return slots;
+}
+
+/**
+ * File des visages en attente, dans l'ordre fixe de la scène, sans celui qui parle.
+ * La scène les range en petits satellites le long du bord de l'orbe : la place
+ * d'un visage ne dépend que de son rang, si bien qu'un changement de voix fait
+ * glisser chacun d'un cran au lieu de tout redistribuer.
+ */
+export function stageQueue(active?: Persona | null): StageId[] {
+  const activeId = active && (STAGE_IDS as readonly string[]).includes(active.id) ? active.id : "ayem";
+  return STAGE_IDS.filter((id) => id !== activeId);
 }

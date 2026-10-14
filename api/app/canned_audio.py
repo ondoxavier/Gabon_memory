@@ -9,7 +9,7 @@ Réponses à variables (`{solde}`, `{adresse}`…) : le texte natif porte la var
 et la colonne `decoupage` indique, en secondes, la plage du WAV qu'elle occupe
 (`solde=0.95-1.30`). À la lecture, cette plage est retirée, la valeur du moment
 est prononcée en français (règle keep_fr) par une voix d'homme proche du
-personnage qui porte la prise (OBIANG en fang, MOUSSAVOU en yipunu), à un niveau
+personnage qui porte la prise (OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè), à un niveau
 sonore aligné sur l'enregistrement, et le tout est recollé : enregistrement avant
 + valeur + enregistrement après. Sans voix masculine disponible, la valeur devient
 un court silence : jamais une voix de femme au milieu de la prise d'un homme.
@@ -323,7 +323,7 @@ _SPOKEN_CACHE: dict[str, tuple[bytes, str]] = {}
 _SPOKEN_CACHE_MAX = 64
 
 # Langue de la prise → personnage dont la voix d'homme prononce la valeur.
-_VALUE_SPEAKER = {"fang": "obiang", "punu": "moussavou"}
+_VALUE_SPEAKER = {"fang": "obiang", "punu": "moussavou", "myene": "igondjo"}
 
 
 def value_speaker_for(language: str) -> Speaker:

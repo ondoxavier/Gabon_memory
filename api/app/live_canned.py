@@ -8,7 +8,7 @@ démonstration d'abord, puis lot 1 en fang.
 
 Le client reçoit les mêmes messages qu'avec Gemini (`language`, `transcript`,
 `audio` en PCM 16 bit avec son débit dans le mime, `turn_complete`), plus
-`persona` pour afficher OBIANG ou MOUSSAVOU.
+`persona` pour afficher OBIANG, MOUSSAVOU ou IGONDJO.
 """
 
 from __future__ import annotations
@@ -122,9 +122,9 @@ def plan_for(utterance: str, user_id: str | None = None, language: str | None = 
         # Règle voix 3 : la langue vient de la source unique, comme en mode texte et
         # en tour vocal. `detect_language` seul envoyait « Bonjour Ayem » à OBIANG.
         resolved = language or resolve_language(text, "", detect_language(text))
-        # Salutation fang ou yipunu seule, nom de l'assistante compris (« Mbolo Ayem ») :
-        # présentation enregistrée du personnage.
-        if resolved in ("fang", "punu") and is_greeting_only(without_assistant_name(text)):
+        # Salutation native seule (fang, yipunu, myènè), nom de l'assistante compris
+        # (« Mbolo Ayem », « Mbolwani ») : présentation enregistrée du personnage.
+        if resolved in ("fang", "punu", "myene") and is_greeting_only(without_assistant_name(text)):
             entry = _presentation_entry(resolved)
     if entry is not None:
         persona = personas.as_payload(personas.for_language(entry.language))

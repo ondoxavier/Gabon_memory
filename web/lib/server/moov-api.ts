@@ -224,7 +224,7 @@ export function browserReply(result: MoovChatResult, options: { withTranscript?:
     escalateAuto: Boolean(result.escalateAuto),
     pendingAction: result.pendingAction || null,
     mock: result.mock,
-    // Personnage qui porte une réponse en langue natale (OBIANG, MOUSSAVOU) : l'UI affiche son avatar.
+    // Personnage qui porte une réponse en langue natale (OBIANG, MOUSSAVOU, IGONDJO) : l'UI affiche son avatar.
     persona: result.persona || null,
     ...(options.withTranscript ? { transcript: result.transcript || "" } : {}),
   };

@@ -259,6 +259,8 @@ FRENCH_WITH_NAMES = [
     "Obiang, quel est mon solde ?",
     "Moussavou, bonjour",
     "Ayem a ne pas confondre avec Obiang",
+    "Je veux parler à Igondjo",
+    "Igondjo, bonjour",
 ]
 
 
@@ -272,6 +274,7 @@ def test_french_with_the_assistant_or_a_persona_name_is_french(text, hint):
 @pytest.mark.parametrize("hint", HINTS)
 @pytest.mark.parametrize("text,language", [
     ("Mbolo Obiang", "fang"), ("Marambura Moussavou", "punu"), ("Ma yem", "fang"),
+    ("Mbolwani Igondjo", "myene"), ("Mbolwani", "myene"),
 ])
 def test_native_greeting_of_a_persona_stays_native(text, language, hint):
     assert not is_literal_french(text), text
@@ -282,6 +285,21 @@ def test_persona_name_alone_is_not_french():
     """« Obiang » seul appelle le personnage : ce n'est pas du français littéral."""
     assert not is_literal_french("Obiang")
     assert not is_literal_french("Moussavou")
+    assert not is_literal_french("Igondjo")
+
+
+@pytest.mark.parametrize("hint", HINTS)
+def test_myene_greeting_after_a_fang_turn_stays_myene(hint):
+    """« Mbolwani » (salutation myènè validée) reste du myènè quel que soit l'indice."""
+    assert _resolve("Mbolwani", hint) == "myene"
+
+
+def test_mbolwani_is_a_greeting_only():
+    from app.language import is_greeting_only
+
+    assert is_greeting_only("Mbolwani")
+    assert is_greeting_only("Mbolwani !")
+    assert detect_language("Mbolwani") == "myene"
 
 
 def test_without_assistant_name_drops_the_split_form():

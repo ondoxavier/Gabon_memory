@@ -5,7 +5,8 @@ Règles vérifiées (voir AGENTS.md, « Règles voix ») :
 1. Une question en fang reçoit la réponse d'OBIANG jouée depuis un FICHIER audio
    (corpus de démonstration ou lot 1), en mode texte, tour vocal et Live. Aucune
    synthèse à la volée quand le fichier existe.
-2. Une question en yipunu reçoit MOUSSAVOU.
+2. Une question en yipunu reçoit MOUSSAVOU ; la salutation myènè « Mbolwani Igondjo »
+   reçoit IGONDJO, joué depuis son fichier de présentation.
 3. Une question en français reçoit AYEM : langue « fr », aucun personnage, texte
    en français (jamais de fang), voix féminine (voix conçue Gemini, clone
    ElevenLabs ou voix préconstruite féminine). Cela vaut aussi juste après un
@@ -125,6 +126,11 @@ def punu_text_cases() -> list[str]:
     return [e.question for e in fang_demo.entries() if e.language == "punu"]
 
 
+def myene_text_cases() -> list[str]:
+    """Fiches myènè avec fichier (seule la présentation d'IGONDJO existe)."""
+    return [e.question for e in fang_demo.entries() if e.language == "myene" and fang_demo.recorded_wav(e)]
+
+
 def client_recordings() -> list[Path]:
     """Prises clientes fang versionnées dont la FAQ a un fichier de réponse."""
     out = []
@@ -175,8 +181,12 @@ def run_text(report: Report, client: httpx.Client, api: str) -> None:
         # seulement signalé (il deviendra obligatoire dès que la prise sera déposée).
         report.add("texte", f"punu : {question}", who == "MOUSSAVOU",
                    f"personnage={who or '—'} audio={engine or 'aucun'}", warn=who == "MOUSSAVOU" and not is_file_engine(engine))
+    for question in myene_text_cases():
+        r = client.post(f"{api}/api/chat", json={"message": question, "language": "auto", "userId": "ci-voice", "includeAudio": True})
+        d = r.json() if r.status_code == 200 else {}
+        check_obiang(report, "texte", f"myene : {question}", d, d.get("tts_engine", ""), expect_persona="IGONDJO")
     # Salutation native seule : présentation enregistrée du personnage.
-    for greeting, who in (("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU")):
+    for greeting, who in (("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU"), ("Mbolwani Igondjo", "IGONDJO")):
         r = client.post(f"{api}/api/chat", json={"message": greeting, "language": "auto", "userId": "ci-voice", "includeAudio": True})
         d = r.json() if r.status_code == 200 else {}
         check_obiang(report, "texte", f"salutation : {greeting}", d, d.get("tts_engine", ""), expect_persona=who)

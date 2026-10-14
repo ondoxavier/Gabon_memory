@@ -1,7 +1,7 @@
 /**
  * Préférences d'affichage de la scène de l'assistante, propres à l'appareil.
  *
- * - Langue d'affichage (« Ma langue ») : elle ordonne les tuiles, les puces et
+ * - Langue d'affichage (visage choisi) : elle ordonne les tuiles, les puces et
  *   les consignes. Elle ne décide JAMAIS de la langue de réponse : c'est l'API
  *   (`api/app/language_rules.py`) qui tranche à chaque tour, d'après ce que la
  *   personne a réellement dit ou écrit.
@@ -50,9 +50,9 @@ function write(key: string, value: string, store: WriteStore | null): void {
   }
 }
 
-const LANGS: readonly DisplayLanguage[] = ["fr", "fang", "punu"];
+const LANGS: readonly DisplayLanguage[] = ["fr", "fang", "punu", "myene"];
 
-/** Langue d'affichage mémorisée, ou null au premier usage (l'écran « Ma langue » s'ouvre alors). */
+/** Langue d'affichage mémorisée, ou null tant qu'aucun visage n'a été choisi. */
 export function readDisplayLanguage(store: ReadStore | null = browserStorage()): DisplayLanguage | null {
   const value = read(DISPLAY_LANGUAGE_KEY, store);
   return value && (LANGS as readonly string[]).includes(value) ? (value as DisplayLanguage) : null;
@@ -90,7 +90,3 @@ export function roleBadge(role?: string | null): string | null {
   return null;
 }
 
-/** L'écran « Ma langue » s'ouvre tout seul au premier usage d'un client seulement. */
-export function shouldAskDisplayLanguage(role: string | null | undefined, stored: DisplayLanguage | null): boolean {
-  return roleAllowsSimple(role) && stored === null;
-}

@@ -49,7 +49,7 @@ _ASSISTANT_NAME_SOUNDS = frozenset(_phonetic(w) for w in ("Ayem", "Ayème"))
 _ASSISTANT_NAME_SPLIT = re.compile(r"(?i)(?<![\w'’])(?:a|ah|ha)[\s-]+y[eèé]m+e?\b")
 # Noms des personnages des langues natales : comme le nom de l'assistante, ils ne
 # disent rien de la langue parlée (« Je veux parler à Obiang » est du français).
-_PERSONA_NAMES = frozenset({"obiang", "moussavou"})
+_PERSONA_NAMES = frozenset({"obiang", "moussavou", "igondjo"})
 # Noms des langues natales : les citer (« je parle fang, mais répondez en français »)
 # n'est pas les parler. Seul le détecteur statistique les compte comme marqueurs.
 _LANGUAGE_NAMES = frozenset("""
@@ -100,6 +100,7 @@ def native_only_words() -> frozenset[str]:
     corpora = (
         ("knowledge/test_fang.json", ("question_fang", "content_fang"), ("question_fr", "content_fr", "title")),
         ("knowledge/test_punu.json", ("question_punu", "content_punu", "question_fang", "content_fang"), ("question_fr", "content_fr", "title")),
+        ("knowledge/test_myene.json", ("question_myene", "content_myene", "question_fang", "content_fang"), ("question_fr", "content_fr", "title")),
         ("knowledge/seed_faq.json", ("content_fang",), ("content", "title")),
         ("data/lexicons/faq_correspondant.json", ("question_fang_ntumu", "answer_fang_ntumu"), ("question_fr", "answer_fr")),
     )
@@ -203,7 +204,7 @@ def without_assistant_name(text: str | None) -> str:
 
 
 def _without_names(text: str | None) -> str:
-    """Le message sans le nom de l'assistante ni ceux des personnages (OBIANG, MOUSSAVOU)."""
+    """Le message sans le nom de l'assistante ni ceux des personnages (OBIANG, MOUSSAVOU, IGONDJO)."""
     core = without_assistant_name(text)
     return _drop_words(core, lambda w: _strip_accents(w.lower()) in _PERSONA_NAMES) if core else ""
 
@@ -294,7 +295,7 @@ def is_literal_french(text: str) -> bool:
         return True
     core = _without_names(raw)
     if not core:
-        # « Obiang » ou « Moussavou » seul : l'appel du personnage, pas du français.
+        # « Obiang », « Moussavou » ou « Igondjo » seul : l'appel du personnage, pas du français.
         return False
     # « Fang » seul n'est pas du français : le nom de langue n'est retiré que s'il reste autre chose.
     plain = _without_language_names(core) or core

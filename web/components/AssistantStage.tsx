@@ -10,6 +10,7 @@ import {
   Mic,
   MoreHorizontal,
   Send,
+  ShieldCheck,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -36,7 +37,11 @@ import { DEFAULT_ESCALATE_MOTIVE, buildEscalateBody } from "../lib/assist-escala
 import PersonaAvatar from "./PersonaAvatar";
 import { PersonaFaces, PersonaPeers } from "./PersonaStage";
 import { toUserNotice } from "../lib/user-notice";
-import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona } from "../lib/personas";
+import { asPersona, personaForLanguage, personaName, resolvePersona, type Persona, type StageId } from "../lib/personas";
+import type { DisplayLanguage as StageDisplay } from "../lib/assist-tiles";
+
+/** Visage touché → langue d'affichage (et présentation) correspondante. */
+const STAGE_DISPLAY: Record<StageId, StageDisplay> = { ayem: "fr", obiang: "fang", moussavou: "punu", igondjo: "myene" };
 import {
   AYEM_FALLBACK_CLIPS,
   AYEM_WELCOME_FR,
@@ -60,7 +65,6 @@ import {
   readViewMode,
   roleAllowsSimple,
   roleBadge,
-  shouldAskDisplayLanguage,
   writeDisplayLanguage,
   writeViewMode,
   type Role,
@@ -72,8 +76,8 @@ import { EndOfSpeechDetector, rmsLevel } from "../lib/end-of-speech";
 import { earconDurationMs, playEarcon, unlockAudio } from "../lib/earcons";
 import { micApiAvailable, micProblem, recognitionMicProblem, type MicProblem } from "../lib/mic-permission";
 import { STATUS, idleStatus, introText, micStatus, speakingStatus } from "../lib/assist-status";
-import LanguagePicker from "./assist/LanguagePicker";
 import SimpleTiles from "./assist/SimpleTiles";
+import { greeting } from "../lib/assist-greeting";
 import MicHelp from "./assist/MicHelp";
 import { onMenuKeyDown, useDialogFocus } from "./assist/useDialogFocus";
 
@@ -104,9 +108,9 @@ type Msg = {
   quickReplies?: string[];
   escalate?: boolean;
   escalateReason?: string;
-  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu). */
+  /** Personnage qui a porté la réponse (OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè). */
   persona?: Persona | null;
-  /** Langue d'un texte natif (« fan », « puu ») pour les lecteurs d'écran. */
+  /** Langue d'un texte natif (« fan », « puu », « mye ») pour les lecteurs d'écran. */
   lang?: string;
 };
 
@@ -200,10 +204,12 @@ const TICKET_STATUS_FR: Record<string, string> = {
 
 type Props = {
   notify: (s: string) => void;
-  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU) ou null pour Ayem. */
+  /** Personnage qui porte la réponse courante (OBIANG, MOUSSAVOU, IGONDJO) ou null pour Ayem. */
   onPersona?: (persona: Persona | null) => void;
   /** Rôle de la personne connectée (contrat C8) : client par défaut. */
   role?: Role;
+  /** Nom affiché de la personne connectée, pour la saluer par son prénom. */
+  userName?: string;
 };
 
 type Recognition = {
@@ -232,12 +238,12 @@ type RequestAgentOptions = {
 type SendOptions = {
   /** Langue du texte envoyé, pour la bulle de la personne (« fan », « puu »). */
   lang?: string;
-  /** Faire entendre la réponse même en mode texte (présentation demandée à l'écran « Ma langue »). */
+  /** Faire entendre la réponse même en mode texte (présentation demandée en touchant un visage). */
   forceAudio?: boolean;
 };
 
 /** Expérience assistant Moov : Live bidirectionnel par défaut ; tour seulement si l’API force turn. */
-export default function AssistantStage({ notify, onPersona, role: roleProp }: Props) {
+export default function AssistantStage({ notify, onPersona, role: roleProp, userName }: Props) {
   const role = normalizeRole(roleProp);
   const canSimple = roleAllowsSimple(role);
   /** Seul un client ouvre un dossier auprès d'un conseiller (la route refuse les autres rôles). */
@@ -279,10 +285,9 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
   const [ussdError, setUssdError] = useState("");
   const [ussdBusy, setUssdBusy] = useState(false);
   const [quickReplies, setQuickReplies] = useState<string[]>([]);
-  /** Préférence d'affichage (« Ma langue ») : ordonne tuiles et consignes, ne décide pas de la langue de réponse. */
+  /** Préférence d'affichage (visage choisi) : ordonne tuiles et consignes, ne décide pas de la langue de réponse. */
   const [displayLang, setDisplayLang] = useState<DisplayLanguage>("fr");
   const [displayLangStored, setDisplayLangStored] = useState<DisplayLanguage | null>(null);
-  const [langPickerOpen, setLangPickerOpen] = useState(false);
   const [presenting, setPresenting] = useState<DisplayLanguage | null>(null);
   const presentingTimer = useRef<number | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(canSimple ? "simple" : "full");
@@ -373,7 +378,6 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
     setDisplayLangStored(stored);
     if (stored) setDisplayLang(stored);
     setViewMode(readViewMode(role));
-    if (shouldAskDisplayLanguage(role, stored)) setLangPickerOpen(true);
   }, [role]);
 
   // Le personnage remonte à l'app (barre d'en-tête) et retombe sur Ayem quand la scène se ferme.
@@ -614,7 +618,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
           }
         },
         onLanguage: (lang: string, label: string) => {
-          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu,
+          // Le visage suit la langue reconnue : OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè,
           // Ayem dès que le client repasse au français ou à l'anglais.
           const persona = personaForLanguage(lang);
           livePersonaRef.current = persona;
@@ -851,7 +855,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
   /**
    * Phrase française d'Ayem lue par la voix féminine du navigateur (règle voix 4).
    * Sans voix féminine : sa phrase enregistrée « Ma réponse s'affiche à l'écran ».
-   * Jamais pour une réponse en fang ou en yipunu.
+   * Jamais pour une réponse en fang, en yipunu ou en myènè.
    */
   const speakAyemFrench = (text: string, onDone?: () => void) => {
     if (!mountedRef.current) return;
@@ -883,7 +887,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
   ) => {
     // Écran quitté entre-temps : plus aucun son.
     if (!mountedRef.current) return;
-    // Règle voix : une réponse d'OBIANG ou de MOUSSAVOU n'est jamais lue par une
+    // Règle voix : une réponse d'OBIANG, de MOUSSAVOU ou d'IGONDJO n'est jamais lue par une
     // voix française du navigateur ; sans fichier audio, le texte reste affiché.
     const fallback = (reason: string) => {
       if (!mayUseBrowser) {
@@ -1201,6 +1205,10 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
       if (!mountedRef.current) return;
       console.info("[assistant] échec de la réponse :", error);
       const err = toUserNotice(error);
+      // Un message d'erreur est dit par Ayem, en français : la scène lui revient,
+      // sinon l'orbe garderait le visage du personnage du tour précédent.
+      activePersonaRef.current = null;
+      setActivePersona(null);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus(idleStatus(textModeRef.current));
       setPresenting(null);
@@ -1334,6 +1342,10 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
       if (!mountedRef.current) return;
       console.info("[voix] échec du tour vocal :", error);
       const err = toUserNotice(error);
+      // Un message d'erreur est dit par Ayem, en français : la scène lui revient,
+      // sinon l'orbe garderait le visage du personnage du tour précédent.
+      activePersonaRef.current = null;
+      setActivePersona(null);
       setMessages((old) => [...old, { role: "assistant", text: err }]);
       setStatus(STATUS.idle);
       notify(err);
@@ -1623,7 +1635,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
     startVoice();
   };
 
-  // ------------------------------------------------------------ « Ma langue »
+  // ------------------------------------------------- Choix du visage et de la langue
   const chooseDisplayLanguage = (lang: DisplayLanguage) => {
     unlockAudio();
     setDisplayLang(lang);
@@ -1645,25 +1657,20 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
       speakAyemFrench(AYEM_WELCOME_FR, () => setPresenting(null));
       return;
     }
-    // OBIANG et MOUSSAVOU : leur présentation ENREGISTRÉE, servie par l'API sur la
+    // OBIANG, MOUSSAVOU et IGONDJO : leur présentation ENREGISTRÉE, servie par l'API sur la
     // salutation (jamais de synthèse quand le fichier existe).
     void send(PRESENTATION_PROMPTS[lang], { lang: nativeLangAttr(lang), forceAudio: true });
   };
 
-  const closeLanguagePicker = () => {
-    setLangPickerOpen(false);
-    // Fermer sans choisir vaut le français, pour ne pas rouvrir l'écran à chaque visite.
-    if (!displayLangStored) {
-      writeDisplayLanguage(displayLang);
-      setDisplayLangStored(displayLang);
+  /** Toucher un visage en attente : ce personnage prend la parole aussitôt (présentation
+   *  enregistrée pour OBIANG, MOUSSAVOU et IGONDJO ; accueil d'Ayem en français). Le choix
+   *  vaut aussi préférence d'affichage. Une seule façon de choisir : pas d'écran à part. */
+  const choosePersona = (id: StageId) => {
+    if (id === "ayem") {
+      activePersonaRef.current = null;
+      setActivePersona(null);
     }
-  };
-
-  /** Depuis le menu « … », le focus revient d'abord au déclencheur du menu : l'élément
-   *  de menu disparaît, et la fermeture de « Ma langue » y ramène alors le focus. */
-  const openLanguagePicker = (fromMenu = false) => {
-    if (fromMenu) closeMenu(true);
-    setLangPickerOpen(true);
+    chooseDisplayLanguage(STAGE_DISPLAY[id]);
   };
 
   const toggleView = () => {
@@ -1770,20 +1777,31 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
 
   // Tuiles : affichage simple du client, ou micro inaccessible (elles marchent sans micro).
   const showTiles = canSimple && (simple || Boolean(micIssue));
+  const greet = greeting(displayLang, new Date().getHours(), userName);
   const chips = chipsFor({ hasMessages: messages.length > 0, display: displayLang, quickReplies });
 
   return (
     <div
       className={`assist-stage ${textMode ? "assist-stage--text" : "assist-stage--live"}${liveActive ? " assist-stage--active" : ""}${simple ? " assist-stage--simple" : ""}`}
+      data-persona={activePersona?.id || "ayem"}
+      data-state={orbState}
     >
+      {/* Teinte d'ambiance : elle suit, en fondu lent, le personnage qui parle. */}
+      <span className="assist-ambient" aria-hidden />
       {canSimple && (
         <div className="assist-controls">
-          <button type="button" className="assist-control" onClick={() => openLanguagePicker()}>
-            <Languages size={20} aria-hidden /> Ma langue
+          <button type="button" className="assist-control" aria-pressed={simple} onClick={toggleView} aria-label="Affichage simple">
+            <LayoutGrid size={18} aria-hidden /> <span className="assist-control-label">Affichage simple</span>
           </button>
-          <button type="button" className="assist-control" aria-pressed={simple} onClick={toggleView}>
-            <LayoutGrid size={20} aria-hidden /> Affichage simple
-          </button>
+        </div>
+      )}
+
+      {canSimple && (
+        /* Accueil à la gabonaise : salutation dans la langue choisie, puis le prénom. */
+        <div className="assist-greeting" key={`greet-${displayLang}`}>
+          {greet.native && <p className="assist-greeting-native">{greet.native} !</p>}
+          <h2 className="assist-greeting-title">{greet.title}</h2>
+          {messages.length === 0 && <p className="assist-greeting-sub">{greet.subtitle}</p>}
         </div>
       )}
 
@@ -1795,7 +1813,9 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
             style={{ ["--assist-level" as string]: liveActive || listening ? micLevel.toFixed(3) : "0" }}
           >
             <span className="assist-orb-halo" aria-hidden />
-            <PersonaPeers active={activePersona} />
+            {/* Un anneau de lumière, une seule fois, à chaque changement de voix. */}
+            <span className="assist-orb-flash" key={`flash-${activePersona?.id || "ayem"}`} aria-hidden />
+            <PersonaPeers active={activePersona} onSelect={choosePersona} />
             <span className="assist-orb-ring" aria-hidden />
             <button type="button" className={`assist-orb moov-orb ${orbState}`} onClick={onOrbTap} aria-label={orbLabel}>
               <PersonaFaces active={activePersona} size={210} />
@@ -1825,7 +1845,15 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
               </p>
             )}
             {/* Région annoncée : une phrase simple, jamais tronquée. */}
-            <p className="assist-status" role="status" aria-live="polite" aria-atomic="true">
+            {/* L'état et l'action ne font qu'un : le bouton dit ce qui se passe et ce
+                qu'un toucher va faire. La région annoncée reste à part, pour les lecteurs d'écran. */}
+            <button type="button" className="assist-cta" onClick={onOrbTap} aria-label={orbLabel}>
+              <span className="assist-cta-icon" aria-hidden>
+                {listening || liveActive || speaking ? <Square size={14} fill="currentColor" /> : textMode ? <Keyboard size={18} /> : <Mic size={18} />}
+              </span>
+              <span className="assist-status-text" key={status}>{status}</span>
+            </button>
+            <p className="assist-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
               {status}
             </p>
             {sessionExpired && (
@@ -1835,7 +1863,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
             )}
             {caption && <p className="assist-caption">{caption}</p>}
             {/* Le personnage dit déjà la langue ; le badge ne reste que pour les
-                langues reconnues sans personnage (ikota, myènè). */}
+                langues reconnues sans personnage (ikota). */}
             {detectedLang && !activePersona && (
               <p className="assist-lang-badge" key={detectedLang}>
                 <Languages size={13} aria-hidden /> {detectedLang} reconnu · réponse en français
@@ -1955,11 +1983,6 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
               <Headphones size={16} aria-hidden /> Parler à un conseiller
             </button>
           )}
-          {!canSimple && (
-            <button type="button" role="menuitem" onClick={() => openLanguagePicker(true)}>
-              <Languages size={16} aria-hidden /> Ma langue
-            </button>
-          )}
         </div>
       )}
 
@@ -2038,9 +2061,13 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
         </button>
       )}
 
-      <div className="assist-chat" aria-live="polite" aria-relevant="additions">
+      <div
+        className={`assist-chat${simple && messages.length === 0 && !loading ? " assist-chat--empty" : ""}`}
+        aria-live="polite"
+        aria-relevant="additions"
+      >
         {messages.length === 0 && (
-          <div className="assist-row assistant">
+          <div className="assist-row assistant" data-persona={activePersona?.id || "ayem"}>
             <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
             <div className="ai-bubble">{introText(displayLang)}</div>
           </div>
@@ -2048,7 +2075,11 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
         {visibleMessages.map((m, offset) => {
           const absoluteIndex = chatStart + offset;
           return (
-            <div key={`${m.role}-${absoluteIndex}`} className={`assist-row ${m.role}`}>
+            <div
+              key={`${m.role}-${absoluteIndex}`}
+              className={`assist-row ${m.role}`}
+              data-persona={m.role === "assistant" ? m.persona?.id || "ayem" : undefined}
+            >
               {m.role === "assistant" && <PersonaAvatar persona={m.persona} size={30} className="assist-row-avatar" />}
               <div className={m.role === "user" ? "user-bubble" : "ai-bubble"}>
                 <p className="assist-bubble-text" lang={m.lang}>
@@ -2126,13 +2157,16 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
           );
         })}
         {loading && (
-          <div className="assist-row assistant">
-            <PersonaAvatar persona={activePersona} size={30} className="assist-row-avatar" />
+          /* Tant que la réponse n'est pas là, on ne sait pas encore qui la portera :
+             Ayem, l'hôtesse, fait patienter sans nommer d'avance le personnage du
+             tour précédent (une question en français après OBIANG reviendrait à Ayem). */
+          <div className="assist-row assistant" data-persona="ayem">
+            <PersonaAvatar persona={null} size={30} className="assist-row-avatar" />
             <div className="ai-bubble typing">
               <i />
               <i />
               <i />
-              <span>{personaName(activePersona)} réfléchit…</span>
+              <span>Un instant…</span>
             </div>
           </div>
         )}
@@ -2146,7 +2180,19 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
         </button>
       )}
 
-      {showTiles && <SimpleTiles tiles={tilesFor(displayLang)} disabled={loading} onPick={pickTile} />}
+      {showTiles && (
+        <section className="assist-help" aria-labelledby="assist-help-title">
+          <h3 id="assist-help-title" className="assist-section-title">Je peux vous aider pour</h3>
+          <SimpleTiles tiles={tilesFor(displayLang)} disabled={loading} onPick={pickTile} />
+        </section>
+      )}
+
+      {canSimple && (
+        <p className="assist-trust">
+          <ShieldCheck size={18} aria-hidden />
+          <span>Ayem ne vous demande jamais votre code PIN. Toute opération se confirme par *555#.</span>
+        </p>
+      )}
 
       <div className="assist-dock" ref={dockRef}>
         {!simple && (
@@ -2156,6 +2202,8 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
                 key={`${index}-${chip.prompt}`}
                 type="button"
                 lang={chip.lang}
+                title={chip.label}
+                style={{ ["--i" as string]: index }}
                 onClick={() => {
                   unlockAudio();
                   void send(chip.prompt, { lang: chip.lang });
@@ -2197,14 +2245,6 @@ export default function AssistantStage({ notify, onPersona, role: roleProp }: Pr
         )}
       </div>
 
-      {langPickerOpen && (
-        <LanguagePicker
-          selected={displayLangStored ? displayLang : null}
-          playing={presenting}
-          onPick={chooseDisplayLanguage}
-          onClose={closeLanguagePicker}
-        />
-      )}
     </div>
   );
 }

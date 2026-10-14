@@ -65,6 +65,7 @@ FIXTURE = Path(__file__).resolve().parents[1] / "knowledge" / "test_fang.json"
 FIXTURES: dict[str, Path] = {
     "fang": FIXTURE,
     "punu": Path(__file__).resolve().parents[1] / "knowledge" / "test_punu.json",
+    "myene": Path(__file__).resolve().parents[1] / "knowledge" / "test_myene.json",
 }
 
 # Prises de cabine : quand une fiche a son WAV enregistré, Ayem le joue tel
@@ -173,6 +174,9 @@ _SHARED = frozenset({
     "marambura", "marambula", "rambura", "rambuga",
     # Yipunu : mêmes raisons (phrasebook validé, ouvrent n'importe quel tour).
     "mbolu", "matondu", "diboti", "malembe",
+    # Salutation myènè : « Mbolwani » ouvre un tour comme « Marambura » en yipunu.
+    # Sans cette exclusion, saluer en myènè appellerait Igondjo.
+    "mbolwani",
 })
 
 

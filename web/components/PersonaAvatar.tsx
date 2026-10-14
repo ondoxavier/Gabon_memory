@@ -12,7 +12,7 @@ type Props = {
 
 /**
  * Visage qui porte la réponse : le personnage de la langue natale quand l'API
- * en annonce un (OBIANG, MOUSSAVOU), Ayem sinon. Les portraits des personnages
+ * en annonce un (OBIANG, MOUSSAVOU, IGONDJO), Ayem sinon. Les portraits des personnages
  * sont servis depuis /avatars/ ; comme pour Ayem, le rendu 160 px suffit aux
  * petites tailles.
  */

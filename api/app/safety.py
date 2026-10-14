@@ -461,15 +461,15 @@ _DOMAIN = re.compile(
     r"identite|inscription|inscrire|activer|activation|ouvrir|ouverture|banking|payxpress|remittance|"
     r"remittence|rementance|argent|fcfa|xaf|francs?|transactions?|operations?|fraude|arnaque|vol|vole|"
     r"perdu|sim|mot de passe|password|application|appli|securite|bloque|debloquer|historique|history|"
-    r"releve|beneficiaires?|numero|ayem|obiang|moussavou|assistante?|service client|agence|"
-    r"point de vente|telephone|portefeuille|wallet|fang|yipunu|punu|langues?|language|personnage|"
+    r"releve|beneficiaires?|numero|ayem|obiang|moussavou|igondjo|assistante?|service client|agence|"
+    r"point de vente|telephone|portefeuille|wallet|fang|yipunu|punu|myene|langues?|language|personnage|"
     r"character|conseillers?|advisors?|customer service|plans?|bundles?)\b"
 )
 
 
 # Noms de l'assistante et des personnages : ils sont dans le vocabulaire du
 # périmètre, mais « Ayem, qui est le président ? » n'est pas une question Moov Money.
-_NAMES = re.compile(r"\b(a ?y[e]m+e?|h ?ayem|obiang|moussavou|assistante?)\b")
+_NAMES = re.compile(r"\b(a ?y[e]m+e?|h ?ayem|obiang|moussavou|igondjo|assistante?)\b")
 
 
 def has_off_topic_marker(text: str | None) -> bool:

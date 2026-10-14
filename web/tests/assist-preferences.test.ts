@@ -7,7 +7,6 @@ import {
   readViewMode,
   roleAllowsSimple,
   roleBadge,
-  shouldAskDisplayLanguage,
   writeDisplayLanguage,
   writeViewMode,
 } from "../lib/display-preferences";
@@ -39,6 +38,8 @@ describe("préférence « Ma langue »", () => {
     writeDisplayLanguage("fang", store);
     expect(store.data.get(DISPLAY_LANGUAGE_KEY)).toBe("fang");
     expect(readDisplayLanguage(store)).toBe("fang");
+    writeDisplayLanguage("myene", store);
+    expect(readDisplayLanguage(store)).toBe("myene");
   });
 
   it("une valeur inconnue est ignorée, un stockage bloqué ne casse rien", () => {
@@ -48,13 +49,6 @@ describe("préférence « Ma langue »", () => {
     expect(readDisplayLanguage(null)).toBeNull();
   });
 
-  it("l'écran s'ouvre seul au premier usage d'un client seulement", () => {
-    expect(shouldAskDisplayLanguage("CUSTOMER", null)).toBe(true);
-    expect(shouldAskDisplayLanguage(undefined, null)).toBe(true);
-    expect(shouldAskDisplayLanguage("CUSTOMER", "fr")).toBe(false);
-    expect(shouldAskDisplayLanguage("AGENT", null)).toBe(false);
-    expect(shouldAskDisplayLanguage("ADMIN", null)).toBe(false);
-  });
 });
 
 describe("affichage simple ou complet selon le rôle", () => {
@@ -89,6 +83,7 @@ describe("indice de langue de la prise suivante : jamais collant", () => {
     expect(nextSpokenHint({ personaId: "obiang", detectedLanguage: "fang" })).toBe("fang");
     expect(nextSpokenHint({ personaId: "OBIANG" })).toBe("fang");
     expect(nextSpokenHint({ personaId: "moussavou", detectedLanguage: "punu" })).toBe("punu");
+    expect(nextSpokenHint({ personaId: "igondjo", detectedLanguage: "myene" })).toBe("myene");
   });
 
   it("retour au français dès qu'Ayem répond, même si la détection disait fang", () => {
@@ -122,6 +117,7 @@ describe("son enregistré ou synthèse (contrat C4)", () => {
   it("reconnaît encore les noms bruts de moteur d'un BFF pas à jour", () => {
     expect(isRecordedAudio("fang-cabine-wav")).toBe(true);
     expect(isRecordedAudio("punu-cabine-wav")).toBe(true);
+    expect(isRecordedAudio("myene-cabine-wav")).toBe(true);
     expect(isRecordedAudio("fang-recorded+valeur")).toBe(true);
     expect(isRecordedAudio("fang-synth")).toBe(true);
     expect(isRecordedAudio("gemini_custom_voice")).toBe(false);

@@ -10,7 +10,7 @@ export type LiveVoiceHandlers = {
   onTranscript?: (role: LiveTranscriptRole, text: string) => void;
   /** Langue natale reconnue dans la parole du client (fang, punu, bakota, myene). */
   onLanguage?: (lang: string, label: string) => void;
-  /** Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU) ; null = Ayem. */
+  /** Personnage qui porte la réponse en langue natale (OBIANG, MOUSSAVOU, IGONDJO) ; null = Ayem. */
   onPersona?: (persona: Record<string, unknown> | null) => void;
   onTurnComplete?: () => void;
   onSpeaking?: (speaking: boolean) => void;

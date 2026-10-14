@@ -92,6 +92,8 @@ _MARKERS: dict[str, dict[int, tuple[str, ...]]] = {
             "myene", "myènè", "mpongwe", "mpongwè", "omyene", "galwa",
             "nkomi", "enenga", "orungu", "awandji", "azango", "ayo",
             "mbolo ayo", "ogowe", "ogooue", "inongo", "rendama",
+            # Salutation de la présentation d'IGONDJO (transcription validée).
+            "mbolwani",
         ),
         1: ("owendo", "nkomo", "ntchengue"),
     },
@@ -122,8 +124,8 @@ _FR_HINTS = re.compile(
 )
 
 # Message réduit à une salutation → on répond juste par une salutation.
-# fang (mbolo…), yipunu (mbolu, marambura), lingala (mbote), français, anglais
-_GREETING_WORD = r"(mbolo\w*|mbol|mbolu|marambura|marambula|ayo|mbote|salut|bonjour|hello|hi)"
+# fang (mbolo…), yipunu (mbolu, marambura), myènè (mbolwani), lingala (mbote), français, anglais
+_GREETING_WORD = r"(mbolo\w*|mbol|mbolu|marambura|marambula|mbolwani|ayo|mbote|salut|bonjour|hello|hi)"
 _GREETING_ONLY = re.compile(
     # Deux salutations à la suite (« Bonjour, mbolo », « Mbolo, bonjour ») restent une
     # salutation seule : le client bilingue reçoit la présentation enregistrée du
@@ -319,7 +321,7 @@ utilisez modele modeles
 _SHARED_BRANDS = frozenset({
     "moov", "africa", "gabon", "telecom", "money", "airtel", "service", "client", "clients",
     "sms", "data", "internet", "fcfa", "xaf", "ussd", "franc", "cfa", "pin", "puk", "otp",
-    "pass", "canal", "seeg", "visa", "uba", "bgfi", "gimacpay", "payxpress", "ayem", "obiang", "moussavou",
+    "pass", "canal", "seeg", "visa", "uba", "bgfi", "gimacpay", "payxpress", "ayem", "obiang", "moussavou", "igondjo",
 })
 
 

@@ -72,6 +72,7 @@ describe("tuiles : questions natives exactes du corpus, avec fichier", () => {
     }
     expect(existsSync(join(API, "data", "ayem_voix", "speaker_a", "obiang_presentation.wav"))).toBe(true);
     expect(existsSync(join(API, "data", "ayem_voix", "speaker_a", "moussavou_presentation.wav"))).toBe(true);
+    expect(existsSync(join(API, "data", "ayem_voix", "speaker_a", "igondjo_presentation.wav"))).toBe(true);
   });
 
   it("les anciennes puces qui ne servaient pas de fichier ont disparu", () => {
@@ -82,7 +83,17 @@ describe("tuiles : questions natives exactes du corpus, avec fichier", () => {
   });
 
   it("la présentation enregistrée se demande par une salutation validée", () => {
-    expect(PRESENTATION_PROMPTS).toEqual({ fang: "Mbolo Obiang", punu: "Marambura Moussavou" });
+    expect(PRESENTATION_PROMPTS).toEqual({
+      fang: "Mbolo Obiang",
+      punu: "Marambura Moussavou",
+      myene: "Mbolwani Igondjo",
+    });
+  });
+
+  it("la salutation d'IGONDJO est la question de sa fiche myènè, recopiée à l'identique", () => {
+    const fiche = JSON.parse(readFileSync(join(API, "knowledge", "test_myene.json"), "utf-8"))[0];
+    expect(fiche.audio_id).toBe("igondjo_presentation");
+    expect(fiche.question_fang).toBe(PRESENTATION_PROMPTS.myene);
   });
 });
 
@@ -109,6 +120,10 @@ describe("choix des tuiles selon la langue d'affichage", () => {
 
   it("en yipunu, les tuiles envoient la question française : Ayem répond en attendant les prises", () => {
     expect(tilesFor("punu")).toEqual(tilesFor("fr"));
+  });
+
+  it("en myènè aussi : seule la présentation d'IGONDJO est enregistrée", () => {
+    expect(tilesFor("myene")).toEqual(tilesFor("fr"));
   });
 
   it("libellés courts et pictogramme pour chaque tuile", () => {
@@ -150,6 +165,7 @@ describe("puces de suggestion", () => {
   it("attribut lang des bulles natives", () => {
     expect(nativeLangAttr("fang")).toBe("fan");
     expect(nativeLangAttr("punu")).toBe("puu");
+    expect(nativeLangAttr("myene")).toBe("mye");
     expect(nativeLangAttr("fr")).toBeUndefined();
     expect(nativeLangAttr(null)).toBeUndefined();
   });

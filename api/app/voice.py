@@ -484,7 +484,7 @@ def ayem_prebuilt_voice(language: str) -> str:
 
 
 # Voix préconstruites Gemini masculines (documentation Google). Elles ne servent
-# qu'aux valeurs recollées dans un enregistrement d'OBIANG ou de MOUSSAVOU : un
+# qu'aux valeurs recollées dans un enregistrement d'OBIANG, de MOUSSAVOU ou d'IGONDJO : un
 # montant prononcé par une voix de femme au milieu de la prise d'un homme rompt
 # le personnage. Jamais pour AYEM (règle voix 4).
 MALE_PREBUILT_VOICES = frozenset({
@@ -505,6 +505,11 @@ _PERSONA_VALUE_VOICES: dict[str, tuple[str, str, str, str]] = {
     "moussavou": (
         "MOUSSAVOU_VALUE_VOICE", "Iapetus", "MOUSSAVOU_VALUE_XAI_VOICE",
         "MOUSSAVOU, Moov Money advisor, young Gabonese man, clear friendly voice, "
+        "natural Central African French accent",
+    ),
+    "igondjo": (
+        "IGONDJO_VALUE_VOICE", "Puck", "IGONDJO_VALUE_XAI_VOICE",
+        "IGONDJO, Moov Money advisor, young Gabonese man, clear smiling voice, "
         "natural Central African French accent",
     ),
 }

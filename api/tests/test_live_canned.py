@@ -6,6 +6,8 @@ import base64
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import live_canned  # noqa: E402
@@ -32,6 +34,19 @@ def test_moussavou_is_served_from_his_recorded_presentation():
     assert plan is not None and plan.language == "punu"
     assert plan.persona and plan.persona["id"] == "moussavou"
     assert plan.engine == "punu-cabine-wav" and plan.pcm
+
+
+@pytest.mark.parametrize("dit", ["Mbolwani Igondjo", "Mbolwani"])
+def test_igondjo_is_served_from_his_recorded_presentation(dit):
+    plan = live_canned.plan_for(dit)
+    assert plan is not None and plan.language == "myene"
+    assert plan.persona and plan.persona["id"] == "igondjo"
+    assert plan.engine == "myene-cabine-wav" and plan.pcm
+    assert plan.text.startswith("Mbolwani miè kokonè Igondjo.")
+
+
+def test_naming_igondjo_in_french_is_left_to_the_model():
+    assert live_canned.plan_for("Je veux parler à Igondjo") is None
 
 
 def test_moussavou_has_text_and_persona_even_without_a_recording(monkeypatch):

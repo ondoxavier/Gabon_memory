@@ -5,8 +5,9 @@
  * - AYEM a toujours une voix de femme : seule une voix française répertoriée comme
  *   féminine est retenue, de préférence d'Afrique francophone ; une voix au genre
  *   inconnu n'est jamais prise (la phrase enregistrée d'Ayem prend le relais) ;
- * - une réponse en fang ou en yipunu (OBIANG, MOUSSAVOU) n'est jamais lue par une
- *   voix française du navigateur : sans fichier audio, le texte reste affiché.
+ * - une réponse en fang, en yipunu ou en myènè (OBIANG, MOUSSAVOU, IGONDJO) n'est
+ *   jamais lue par une voix française du navigateur : sans fichier audio, le texte
+ *   reste affiché.
  */
 
 export type VoiceLike = { name: string; lang: string };
@@ -63,7 +64,7 @@ export const AYEM_FALLBACK_CLIPS = {
 } as const;
 
 /**
- * Accueil parlé d'Ayem à l'écran « Ma langue ». Aucun clip d'accueil n'est
+ * Accueil parlé d'Ayem quand on touche son visage. Aucun clip d'accueil n'est
  * enregistré sous `public/voice` : la voix féminine française du navigateur le
  * lit (règle 4). L'assistante s'y présente comme assistante virtuelle.
  */
@@ -92,7 +93,7 @@ export type SpeakHandlers = { onStart?: () => void; onEnd?: () => void };
 /**
  * Lit un texte FRANÇAIS avec une voix féminine du navigateur (règle voix 4).
  * À n'appeler que pour une phrase d'Ayem en français : jamais pour une réponse
- * en fang ou en yipunu. Retourne false si aucune voix féminine n'est disponible,
+ * en fang, en yipunu ou en myènè. Retourne false si aucune voix féminine n'est disponible,
  * pour que l'appelant joue la phrase enregistrée « Ma réponse s'affiche à l'écran ».
  */
 export async function speakFrenchAsAyem(text: string, handlers: SpeakHandlers = {}): Promise<boolean> {

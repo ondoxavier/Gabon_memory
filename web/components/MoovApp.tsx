@@ -278,7 +278,7 @@ export default function MoovApp({ initialScreen }: { initialScreen: string }) {
                   <LockKeyhole size={17} /> Accès protégé par mot de passe et code de vérification
                 </li>
                 <li>
-                  <AudioLines size={17} /> Ayem vous répond en français, OBIANG en fang, et MOUSSAVOU vous accueille en yipunu
+                  <AudioLines size={17} /> Ayem vous répond en français, OBIANG en fang, MOUSSAVOU vous accueille en yipunu et IGONDJO vous accueille en myènè
                 </li>
                 <li>
                   <WalletCards size={17} /> Solde, historique et envois en environnement de démonstration
@@ -515,7 +515,7 @@ function renderScreen(
     case "auth":
       return <AuthWorkflow notify={notify} />;
     case "assistant":
-      return <AssistantStage notify={notify} onPersona={onPersona} role={user.role} />;
+      return <AssistantStage notify={notify} onPersona={onPersona} role={user.role} userName={user.displayName} />;
     case "conseiller":
       return <AgentModule notify={notify} role={user.role} userId={user.id} />;
     case "payments":

@@ -68,6 +68,9 @@ FRENCH = (
     "Obiang, quel est mon solde ?",
     "Moussavou, bonjour",
     "Ayem a ne pas confondre avec Obiang",
+    # Quatrième visage (IGONDJO, myènè) : le nommer en français reste à AYEM.
+    "Je veux parler à Igondjo",
+    "Igondjo, bonjour",
 )
 ROLES = ("CUSTOMER", "AGENT", "ADMIN")
 HINTS = ("auto", "fr", "fang")
@@ -95,6 +98,7 @@ def fang_cases() -> list[tuple[str, str]]:
 
 FANG = fang_cases()
 PUNU = [e.question for e in fang_demo.entries() if e.language == "punu"]
+MYENE = [e.question for e in fang_demo.entries() if e.language == "myene"]
 
 
 def is_file_engine(engine: str) -> bool:
@@ -164,6 +168,7 @@ def test_inventory_is_not_empty():
     assert sum(1 for _q, o in FANG if o.startswith("demo:")) >= 10
     assert sum(1 for _q, o in FANG if o.startswith("lot1:")) >= 10
     assert PUNU
+    assert MYENE
 
 
 # ---------------------------------------------------------------- mode texte
@@ -201,6 +206,17 @@ def test_balance_answer_keeps_its_file_without_balance_or_voice(monkeypatch):
 def test_text_punu_is_moussavou(question):
     out = compose_chat(question, conversation_id=None, user_id="ci", language_hint="auto", include_audio=True)
     assert (out.persona or {}).get("name") == "MOUSSAVOU"
+
+
+@pytest.mark.parametrize("hint", HINTS)
+@pytest.mark.parametrize("question", MYENE)
+def test_text_myene_is_igondjo_with_file(question, hint, offline):
+    """Seule la présentation d'IGONDJO existe : elle est servie depuis son fichier."""
+    out = compose_chat(question, conversation_id=None, user_id="ci", language_hint=hint, include_audio=True)
+    assert (out.persona or {}).get("name") == "IGONDJO"
+    assert out.detectedLanguage == "myene" and out.language == "myene"
+    assert is_file_engine(out.tts_engine), out.tts_engine
+    assert not [c for c in offline if not c[2]], "aucune synthèse pour une présentation enregistrée"
 
 
 @pytest.mark.parametrize("hint", HINTS)
@@ -365,6 +381,8 @@ def test_audio_model_choice_on_fang_speech_is_kept(monkeypatch):
     ("Mbolo !", "OBIANG", "fang"),
     ("Marambura", "MOUSSAVOU", "punu"),
     ("Marambura Moussavou", "MOUSSAVOU", "punu"),
+    ("Mbolwani", "IGONDJO", "myene"),
+    ("Mbolwani Igondjo", "IGONDJO", "myene"),
     ("Mbolo Obiang", "OBIANG", "fang"),
     # Le nom de l'assistante ne change pas la salutation (« Mbolo Ayem » servait FQ-033 synthétisée).
     ("Mbolo Ayem", "OBIANG", "fang"),
@@ -432,6 +450,7 @@ def test_french_greeting_stays_with_ayem(offline):
 
 @pytest.mark.parametrize("greeting,who", [
     ("Mbolo", "OBIANG"), ("Marambura", "MOUSSAVOU"), ("Marambura Moussavou", "MOUSSAVOU"),
+    ("Mbolwani", "IGONDJO"), ("Mbolwani Igondjo", "IGONDJO"),
     ("Mbolo Ayem", "OBIANG"), ("Bonjour, mbolo", "OBIANG"),
 ])
 def test_live_native_greeting_gets_the_recorded_presentation(greeting, who):
@@ -471,7 +490,7 @@ def test_live_audio_follows_the_language_rules(monkeypatch, heard, who):
 @pytest.mark.parametrize("hint", HINTS)
 @pytest.mark.parametrize("text", (
     "Je veux parler à Obiang", "Obiang, quel est mon solde ?", "Moussavou, bonjour",
-    "Ayem a ne pas confondre avec Obiang",
+    "Ayem a ne pas confondre avec Obiang", "Je veux parler à Igondjo", "Igondjo, bonjour",
 ))
 def test_naming_a_persona_in_french_is_not_its_presentation(text, hint, offline):
     """Règle voix 3 : la clé « Obiang » de la présentation enregistrée servait OBIANG
@@ -480,6 +499,15 @@ def test_naming_a_persona_in_french_is_not_its_presentation(text, hint, offline)
     _assert_ayem(out.detectedLanguage, out.persona, out.message, offline, f"« {text} » indice {hint}")
     assert not is_file_engine(out.tts_engine)
     assert live_canned.plan_for(text, "ci", None, None) is None
+
+
+@pytest.mark.parametrize("hint", ("fr", "fang"))
+def test_turn_myene_greeting_gets_igondjo_with_file(monkeypatch, hint, offline):
+    """Tour vocal : « Mbolwani Igondjo » reçoit la présentation enregistrée d'IGONDJO."""
+    body = _turn(monkeypatch, "Mbolwani Igondjo", hint)
+    assert (body.get("persona") or {}).get("name") == "IGONDJO", body.get("persona")
+    assert body.get("detectedLanguage") == "myene"
+    assert is_file_engine(body.get("tts_engine", "")), body.get("tts_engine")
 
 
 @pytest.mark.parametrize("hint", ("fr", "fang"))

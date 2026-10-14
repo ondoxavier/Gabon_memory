@@ -28,11 +28,12 @@ describe("repli vocal du navigateur : Ayem a une voix de femme", () => {
     expect(pickAyemVoice([v("Samantha", "en-US")])).toBeNull();
   });
 
-  it("ne lit jamais une réponse fang ou yipunu avec une voix française", () => {
+  it("ne lit jamais une réponse fang, yipunu ou myènè avec une voix française", () => {
     expect(browserMaySpeak("fr", false)).toBe(true);
     expect(browserMaySpeak("en", false)).toBe(true);
     expect(browserMaySpeak("fang", false)).toBe(false);
     expect(browserMaySpeak("punu", false)).toBe(false);
+    expect(browserMaySpeak("myene", false)).toBe(false);
     expect(browserMaySpeak("fr", true)).toBe(false);
   });
 });

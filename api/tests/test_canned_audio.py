@@ -271,6 +271,16 @@ def test_punu_value_uses_moussavou_voice(monkeypatch):
     assert asked == ["moussavou"]
 
 
+def test_myene_value_uses_igondjo_voice(monkeypatch):
+    from app import voice
+
+    canned_audio._SPOKEN_CACHE.clear()
+    asked: list[str] = []
+    monkeypatch.setattr(voice, "synthesize_persona_value", lambda text, pid: (asked.append(pid), _tone_speaker(text))[1] + ("x",))
+    canned_audio.value_speaker_for("myene")("mille")
+    assert asked == ["igondjo"]
+
+
 def test_no_male_voice_mutes_the_value_never_a_female_voice(cabine_variables, monkeypatch):
     from app import voice
 
@@ -290,6 +300,11 @@ def test_persona_value_voice_refuses_a_female_voice(monkeypatch):
     monkeypatch.setenv("OBIANG_VALUE_VOICE", "Algenib")
     assert voice.persona_value_voice("obiang") == "Algenib"
     assert voice.persona_value_voice("moussavou") in voice.MALE_PREBUILT_VOICES
+    # IGONDJO : voix d'homme distincte de celles d'OBIANG et de MOUSSAVOU.
+    assert voice.persona_value_voice("igondjo") in voice.MALE_PREBUILT_VOICES
+    assert voice.persona_value_voice("igondjo") not in {"Charon", "Iapetus"}
+    monkeypatch.setenv("IGONDJO_VALUE_VOICE", "Kore")
+    assert voice.persona_value_voice("igondjo") == "Puck"
     assert not (voice.MALE_PREBUILT_VOICES & voice.FEMALE_PREBUILT_VOICES)
 
 

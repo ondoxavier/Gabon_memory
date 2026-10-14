@@ -35,6 +35,17 @@ export function useDialogFocus<T extends HTMLElement>(
     const previous = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     const target = initial?.current || focusables(node)[0] || node;
     target?.focus({ preventScroll: true });
+    // Dernière façon d'interagir : le focus rendu à la fermeture n'affiche son
+    // anneau qu'après une utilisation au clavier.
+    let usedKeyboard = false;
+    const onPointer = () => {
+      usedKeyboard = false;
+    };
+    const onAnyKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab" || event.key === "Enter" || event.key === " " || event.key === "Escape") usedKeyboard = true;
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onAnyKey, true);
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -60,7 +71,13 @@ export function useDialogFocus<T extends HTMLElement>(
     node?.addEventListener("keydown", onKey);
     return () => {
       node?.removeEventListener("keydown", onKey);
-      if (restore && previous && document.contains(previous)) previous.focus({ preventScroll: true });
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onAnyKey, true);
+      // Après un clic, le focus revient sans anneau visible (le clavier, lui, le garde) :
+      // un épais contour sur le déclencheur à chaque fermeture déroutait.
+      if (restore && previous && document.contains(previous)) {
+        previous.focus({ preventScroll: true, focusVisible: usedKeyboard } as FocusOptions);
+      }
     };
     // `initial` est une référence stable ; seule l'ouverture relance l'effet.
     // eslint-disable-next-line react-hooks/exhaustive-deps

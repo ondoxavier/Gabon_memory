@@ -109,6 +109,7 @@ describe("consignes : une phrase simple, sans jargon", () => {
     introText("fr"),
     introText("fang"),
     introText("punu"),
+    introText("myene"),
     spokenTicketConfirmation(),
     spokenOperationConfirmation("Transfert à Jean", "5 000 FCFA"),
   ];
@@ -125,7 +126,7 @@ describe("consignes : une phrase simple, sans jargon", () => {
   });
 
   it("Ayem se présente toujours comme assistante virtuelle", () => {
-    for (const display of ["fr", "fang", "punu"] as const) {
+    for (const display of ["fr", "fang", "punu", "myene"] as const) {
       expect(introText(display)).toContain("assistante virtuelle");
     }
   });
@@ -133,6 +134,7 @@ describe("consignes : une phrase simple, sans jargon", () => {
   it("la langue choisie vient en tête du premier message", () => {
     expect(introText("fang").startsWith("OBIANG")).toBe(true);
     expect(introText("punu").startsWith("MOUSSAVOU")).toBe(true);
+    expect(introText("myene").startsWith("IGONDJO vous accueille en myènè")).toBe(true);
     expect(introText("fr").startsWith("Bonjour")).toBe(true);
   });
 });

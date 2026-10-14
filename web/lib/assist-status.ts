@@ -54,29 +54,20 @@ export function micStatus(problem: "denied" | "missing" | "busy" | "unavailable"
 /**
  * Premier message d'Ayem, ordonné selon la langue d'affichage : la langue
  * choisie vient en tête. Les consignes restent écrites en français (aucune
- * consigne native validée n'existe) ; en fang et en yipunu, ce sont les voix
- * enregistrées d'OBIANG et de MOUSSAVOU qui parlent.
+ * consigne native validée n'existe) ; en fang, en yipunu et en myènè, ce sont les
+ * voix enregistrées d'OBIANG, de MOUSSAVOU et d'IGONDJO qui parlent.
  */
-export function introText(display: "fr" | "fang" | "punu"): string {
-  const pin = "Je ne vous demande jamais votre code PIN ici : la confirmation se fait par *555#.";
+export function introText(display: "fr" | "fang" | "punu" | "myene"): string {
+  // Court à dessein : une personne âgée ou qui lit peu doit saisir l'essentiel d'un
+  // coup d'œil (qui parle, quoi faire). La garantie sur le code PIN a sa ligne permanente.
   if (display === "fang") {
-    return (
-      "OBIANG vous répond en fang : touchez une image ou parlez-lui en fang. " +
-      "Je suis Ayem, l’assistante virtuelle Moov Money, et je vous réponds en français. " +
-      pin
-    );
+    return `OBIANG vous répond en fang : touchez une image ou parlez-lui. Je suis Ayem, l’assistante virtuelle, et je réponds en français.`;
   }
   if (display === "punu") {
-    return (
-      "MOUSSAVOU vous accueille en yipunu ; pour vos questions, je vous réponds en français. " +
-      "Je suis Ayem, l’assistante virtuelle Moov Money. " +
-      pin
-    );
+    return `MOUSSAVOU vous accueille en yipunu. Je suis Ayem, l’assistante virtuelle, et je réponds à vos questions en français.`;
   }
-  return (
-    "Bonjour, je suis Ayem, l’assistante virtuelle Moov Money. " +
-    "Je vous aide pour votre identité, votre solde, vos envois, vos retraits et vos factures, en démonstration. " +
-    pin +
-    " OBIANG prend le relais en fang et MOUSSAVOU vous accueille en yipunu."
-  );
+  if (display === "myene") {
+    return `IGONDJO vous accueille en myènè. Je suis Ayem, l’assistante virtuelle, et je réponds à vos questions en français.`;
+  }
+  return `Bonjour, je suis Ayem, votre assistante virtuelle Moov Money. Touchez mon visage et posez votre question.`;
 }

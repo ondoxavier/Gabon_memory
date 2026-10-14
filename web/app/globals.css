@@ -967,7 +967,7 @@ nav a:hover{transform:translateX(2px)}
   animation:moov-fade-up .3s ease;
 }
 .assist-lang-badge svg{flex-shrink:0;opacity:.75}
-/* Personnage de la langue natale (OBIANG, MOUSSAVOU) : même anneau que le portrait d'Ayem */
+/* Personnage de la langue natale (OBIANG, MOUSSAVOU, IGONDJO) : même anneau que le portrait d'Ayem */
 .persona-avatar img{width:100%;height:100%;display:block}
 .assist-topbar-id{display:flex;align-items:center;gap:12px;min-width:0}
 .assist-topbar-id h1{margin:2px 0 0}
@@ -1306,9 +1306,10 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
   .notification-list p{margin:4px 0 0;line-height:1.4}
 }
 
-/* ——— Scène des trois visages (Ayem, OBIANG, MOUSSAVOU) ———
-   Celui qui parle occupe l'orbe ; les deux autres attendent en retrait,
-   à demi cachés derrière elle. Un changement de voix est un échange de
+/* ——— Scène des quatre visages (Ayem, OBIANG, MOUSSAVOU, IGONDJO) ———
+   Celui qui parle occupe l'orbe ; les trois autres attendent en retrait,
+   à demi cachés derrière elle : deux de part et d'autre, le troisième,
+   plus discret, au-dessus. Un changement de voix est un échange de
    places : le nouveau glisse derrière l'orbe et s'y révèle en fondu, l'ancien
    en ressort pour prendre la place libérée. */
 .persona-faces{position:absolute;inset:0;z-index:0;border-radius:50%;overflow:hidden}
@@ -1318,24 +1319,40 @@ textarea:focus-visible,select:focus-visible,summary:focus-visible{
 }
 .persona-face.is-active{opacity:1;transform:none;filter:none}
 
-.persona-peers{position:absolute;inset:0;z-index:0;pointer-events:none}
-.persona-peer{
-  position:absolute;left:50%;top:50%;
-  height:42%!important;width:auto!important;aspect-ratio:1;
-  box-shadow:0 0 0 2px var(--panel),0 6px 16px rgba(11,31,51,.16);
-  transform:translate(-50%,-50%) scale(.55);opacity:0;filter:grayscale(.3) saturate(.85);
-  transition:transform .8s cubic-bezier(.22,1,.36,1),opacity .55s ease,filter .55s ease;
+/* Satellites : les visages en attente, petits et posés sur le bord inférieur
+   droit de l'orbe. Leur place ne dépend que de leur rang (0, 1, 2) le long de
+   l'arc ; celui qui prend la parole glisse vers le centre et s'y fond. */
+.persona-sats{position:absolute;inset:0;z-index:2;pointer-events:none}
+.persona-sat{
+  position:absolute;left:50%;top:50%;width:23%;aspect-ratio:1;padding:0;border:0;border-radius:50%;
+  background:none;cursor:pointer;pointer-events:auto;
+  transform:translate(-50%,-50%) scale(.4);opacity:0;
+  transition:left .7s cubic-bezier(.22,1,.36,1),top .7s cubic-bezier(.22,1,.36,1),
+    transform .7s cubic-bezier(.22,1,.36,1),opacity .45s ease,filter .45s ease;
+  filter:saturate(.75);
 }
-.persona-peer--left{transform:translate(-50%,-50%) translate(-136%,30%);opacity:.72}
-.persona-peer--right{transform:translate(-50%,-50%) translate(136%,30%);opacity:.72}
-.persona-peer--active{transition:transform .6s cubic-bezier(.22,1,.36,1),opacity .3s ease,filter .3s ease}
-/* Pendant que l'assistante parle, les visages en retrait s'effacent un peu plus. */
-.assist-orb-wrap:has(.speaking) .persona-peer--left,
-.assist-orb-wrap:has(.speaking) .persona-peer--right{opacity:.5}
-/* Mode texte sur mobile : orbe de 48 px, les visages en retrait restent collés à elle. */
+.persona-sat .ahyeme-avatar{
+  width:100%!important;height:100%!important;
+  box-shadow:0 0 0 2.5px var(--panel),0 4px 12px rgba(11,31,51,.18);
+}
+.persona-sat.is-speaking{pointer-events:none}
+/* Arc le long du bord : 18°, 45° et 72° sous l'horizontale, côté droit. */
+.persona-sat.is-rank-0{left:97.5%;top:65.5%;transform:translate(-50%,-50%);opacity:.92}
+.persona-sat.is-rank-1{left:85.4%;top:85.4%;transform:translate(-50%,-50%);opacity:.92}
+.persona-sat.is-rank-2{left:65.5%;top:97.5%;transform:translate(-50%,-50%);opacity:.92}
+.persona-sat:hover,.persona-sat:focus-visible{filter:none;transform:translate(-50%,-50%) scale(1.12);opacity:1}
+.persona-sat:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+/* Un léger flottement, décalé d'un satellite à l'autre : la scène respire sans s'agiter. */
+.persona-sat.is-rank-0 .ahyeme-avatar{animation:persona-float 6s ease-in-out infinite}
+.persona-sat.is-rank-1 .ahyeme-avatar{animation:persona-float 6s ease-in-out -2s infinite}
+.persona-sat.is-rank-2 .ahyeme-avatar{animation:persona-float 6s ease-in-out -4s infinite}
+@keyframes persona-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+/* Pendant que l'assistante parle ou écoute, les satellites s'effacent un peu. */
+.assist-orb-wrap:has(.speaking) .persona-sat[class*="is-rank"],
+.assist-orb-wrap:has(.listening) .persona-sat[class*="is-rank"]{opacity:.55}
+/* Petite orbe (mode texte sur mobile) : les satellites seraient illisibles. */
 @media(max-width:820px){
-  .shell-assist .assist-stage--text .persona-peer--left{transform:translate(-50%,-50%) translate(-92%,48%)}
-  .shell-assist .assist-stage--text .persona-peer--right{transform:translate(-50%,-50%) translate(92%,48%)}
+  .shell-assist .assist-stage--text .persona-sats{display:none}
 }
 
 /* Nom et portrait de la barre d'en-tête : entrée douce à chaque changement. */
@@ -1687,7 +1704,8 @@ summary:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
   position:absolute;top:10px;right:10px;display:grid;place-items:center;width:48px;height:48px;border:0;
   border-radius:14px;background:transparent;color:var(--muted);cursor:pointer;
 }
-.assist-lang-faces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+/* Quatre visages (Ayem, OBIANG, MOUSSAVOU, IGONDJO) : deux colonnes, deux rangées. */
+.assist-lang-faces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .assist-lang-face{
   display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px 16px;border-radius:22px;
   border:3px solid transparent;background:var(--panel2);color:var(--text);cursor:pointer;
@@ -1718,7 +1736,8 @@ summary:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
   .assist-lang-title{font-size:26px;padding:0 44px}
   .assist-lang-faces{grid-template-columns:1fr;gap:10px}
   .assist-lang-face{flex-direction:row;justify-content:flex-start;gap:16px;padding:10px 14px;text-align:left}
-  .assist-lang-portrait .ahyeme-avatar{width:120px!important;height:120px!important}
+  /* Quatre rangées sur téléphone : portraits un peu réduits pour tenir sans défilement. */
+  .assist-lang-portrait .ahyeme-avatar{width:96px!important;height:96px!important}
   .assist-lang-continue{width:100%;justify-content:center}
 }
 
@@ -1738,4 +1757,279 @@ summary:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
   .assist-lang-face.is-playing .assist-lang-portrait::after{animation:none;opacity:1;transform:none}
   .assist-tile,.assist-lang-face{transition:none}
   .assist-tile:active{transform:none}
+}
+
+/* ——— Espace assistant : sobre, apaisé, lisible (refonte du 14 oct. 2026) ———
+   Principes : une seule chose en mouvement à la fois, des transitions lentes
+   et amorties, aucun élément qui clignote ; la couleur d'ambiance dit qui parle. */
+.assist-stage{position:relative;isolation:isolate}
+
+/* Teinte d'ambiance par personnage, en fondu lent derrière l'orbe. */
+.assist-stage{--persona-tint:255,138,61}
+.assist-stage[data-persona="obiang"]{--persona-tint:18,162,113}
+.assist-stage[data-persona="moussavou"]{--persona-tint:47,111,190}
+.assist-stage[data-persona="igondjo"]{--persona-tint:214,150,40}
+.assist-ambient{
+  position:absolute;z-index:-1;left:50%;top:-40px;width:min(120%,760px);height:420px;
+  transform:translateX(-50%);pointer-events:none;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(var(--persona-tint),.16),rgba(var(--persona-tint),0));
+  filter:blur(8px);transition:background 1.2s ease;
+  animation:assist-ambient-breathe 9s ease-in-out infinite;
+}
+@supports not (transition-behavior:allow-discrete){
+  /* Les dégradés ne s'interpolent pas partout : l'opacité adoucit au moins le changement. */
+  .assist-ambient{transition:opacity .8s ease}
+}
+@keyframes assist-ambient-breathe{0%,100%{opacity:.85}50%{opacity:1}}
+.assist-stage[data-state="listening"] .assist-ambient{animation-duration:3.2s}
+.assist-stage[data-state="speaking"] .assist-ambient{animation-duration:4.5s}
+
+/* Orbe : respiration plus ample et plus lente, sans à-coups. */
+.assist-orb{animation:assist-orb-breathe 5.5s ease-in-out infinite!important}
+.assist-orb.listening{animation:assist-orb-listen 2.4s ease-in-out infinite!important}
+.assist-orb.speaking{animation:assist-orb-speak 1.8s ease-in-out infinite!important}
+.assist-orb.thinking{animation:assist-orb-breathe 2.2s ease-in-out infinite!important}
+@keyframes assist-orb-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.018)}}
+@keyframes assist-orb-listen{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+@keyframes assist-orb-speak{0%,100%{transform:scale(1)}40%{transform:scale(1.025)}70%{transform:scale(1.01)}}
+.assist-orb{box-shadow:0 18px 46px rgba(var(--persona-tint),.28),0 0 0 6px rgba(255,255,255,.55)!important;transition:box-shadow 1s ease,transform .3s cubic-bezier(.22,1,.36,1)}
+.assist-orb-halo{background:radial-gradient(circle,rgba(var(--persona-tint),.18),transparent 66%)!important;transition:background 1.2s ease}
+.assist-orb-ring{opacity:calc(.18 + var(--assist-level) * .9)!important}
+
+/* Nom du personnage : fondu croisé doux à chaque changement. */
+.ahyeme-name{transition:color .6s ease}
+.ahyeme-tag{letter-spacing:.06em;color:var(--muted)}
+
+/* Statut : une ligne calme, sans pastille encadrée ; un point indique l'état. */
+.assist-status{
+  background:none!important;border:0!important;backdrop-filter:none!important;padding:4px 10px!important;
+  color:var(--muted)!important;font-weight:600!important;display:inline-flex!important;align-items:center;gap:8px;
+  white-space:normal!important;justify-content:center;
+}
+.assist-status::before{
+  content:"";display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0;background:rgba(var(--persona-tint),.85);
+  transition:background .6s ease;
+}
+.assist-stage[data-state="listening"] .assist-status::before{animation:assist-dot 1.2s ease-in-out infinite}
+.assist-stage[data-state="thinking"] .assist-status::before{animation:assist-dot .8s ease-in-out infinite}
+.assist-stage[data-state="speaking"] .assist-status::before{animation:assist-dot 1.6s ease-in-out infinite}
+@keyframes assist-dot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.6);opacity:.45}}
+
+/* Commandes de la scène : deux boutons discrets, à droite, sans voler la vedette à l'orbe. */
+.assist-controls{justify-content:flex-end!important;gap:6px!important}
+.assist-control{
+  min-height:44px!important;padding:8px 14px!important;font:600 14px Nunito!important;color:var(--muted)!important;
+  background:transparent!important;border:1px solid transparent!important;transition:background .2s ease,color .2s ease,border-color .2s ease;
+}
+.assist-control:hover,.assist-control:focus-visible{background:var(--panel)!important;border-color:var(--line)!important;color:var(--text)!important}
+.assist-control[aria-pressed="true"]{color:var(--accent)!important;background:color-mix(in srgb,var(--brand-orange) 8%,transparent)!important}
+@media(max-width:520px){
+  .assist-control-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .assist-control{width:44px;justify-content:center;padding:0!important}
+}
+
+/* Conseiller : toujours là, mais en retrait visuel (contour, pas d'aplat saturé). */
+.assist-advisor{
+  min-height:56px!important;border-radius:16px!important;font:700 17px Nunito!important;
+  background:var(--panel)!important;color:#0b4f9c!important;border:1.5px solid color-mix(in srgb,#0057b8 35%,var(--line))!important;
+  box-shadow:0 2px 10px rgba(11,31,51,.05)!important;transition:background .2s ease,box-shadow .2s ease,transform .15s ease;
+}
+.assist-advisor:hover{background:color-mix(in srgb,#0057b8 6%,var(--panel))!important;box-shadow:0 6px 18px rgba(0,87,184,.12)!important}
+.assist-advisor:active{transform:scale(.985)}
+:root[data-theme="dark"] .assist-advisor{color:#8db8ff!important}
+
+/* Tuiles : surfaces douces, entrée en cascade, léger soulèvement au survol. */
+.assist-tile{
+  border:1px solid var(--line)!important;box-shadow:0 2px 10px rgba(11,31,51,.04)!important;
+  transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease!important;
+}
+.assist-tile:hover{transform:translateY(-2px);border-color:rgba(var(--persona-tint),.55)!important;box-shadow:0 10px 24px rgba(11,31,51,.08)!important}
+.assist-tile:active{transform:scale(.97)}
+.assist-tile-icon{background:rgba(var(--persona-tint),.1)!important;color:var(--accent);transition:background .8s ease}
+.assist-tiles>li{animation:assist-tile-in .45s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 45ms)}
+@keyframes assist-tile-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+
+/* Bulles : apparition un peu plus lente et plus douce ; la réponse d'un personnage porte sa teinte. */
+.assist-row{animation-duration:.45s!important}
+.ai-bubble{transition:border-color .6s ease}
+
+@media(prefers-reduced-motion:reduce){
+  .assist-ambient,.assist-orb,.persona-sat .ahyeme-avatar,.assist-status::before,.assist-tiles>li{animation:none!important}
+  .persona-sat,.assist-tile,.assist-advisor{transition:none!important}
+}
+/* Ajustements : respiration entre l'orbe et le nom, point d'état détaché du texte. */
+.assist-status::before{margin-right:2px}
+.assist-orb-wrap{margin-bottom:14px!important}
+
+/* ——— Deuxième passe : mise en scène du changement de voix et finitions ——— */
+
+/* Teinte portée aussi par chaque bulle : on voit qui a répondu, même en relisant. */
+.assist-row[data-persona="ayem"]{--persona-tint:255,138,61}
+.assist-row[data-persona="obiang"]{--persona-tint:18,162,113}
+.assist-row[data-persona="moussavou"]{--persona-tint:47,111,190}
+.assist-row[data-persona="igondjo"]{--persona-tint:214,150,40}
+.assist-row[data-persona] .ai-bubble::before{background:rgba(var(--persona-tint),.75)!important;opacity:1!important}
+.assist-row[data-persona] .assist-row-avatar{box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px rgba(var(--persona-tint),.45)!important}
+
+/* Éclat : un anneau de lumière part de l'orbe, une seule fois, quand la voix change. */
+.assist-orb-flash{
+  position:absolute;left:50%;top:50%;width:100%;aspect-ratio:1;border-radius:50%;pointer-events:none;z-index:0;
+  transform:translate(-50%,-50%) scale(.92);opacity:0;
+  box-shadow:0 0 0 2px rgba(var(--persona-tint),.55),0 0 38px 6px rgba(var(--persona-tint),.28);
+  animation:assist-orb-flash 1.1s cubic-bezier(.22,1,.36,1) .05s both;
+}
+@keyframes assist-orb-flash{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.92)}
+  25%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.32)}
+}
+
+/* Ondes de parole teintées, plus lentes, plus fines. */
+.assist-orb-wave{border-color:rgba(var(--persona-tint),.5)!important;border-width:1.5px!important}
+.assist-orb-wrap:has(.speaking) .assist-orb-wave{animation-duration:2.6s!important}
+.assist-orb-wrap:has(.speaking) .assist-orb-wave--late{animation-delay:1.3s!important}
+
+/* Le visage qui arrive se pose : léger zoom arrière en plus du fondu. */
+.persona-face{transform:scale(1.12)!important}
+.persona-face.is-active{transform:none!important}
+
+/* Statut : chaque nouvelle consigne apparaît en fondu court. */
+.assist-status-text{display:inline-block;animation:assist-status-in .4s cubic-bezier(.22,1,.36,1) both}
+@keyframes assist-status-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* Fil de discussion : surface plus légère, le contenu prime sur le cadre. */
+.assist-chat{
+  background:color-mix(in srgb,var(--panel) 72%,transparent)!important;
+  border-color:color-mix(in srgb,var(--line) 70%,transparent)!important;
+  box-shadow:0 8px 30px rgba(11,31,51,.05)!important;
+}
+
+/* Réflexion : trois points teintés qui ondulent doucement. */
+.ai-bubble.typing i{background:rgba(var(--persona-tint),.8)!important;animation:assist-typing 1.2s ease-in-out infinite!important}
+.ai-bubble.typing i:nth-child(2){animation-delay:.15s!important}
+.ai-bubble.typing i:nth-child(3){animation-delay:.3s!important}
+@keyframes assist-typing{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+
+/* Tuiles : l'icône s'élève un peu au survol, comme une invitation. */
+.assist-tile-icon{transition:transform .25s cubic-bezier(.22,1,.36,1),background .8s ease!important}
+.assist-tile:hover .assist-tile-icon{transform:translateY(-3px)}
+
+/* Mode sombre : teintes un peu plus présentes, halo plus discret. */
+:root[data-theme="dark"] .assist-ambient{background:radial-gradient(closest-side,rgba(var(--persona-tint),.12),rgba(var(--persona-tint),0))}
+:root[data-theme="dark"] .persona-sat .ahyeme-avatar{box-shadow:0 0 0 2.5px var(--panel),0 4px 12px rgba(0,0,0,.4)}
+
+@media(prefers-reduced-motion:reduce){
+  .assist-orb-flash,.assist-status-text,.ai-bubble.typing i{animation:none!important}
+  .assist-orb-flash{display:none}
+}
+
+/* Suggestions : une ligne chacune, coupée proprement ; le texte entier reste au survol
+   et dans le message envoyé. Entrée en cascade, survol teinté. */
+.assist-dock .suggestions button{
+  max-width:min(100%,260px);white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;
+  animation:assist-tile-in .4s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 35ms);
+  transition:border-color .2s ease,background .2s ease,transform .15s ease;
+}
+.assist-dock .suggestions button:hover{border-color:rgba(var(--persona-tint),.55);background:rgba(var(--persona-tint),.06)}
+.assist-dock .suggestions button:active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.assist-dock .suggestions button{animation:none}}
+
+/* ——— Troisième passe : équilibre de la page quand les tuiles s'affichent ———
+   La discussion ne s'étire plus jusqu'à repousser les tuiles hors de l'écran :
+   elle prend la hauteur de son contenu, plafonnée, et défile au-delà. */
+.assist-stage:has(.assist-tiles) .assist-chat{flex:0 1 auto!important;min-height:0!important;max-height:min(38vh,340px)!important}
+/* Une réponse avec carte (solde, offre) garde une largeur de lecture, sans grand vide à droite. */
+.assist-row:has(.assist-cards) .ai-bubble{max-width:min(100%,560px)}
+/* Avis sur la réponse : cible tactile de 44 px gardée, présence visuelle allégée. */
+.assist-feedback button{border-color:transparent!important;opacity:.6;transition:opacity .2s ease,background .2s ease,color .2s ease}
+.assist-feedback button:hover,.assist-feedback button.on,.assist-feedback button:focus-visible{opacity:1}
+/* Anneau de focus clavier unifié : fin, teinté, arrondi. */
+.assist-stage :is(button,a,textarea,input):focus-visible{outline:2px solid rgba(var(--persona-tint),.85)!important;outline-offset:2px!important;box-shadow:none}
+/* Le halo d'ambiance ne doit jamais élargir la scène : il débordait de 20 px et
+   la scène défilait de côté, rognant la discussion à gauche. */
+.assist-ambient{width:100%!important;left:0!important;transform:none!important}
+.assist-stage{overflow-x:clip}
+
+/* ——— Présentation nouvelle : le guichet Moov Money qui vous parle ———
+   Lecture de haut en bas, une action par niveau : on vous salue, vous parlez,
+   on vous montre ce qui est possible, on vous rassure. */
+
+/* Accueil : salutation à la gabonaise, puis le prénom. */
+.assist-greeting{display:flex;flex-direction:column;align-items:center;gap:2px;margin:2px 0 4px;animation:moov-fade-up .5s cubic-bezier(.22,1,.36,1) both}
+.assist-greeting-native{
+  margin:0;font:800 13px Nunito;letter-spacing:.12em;text-transform:uppercase;
+  color:rgb(var(--persona-tint));transition:color .8s ease;
+}
+.assist-greeting-title{margin:0;font:800 clamp(24px,4.4vw,32px)/1.15 Nunito;color:var(--text);letter-spacing:-.01em}
+.assist-greeting-sub{margin:6px 0 0;max-width:30rem;font:500 16px/1.4 Nunito;color:var(--muted)}
+
+/* Bouton d'action sous l'orbe : il dit l'état et ce qu'un toucher va faire. */
+.assist-cta{
+  display:inline-flex;align-items:center;gap:10px;min-height:52px;max-width:min(100%,30rem);
+  padding:10px 20px 10px 10px;border-radius:999px;cursor:pointer;
+  font:700 16px/1.3 Nunito;color:var(--text);text-align:left;
+  background:var(--panel);border:1px solid color-mix(in srgb,rgb(var(--persona-tint)) 30%,var(--line));
+  box-shadow:0 6px 20px rgba(var(--persona-tint),.14);
+  transition:border-color .6s ease,box-shadow .6s ease,transform .15s ease;
+}
+.assist-cta:hover{box-shadow:0 10px 26px rgba(var(--persona-tint),.22)}
+.assist-cta:active{transform:scale(.98)}
+.assist-cta-icon{
+  display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:50%;
+  color:#fff;background:rgb(var(--persona-tint));transition:background .8s ease;
+}
+.assist-stage[data-state="listening"] .assist-cta-icon,
+.assist-stage[data-state="speaking"] .assist-cta-icon{animation:assist-cta-pulse 1.6s ease-in-out infinite}
+.assist-stage[data-state="thinking"] .assist-cta-icon{animation:assist-cta-pulse .9s ease-in-out infinite}
+@keyframes assist-cta-pulse{0%,100%{box-shadow:0 0 0 0 rgba(var(--persona-tint),.45)}50%{box-shadow:0 0 0 8px rgba(var(--persona-tint),0)}}
+.assist-visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;padding:0}
+
+/* Affichage simple : la discussion vide s'efface tant que rien n'a été dit. */
+.assist-chat--empty{display:none!important}
+
+/* Aide : un titre simple au-dessus des tuiles. */
+.assist-help{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
+.assist-section-title{margin:6px 0 0;font:800 17px Nunito;color:var(--text);align-self:center}
+
+/* Confiance : une ligne permanente, rassurante, sans alarmer. */
+.assist-trust{
+  display:inline-flex;align-items:center;gap:8px;margin:4px 0 0;padding:8px 14px;border-radius:12px;
+  font:600 14px/1.35 Nunito;color:#0f6b4a;background:color-mix(in srgb,#009e60 9%,var(--panel));
+  max-width:min(100%,560px);text-align:left;
+}
+.assist-trust svg{flex-shrink:0}
+:root[data-theme="dark"] .assist-trust{color:#7fe0b5}
+
+@media(prefers-reduced-motion:reduce){
+  .assist-greeting,.assist-cta-icon{animation:none!important}
+}
+
+/* Rien ne doit disparaître sous le bord bas : la scène, de hauteur fixe, masquait
+   son débordement et rognait les suggestions dès que l'accueil s'allongeait. Elle
+   défile désormais, et la discussion accepte de se réduire davantage. */
+.assist-stage{overflow-y:auto!important;scrollbar-width:thin}
+@media(min-width:821px){.assist-chat{min-height:140px!important}}
+/* Le message à demi caché en haut du fil s'estompe au lieu d'apparaître tranché. */
+.assist-chat{
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 18px);
+  mask-image:linear-gradient(to bottom,transparent 0,#000 18px);
+}
+
+/* ——— Mobile et application installée : premier canal ———
+   Suggestions : sur la rangée défilante du mobile, elles ne se compriment plus
+   jusqu'à une lettre ; chacune garde sa largeur et la rangée défile. */
+.assist-dock .suggestions button{flex-shrink:0!important}
+@media(max-width:820px){.assist-dock .suggestions button{max-width:min(78vw,240px)}}
+/* Satellites : visuellement petits, mais une cible tactile d'au moins 44 px. */
+.persona-sat::after{content:"";position:absolute;inset:-8px;border-radius:50%}
+@media(max-width:520px){.persona-sat{width:26%}}
+/* Mode texte sur mobile : le clavier prend la moitié de l'écran ; la salutation
+   s'efface et l'état redevient une ligne discrète à côté du visage. */
+@media(max-width:820px){
+  .shell-assist .assist-stage--text .assist-greeting{display:none}
+  .shell-assist .assist-stage--text .assist-cta{
+    min-height:0;padding:0;border:0;background:none;box-shadow:none;gap:6px;
+    font:600 14px/1.3 Nunito;color:var(--muted);
+  }
+  .shell-assist .assist-stage--text .assist-cta-icon{display:none}
 }

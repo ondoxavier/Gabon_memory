@@ -41,10 +41,10 @@ type Props = {
 export default function SimpleTiles({ tiles, disabled = false, onPick }: Props) {
   return (
     <ul className="assist-tiles" aria-label="Questions fréquentes">
-      {tiles.map((tile) => {
+      {tiles.map((tile, index) => {
         const Icon = ICONS[tile.icon];
         return (
-          <li key={tile.id}>
+          <li key={tile.id} style={{ ["--i" as string]: index }}>
             <button type="button" className="assist-tile" disabled={disabled} onClick={() => onPick(tile)}>
               <span className="assist-tile-icon" aria-hidden>
                 <Icon size={52} strokeWidth={1.9} />

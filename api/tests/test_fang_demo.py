@@ -573,4 +573,64 @@ def test_punu_corpus_keeps_the_name_out_of_the_translated_questions():
 
 def test_every_corpus_declares_its_language():
     langues = {e.language for e in fang_demo.reload_fang_demo()}
-    assert langues == {"fang", "punu"}, langues
+    assert langues == {"fang", "punu", "myene"}, langues
+
+
+# --- Igondjo, personnage myènè ---------------------------------------------
+
+IGONDJO = "igondjo_presentation"
+MYENE = Path(__file__).resolve().parents[1] / "knowledge" / "test_myene.json"
+
+
+def _igondjo() -> fang_demo.FangEntry:
+    for entry in fang_demo.reload_fang_demo():
+        if entry.audio_id == IGONDJO:
+            return entry
+    pytest.skip("la fiche Igondjo n'est pas dans le corpus")
+
+
+@pytest.mark.parametrize(
+    "dit", ["Mbolwani Igondjo", "mbolwani igondjo", "Igondjo", "Igondjo ?"]
+)
+def test_naming_igondjo_triggers_his_presentation(dit: str):
+    entry = fang_demo.match_entry(dit)
+    assert entry is not None, dit
+    assert entry.audio_id == IGONDJO, dit
+
+
+@pytest.mark.parametrize("dit", ["Mbolwani", "Mbolwani!"])
+def test_a_bare_myene_greeting_does_not_summon_igondjo_by_name(dit: str):
+    """« Mbolwani » ouvre un tour comme « Marambura » : ce n'est pas un nom."""
+    assert fang_demo.match_entry(dit) is None, dit
+
+
+def test_igondjo_answers_in_myene_from_his_own_recording():
+    entry = _igondjo()
+    assert entry.language == "myene"
+    wav = fang_demo.recorded_wav(entry)
+    assert wav is not None and wav.name == f"{IGONDJO}.wav"
+    out = _chat_with_audio(entry.question)
+    assert out.language == "myene"
+    assert out.detectedLanguage == "myene"
+    assert out.message == entry.answer
+    assert out.engine == "myene-cabine-wav"
+    assert base64.b64decode(out.audio_base64) == wav.read_bytes()
+
+
+def test_the_three_characters_never_answer_for_each_other():
+    trios = (("Mbolo Obiang", OBIANG, "fang"), ("Marambura Moussavou", MOUSSAVOU, "punu"),
+             ("Mbolwani Igondjo", IGONDJO, "myene"))
+    for dit, audio_id, langue in trios:
+        entry = fang_demo.match_entry(dit)
+        assert entry is not None and entry.audio_id == audio_id and entry.language == langue, dit
+
+
+def test_myene_corpus_keeps_the_name_out_of_the_translated_questions():
+    fiche = json.loads(MYENE.read_text(encoding="utf-8"))[0]
+    for champ in ("question_fr", "question_en"):
+        assert "igondjo" not in (fiche.get(champ) or "").lower(), champ
+    assert fiche["question_fang"] == "Mbolwani Igondjo"
+    # Transcription validée par Christian Beyeme, reprise telle quelle.
+    assert fiche["content_fang"] == (
+        "Mbolwani miè kokonè Igondjo. Miè bia go djivira nwè ikotè sani si doudou go moov money"
+    )

@@ -31,7 +31,7 @@ const JOURNEY = [
  */
 const FEATURES = [
   { title: "À la voix ou par écrit", text: "Parlez ou écrivez, comme vous préférez." },
-  { title: "Trois visages", text: "Ayem en français, OBIANG en fang, MOUSSAVOU en yipunu." },
+  { title: "Quatre visages", text: "Ayem en français, OBIANG en fang, MOUSSAVOU en yipunu, IGONDJO en myènè." },
   { title: "Code PIN protégé", text: "Jamais demandé dans la conversation." },
   { title: "Conseiller sur demande", text: "Ayem ouvre un dossier, un conseiller vous recontacte." },
 ] as const;
@@ -40,7 +40,7 @@ const FEATURES = [
 const WELCOME_SPOKEN =
   "Bienvenue. Je suis Ayem, l’assistante virtuelle de Moov Money. " +
   "Touchez « Entrer dans Moov Assist » pour commencer. " +
-  "Vous pourrez me parler en français ; OBIANG vous répond en fang et MOUSSAVOU vous accueille en yipunu.";
+  "Vous pourrez me parler en français ; OBIANG vous répond en fang, MOUSSAVOU vous accueille en yipunu et IGONDJO en myènè.";
 
 /** Landing Moov Pulse : identité Moov Money (logo officiel moovmoney.ga). */
 export default function WelcomeScreen() {
@@ -117,7 +117,7 @@ export default function WelcomeScreen() {
               <KeyRound size={15} aria-hidden /> Confirmation par *555#
             </li>
             <li>
-              <Languages size={15} aria-hidden /> Accueil en français, fang et yipunu
+              <Languages size={15} aria-hidden /> Accueil en français, fang, yipunu et myènè
             </li>
             <li>
               <Headphones size={15} aria-hidden /> Conseiller sur demande

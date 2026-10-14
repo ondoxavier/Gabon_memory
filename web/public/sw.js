@@ -1,6 +1,6 @@
 /* Moov Assist — service worker : cache applicatif, repli hors-ligne, push web. */
 
-const VERSION = "moov-assist-v4";
+const VERSION = "moov-assist-v5";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline.html";

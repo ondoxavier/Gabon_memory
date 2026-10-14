@@ -16,12 +16,13 @@
  * corpus fang ne sont jamais réconciliés : chaque tuile garde le texte de SA
  * fiche, dans SON corpus.
  *
- * En yipunu, seules les présentations de MOUSSAVOU sont enregistrées : les
- * tuiles envoient la question française et c'est Ayem qui répond, en français.
+ * En yipunu et en myènè, seules les présentations de MOUSSAVOU et d'IGONDJO sont
+ * enregistrées : les tuiles envoient la question française et c'est Ayem qui
+ * répond, en français.
  */
 
-/** Langue d'affichage choisie à l'écran « Ma langue ». Préférence, jamais langue de réponse. */
-export type DisplayLanguage = "fr" | "fang" | "punu";
+/** Langue d'affichage choisie en touchant un visage. Préférence, jamais langue de réponse. */
+export type DisplayLanguage = "fr" | "fang" | "punu" | "myene";
 
 export type TileIcon =
   | "wallet"
@@ -144,19 +145,21 @@ export const FANG_ADVISOR_QUESTION = "Macoumou a kobo ya conseillé";
 
 /**
  * Salutations qui déclenchent la présentation ENREGISTRÉE d'un personnage
- * (`compose_chat` : salutation seule → fiche `*_presentation`). « Mbolo » et
- * « Marambura » sont les formules validées de `api/app/language.py`.
+ * (`compose_chat` : salutation seule → fiche `*_presentation`). « Mbolo »,
+ * « Marambura » et « Mbolwani » sont les formules validées de `api/app/language.py`.
  */
 export const PRESENTATION_PROMPTS = {
   fang: "Mbolo Obiang",
   punu: "Marambura Moussavou",
+  myene: "Mbolwani Igondjo",
 } as const;
 
 /** Code de langue BCP 47 d'un texte natif, pour l'attribut `lang` des bulles. */
-export function nativeLangAttr(language?: string | null): "fan" | "puu" | undefined {
+export function nativeLangAttr(language?: string | null): "fan" | "puu" | "mye" | undefined {
   const lang = (language || "").toLowerCase();
   if (lang === "fang") return "fan";
   if (lang === "punu") return "puu";
+  if (lang === "myene") return "mye";
   return undefined;
 }
 
@@ -173,7 +176,7 @@ export type TileView = {
 /**
  * Tuiles à afficher pour une langue d'affichage. En fang : question native
  * exacte, prises humaines d'abord (la fiche à fichier préparé passe en dernier).
- * En français et en yipunu : question française, ordre d'usage.
+ * En français, en yipunu et en myènè : question française, ordre d'usage.
  */
 export function tilesFor(display: DisplayLanguage): TileView[] {
   if (display === "fang") {
