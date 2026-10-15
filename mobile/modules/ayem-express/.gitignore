@@ -1,2 +1,3 @@
 # Sorties de compilation du module natif (Gradle)
 android/build/
+android/.gradle/
