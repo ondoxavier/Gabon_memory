@@ -5,10 +5,11 @@
  * que l'API l'envoie, sans aucune synthèse locale (règles voix 1 à 4).
  */
 
-import { AudioContext, AudioManager, AudioRecorder, type AudioBufferQueueSourceNode } from "react-native-audio-api";
+import { AudioContext, AudioManager, type AudioBufferQueueSourceNode } from "react-native-audio-api";
 import { api } from "./api";
 import { API_URL, liveSocketUrl } from "./config";
 import { EchoGate } from "./echo-gate";
+import { claimMic, releaseMic, sharedRecorder, stopRecorder } from "./mic";
 import { MIC_RATE, floatToPcm16Base64, pcm16Base64ToFloat, peakLevel, rateFromMime, resampleLinear } from "./pcm";
 
 export type LiveTranscriptRole = "user" | "assistant";
@@ -128,13 +129,6 @@ class PcmPlayer {
     this.onDrain = null;
     this.teardown();
   }
-}
-
-let sharedRecorder: AudioRecorder | null = null;
-/** Une seule instance de l'enregistreur pour toute l'application (recommandation de la bibliothèque). */
-function recorder(): AudioRecorder {
-  if (!sharedRecorder) sharedRecorder = new AudioRecorder();
-  return sharedRecorder;
 }
 
 export class LiveVoiceSession {
@@ -326,7 +320,13 @@ export class LiveVoiceSession {
     });
     if (gen !== this.generation) return;
 
-    const rec = recorder();
+    // La fenêtre Ayem (tuile, widget, appui long) peut prendre le micro : le Live s'arrête alors proprement.
+    claimMic("live", () => {
+      if (gen !== this.generation) return;
+      void this.stop();
+      handlers.onDisconnected?.("Ayem vous répond dans sa fenêtre rapide.");
+    });
+    const rec = sharedRecorder();
     rec.clearOnAudioReady();
     rec.onAudioReady({ sampleRate: MIC_RATE, bufferLength: MIC_RATE / 10, channelCount: 1 }, ({ buffer }) => {
       if (gen !== this.generation || !this.active) return;
@@ -373,11 +373,8 @@ export class LiveVoiceSession {
     } catch {
       /* déjà fermée */
     }
-    const rec = sharedRecorder;
-    if (rec) {
-      rec.clearOnAudioReady();
-      if (rec.isRecording() || rec.isPaused()) await rec.stop().catch(() => undefined);
-    }
+    releaseMic("live");
+    await stopRecorder();
     this.player.dispose();
     this.player = new PcmPlayer();
     await AudioManager.setAudioSessionActivity(false).catch(() => undefined);

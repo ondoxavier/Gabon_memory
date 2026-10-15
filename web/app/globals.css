@@ -1974,6 +1974,10 @@ summary:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
 }
 .assist-cta:hover{box-shadow:0 10px 26px rgba(var(--persona-tint),.22)}
 .assist-cta:active{transform:scale(.98)}
+/* Raccourci de l'icône sans son autorisé : une invitation à toucher, qui respire. */
+.assist-cta--invite{animation:moov-pulse 1.6s ease-in-out infinite}
+.assist-caption--hint{font-style:italic}
+@media (prefers-reduced-motion:reduce){.assist-cta--invite{animation:none}}
 .assist-cta-icon{
   display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:50%;
   color:#fff;background:rgb(var(--persona-tint));transition:background .8s ease;

@@ -79,6 +79,12 @@ export default function Compte() {
           <Ionicons name="chevron-forward" size={20} color={colors.muted} />
         </Pressable>
 
+        <Pressable style={styles.link} onPress={() => router.push("/compte/ayem-partout")} accessibilityRole="button">
+          <Ionicons name="sparkles-outline" size={22} color={colors.navy} />
+          <Text style={styles.linkText}>Ayem partout</Text>
+          <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+        </Pressable>
+
         {!loading && movements.length === 0 ? <Text style={styles.muted}>Aucune opération.</Text> : null}
         {movements.slice(0, 6).map((mv) => (
           <View key={mv.id} style={styles.row}>

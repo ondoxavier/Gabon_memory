@@ -1,7 +1,7 @@
 {
   "name": "moov-assist-mobile",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "expo": "~57.0.28",

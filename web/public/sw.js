@@ -1,9 +1,12 @@
 /* Moov Assist — service worker : cache applicatif, repli hors-ligne, push web. */
 
-const VERSION = "moov-assist-v5";
+const VERSION = "moov-assist-v6";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline.html";
+/** Contenu partagé vers Ayem, en attente d'être lu par la page (`web/lib/ayem-launch.ts`). */
+const SHARE_CACHE = "ayem-partage";
+const SHARE_KEY = "/__ayem_partage";
 
 /** Servi tel quel sans réseau : la page de repli et son habillage. */
 const PRECACHE = [
@@ -30,7 +33,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => !key.startsWith(VERSION)).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => !key.startsWith(VERSION) && key !== SHARE_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -72,8 +75,39 @@ async function cacheFirstAsset(request) {
   return response;
 }
 
+/* ————————————————————— Partage vers Ayem ————————————————————— */
+
+/** Texte, lien ou fiche de contact partagés vers Moov Assist : gardés dans le cache de
+ *  l'appareil, jamais dans l'adresse ni sur le serveur, puis Ayem s'ouvre. */
+async function receiveShare(request) {
+  try {
+    const form = await request.formData();
+    const pick = (key) => {
+      const value = form.get(key);
+      return typeof value === "string" ? value.slice(0, 500) : "";
+    };
+    const file = form.get("contact");
+    const vcard = file && typeof file === "object" && file.size <= 65536 ? (await file.text()).slice(0, 65536) : "";
+    const cache = await caches.open(SHARE_CACHE);
+    await cache.put(
+      SHARE_KEY,
+      new Response(JSON.stringify({ title: pick("title"), text: pick("text"), url: pick("url"), vcard }), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  } catch {
+    /* partage illisible : Ayem s'ouvre quand même */
+  }
+  return Response.redirect("/assistant?ayem=partage", 303);
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+  const target = new URL(request.url);
+  if (request.method === "POST" && target.origin === self.location.origin && target.pathname === "/partage-ayem") {
+    event.respondWith(receiveShare(request));
+    return;
+  }
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);

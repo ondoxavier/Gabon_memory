@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget « Parler à Ayem » : un geste depuis l'écran d'accueil ouvre la fenêtre Ayem à l'écoute. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ayem_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/ayem_widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:minHeight="56dp">
+
+  <ImageView
+      android:layout_width="40dp"
+      android:layout_height="40dp"
+      android:contentDescription="@null"
+      android:src="@drawable/ayem_avatar" />
+
+  <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:layout_marginStart="10dp"
+      android:orientation="vertical">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/ayem_widget_title"
+        android:textColor="#FF0B1F33"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:maxLines="1" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/ayem_widget_subtitle"
+        android:textColor="#FF5B6B7A"
+        android:textSize="12sp"
+        android:maxLines="1" />
+  </LinearLayout>
+
+  <ImageView
+      android:id="@+id/ayem_widget_mic"
+      android:layout_width="40dp"
+      android:layout_height="40dp"
+      android:background="@drawable/ayem_mic_circle"
+      android:contentDescription="@string/ayem_widget_title"
+      android:padding="9dp"
+      android:src="@drawable/ayem_mic" />
+</LinearLayout>

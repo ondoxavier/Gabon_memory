@@ -6,13 +6,20 @@
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait-primary",
   "background_color": "#0B1F33",
   "theme_color": "#FF6A00",
   "lang": "fr-GA",
   "dir": "ltr",
-  "categories": ["finance", "utilities", "productivity"],
+  "categories": [
+    "finance",
+    "utilities",
+    "productivity"
+  ],
   "prefer_related_applications": false,
   "icons": [
     {
@@ -72,24 +79,75 @@
   "shortcuts": [
     {
       "name": "Parler à Ayem",
-      "short_name": "Assistant",
-      "url": "/assistant",
-      "description": "Ouvrir l'assistant vocal",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "short_name": "Parler",
+      "url": "/assistant?ayem=ecoute",
+      "description": "Ayem vous écoute dès l'ouverture",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
-      "name": "Solde Moov Money",
+      "name": "Envoyer de l'argent",
+      "short_name": "Envoyer",
+      "url": "/assistant?ayem=envoyer",
+      "description": "Dites à qui et combien",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Retrait chez un marchand",
+      "short_name": "Retrait",
+      "url": "/assistant?ayem=retrait",
+      "description": "Dites le code du marchand et le montant",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Mon solde",
       "short_name": "Solde",
-      "url": "/payments",
-      "description": "Consulter le solde et les opérations",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-    },
-    {
-      "name": "Notifications",
-      "short_name": "Alertes",
-      "url": "/notifications",
-      "description": "Voir les alertes du compte",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "url": "/assistant?ayem=solde",
+      "description": "Ayem vous donne votre solde",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
-  ]
+  ],
+  "share_target": {
+    "action": "/partage-ayem",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "contact",
+          "accept": [
+            "text/vcard",
+            "text/x-vcard",
+            ".vcf"
+          ]
+        }
+      ]
+    }
+  }
 }

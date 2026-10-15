@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ayem hors de l'application : fenêtre Ayem (activité transparente), tuile des réglages
+  rapides, widget, appui long du téléphone (Ayem choisie comme assistant numérique,
+  intention ASSIST) et mot d'éveil « Ok Ayem » (service au premier plan, micro).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- « Ok Ayem » : ouvrir la fenêtre depuis l'arrière-plan, si la personne l'autorise. -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+  <application>
+    <activity
+      android:name="expo.modules.ayemexpress.ExpressActivity"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:label="@string/ayem_label"
+      android:launchMode="singleTask"
+      android:screenOrientation="portrait"
+      android:showWhenLocked="true"
+      android:taskAffinity="expo.modules.ayemexpress.fenetre"
+      android:theme="@style/Theme.AyemExpress"
+      android:turnScreenOn="true"
+      android:windowSoftInputMode="adjustResize">
+      <!-- Appui long (bouton d'alimentation ou d'accueil) quand Ayem est l'assistant numérique. -->
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <!-- Commande vocale d'un casque ou d'un kit mains libres. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VOICE_COMMAND" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+
+    <service
+      android:name="expo.modules.ayemexpress.AyemTileService"
+      android:exported="true"
+      android:icon="@drawable/ayem_mic"
+      android:label="@string/ayem_label"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+      <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="false" />
+    </service>
+
+    <receiver
+      android:name="expo.modules.ayemexpress.AyemWidgetProvider"
+      android:exported="false"
+      android:label="@string/ayem_widget_title">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/ayem_widget_info" />
+    </receiver>
+
+    <service
+      android:name="expo.modules.ayemexpress.wake.WakeWordService"
+      android:exported="false"
+      android:foregroundServiceType="microphone" />
+  </application>
+</manifest>

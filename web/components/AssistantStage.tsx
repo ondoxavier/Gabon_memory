@@ -79,6 +79,15 @@ import SimpleTiles from "./assist/SimpleTiles";
 import { greeting } from "../lib/assist-greeting";
 import MicHelp from "./assist/MicHelp";
 import { onMenuKeyDown, useDialogFocus } from "./assist/useDialogFocus";
+import {
+  AYEM_LAUNCH_HINTS,
+  BALANCE_PROMPT,
+  audioStartsWithoutTap,
+  readAyemLaunch,
+  sharedPrompt,
+  takeSharedPayload,
+  type AyemLaunch,
+} from "../lib/ayem-launch";
 
 type ChatCard = {
   type?: string;
@@ -289,6 +298,11 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
   const [ussdOpen, setUssdOpen] = useState(false);
   const [ussdError, setUssdError] = useState("");
   const [ussdBusy, setUssdBusy] = useState(false);
+  /** Raccourci de l'icône (PWA) : exemple affiché pendant l'écoute, et invitation à toucher
+   *  quand le navigateur exige un geste avant le son. */
+  const [launchHint, setLaunchHint] = useState("");
+  const [tapToTalk, setTapToTalk] = useState(false);
+  const pendingLaunchRef = useRef<AyemLaunch | null>(null);
   const [quickReplies, setQuickReplies] = useState<string[]>([]);
   /** Préférence d'affichage (visage choisi) : ordonne tuiles et consignes, ne décide pas de la langue de réponse. */
   const [displayLang, setDisplayLang] = useState<DisplayLanguage>("fr");
@@ -786,6 +800,56 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backToAyem, notify, stopLive]);
   startLiveRef.current = startLive;
+
+  // Raccourcis de l'icône et partage vers Moov Assist (PWA) : Ayem s'ouvre prête.
+  useEffect(() => {
+    const launch = readAyemLaunch(window.location.search);
+    if (!launch) return;
+    // Paramètre consommé : un rechargement ne relance pas la demande.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("ayem");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    if (launch === "solde") {
+      void send(BALANCE_PROMPT);
+      return;
+    }
+    if (launch === "partage") {
+      void takeSharedPayload().then((shared) => {
+        const prompt = shared ? sharedPrompt(shared) : "";
+        if (!prompt || !mountedRef.current) return;
+        textModeRef.current = true;
+        setTextMode(true);
+        setMessage(prompt);
+      });
+      return;
+    }
+    setLaunchHint(AYEM_LAUNCH_HINTS[launch]);
+    pendingLaunchRef.current = launch;
+    // `send` est relu au premier rendu : la demande part avec l'état d'ouverture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // L'écoute démarre dès que l'assistante est joignable ; sans permission de son, un toucher suffit.
+  useEffect(() => {
+    if (!backendOnline || !pendingLaunchRef.current) return;
+    pendingLaunchRef.current = null;
+    void audioStartsWithoutTap().then((allowed) => {
+      if (!mountedRef.current) return;
+      if (!allowed) {
+        setTapToTalk(true);
+        setStatus(STATUS.idle);
+        return;
+      }
+      if (forceTurnRef.current) startVoice();
+      else void startLiveRef.current?.();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backendOnline]);
+
+  // L'exemple s'efface au premier échange.
+  useEffect(() => {
+    if (messages.length > 0) setLaunchHint("");
+  }, [messages.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1608,6 +1672,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
 
   const onOrbTap = () => {
     unlockAudio();
+    setTapToTalk(false);
     // Micro refusé : pas de nouvelle demande à chaque toucher (la boucle d'avant),
     // mais l'aide et ce qui marche sans micro.
     if (micIssue && !listening && !liveActive) {
@@ -1867,7 +1932,7 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
             {/* Région annoncée : une phrase simple, jamais tronquée. */}
             {/* L'état et l'action ne font qu'un : le bouton dit ce qui se passe et ce
                 qu'un toucher va faire. La région annoncée reste à part, pour les lecteurs d'écran. */}
-            <button type="button" className="assist-cta" onClick={onOrbTap} aria-label={orbLabel}>
+            <button type="button" className={`assist-cta${tapToTalk ? " assist-cta--invite" : ""}`} onClick={onOrbTap} aria-label={orbLabel}>
               <span className="assist-cta-icon" aria-hidden>
                 {listening || liveActive || speaking ? <Square size={14} fill="currentColor" /> : textMode ? <Keyboard size={18} /> : <Mic size={18} />}
               </span>
@@ -1881,7 +1946,11 @@ export default function AssistantStage({ notify, onPersona, role: roleProp, user
                 <a href="/auth?next=/assistant">Me reconnecter</a>
               </p>
             )}
-            {caption && <p className="assist-caption">{caption}</p>}
+            {caption ? (
+              <p className="assist-caption">{caption}</p>
+            ) : launchHint && (liveActive || listening || tapToTalk) ? (
+              <p className="assist-caption assist-caption--hint">{launchHint}</p>
+            ) : null}
             {/* Le personnage dit déjà la langue ; le badge ne reste que pour les
                 langues reconnues sans personnage (ikota). */}
             {detectedLang && !activePersona && (

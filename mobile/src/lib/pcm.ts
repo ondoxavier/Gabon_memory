@@ -32,7 +32,7 @@ export function peakLevel(samples: Float32Array): number {
   return Math.min(1, peak);
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x2000;
   for (let i = 0; i < bytes.length; i += chunk) {
@@ -70,4 +70,39 @@ export function pcm16Base64ToFloat(b64: string): Float32Array<ArrayBuffer> {
 export function rateFromMime(mime: unknown, fallback = DEFAULT_PLAYBACK_RATE): number {
   const m = /rate=(\d+)/.exec(typeof mime === "string" ? mime : "");
   return (m && Number(m[1])) || fallback;
+}
+
+/** Niveau efficace d'une trame (détection de la parole). */
+export function rmsLevel(samples: Float32Array): number {
+  if (!samples.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i]! * samples[i]!;
+  return Math.sqrt(sum / samples.length);
+}
+
+/** Fichier WAV PCM 16 bits mono : le format que le tour vocal accepte sans conversion. */
+export function encodeWavPcm16(samples: Float32Array, rate = MIC_RATE): Uint8Array<ArrayBuffer> {
+  const dataBytes = samples.length * 2;
+  const view = new DataView(new ArrayBuffer(44 + dataBytes));
+  const ascii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, dataBytes, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]!));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(view.buffer);
 }

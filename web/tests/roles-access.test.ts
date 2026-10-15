@@ -106,6 +106,32 @@ describe("session obligatoire pour l'assistante", () => {
     expect(JSON.parse(String(calls[0].init.body)).userId).toBe(CUSTOMER.id);
   });
 
+  it("accepte le tour vocal en JSON (application native) et le transmet comme un fichier", async () => {
+    const calls = fakeApi({ transcript: "Quel est mon solde ?" });
+    const wav = Buffer.from("RIFF0000WAVEfmt ").toString("base64");
+    const res = await voice(
+      request("/api/voice", {
+        body: { audio_base64: wav, audio_mime: "audio/wav", language: "fr", includeAudio: true },
+        cookies: await sessionOf(CUSTOMER),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).transcript).toBe("Quel est mon solde ?");
+    const sent = calls[0].init.body as FormData;
+    const file = sent.get("file") as File;
+    expect(file.type).toBe("audio/wav");
+    expect(file.name).toBe("audio.wav");
+    expect(Buffer.from(await file.arrayBuffer()).toString()).toBe("RIFF0000WAVEfmt ");
+    expect(sent.get("userId")).toBe(CUSTOMER.id);
+  });
+
+  it("refuse un tour vocal JSON sans audio", async () => {
+    const calls = fakeApi();
+    const res = await voice(request("/api/voice", { body: { language: "fr" }, cookies: await sessionOf(CUSTOMER) }));
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
   it("porte le rôle AGENT dans le jeton d'acteur d'un conseiller, sans solde", async () => {
     const calls = fakeApi();
     const res = await chat(request("/api/chat", { body: { message: "Brouillon de réponse", includeAudio: false }, cookies: await sessionOf(AGENT) }));
