@@ -208,6 +208,35 @@ describe("Moov Money en mode démonstration : nouveaux services", () => {
     await expect(getTransactionStatus(CUSTOMER, "inconnue")).rejects.toMatchObject({ status: 404 });
   });
 
+  it("crédite le destinataire titulaire d’un compte de démonstration, une seule fois", async () => {
+    const JEAN = "06123456";
+    const key = `idem-p2p-${Math.random().toString(36).slice(2, 10)}`;
+    const before = (await getBalance(JEAN)).available;
+    const receipt = await initiateTransfer(CUSTOMER, { recipient: JEAN, amount: 2_500, idempotencyKey: key, channel: "chat", confirmationToken: "jeton" });
+    await initiateTransfer(CUSTOMER, { recipient: JEAN, amount: 2_500, idempotencyKey: key, channel: "chat", confirmationToken: "jeton" });
+    expect((await getBalance(JEAN)).available).toBe(before + 2_500);
+    const credit = (await getTransactions(JEAN)).items.find((m) => m.reference === `${receipt.reference}-R`);
+    expect(credit).toMatchObject({ direction: "CREDIT", amount: 2_500, label: "Reçu de Xavier Ondo" });
+  });
+
+  it("inscrit l’opération confirmée dans les dossiers ouverts du client (vue conseiller)", async () => {
+    const { getTicket } = await import("../lib/server/ticketing");
+    const JEAN = "06123456";
+    const receipt = await initiateTransfer(JEAN, { recipient: "06555113", amount: 1_500, idempotencyKey: `idem-dossier-${Math.random().toString(36).slice(2, 10)}`, channel: "chat", confirmationToken: "jeton" });
+    const ticket = await getTicket("MV-2026-10482", JEAN);
+    const note = ticket.events.at(-1)?.note ?? "";
+    expect(note).toContain("Opération confirmée : Transfert vers Maman");
+    expect(note).toContain(receipt.reference);
+  });
+
+  it("nomme le bénéficiaire du répertoire et le forfait data", async () => {
+    const transfer = await initiateTransfer(CUSTOMER, { recipient: "06555113", amount: 1_000, idempotencyKey: `idem-maman-${Math.random().toString(36).slice(2, 10)}`, channel: "chat", confirmationToken: "jeton" });
+    const data = await purchaseAirtime(CUSTOMER, { recipient: "06555114", amount: 2_000, product: "pass-data", idempotencyKey: `idem-data-${Math.random().toString(36).slice(2, 10)}`, confirmationToken: "jeton" });
+    const items = (await getTransactions(CUSTOMER)).items;
+    expect(items.find((m) => m.reference === transfer.reference)?.label).toBe("Transfert vers Maman");
+    expect(items.find((m) => m.reference === data.reference)?.label).toBe("Forfait data Obone");
+  });
+
   it("décrit l’abonné à partir du jeu de données", async () => {
     const subscriber = await getSubscriberStatus(CUSTOMER);
     expect(subscriber.simulated).toBe(true);

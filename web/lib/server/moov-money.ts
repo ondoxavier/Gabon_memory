@@ -2,6 +2,7 @@ import { IntegrationError } from "./http";
 import { db, hasDatabase } from "./db";
 import { audit } from "./audit";
 import { notify } from "./notifications";
+import { recordOperationOnOpenTickets } from "./ticketing";
 import { isSimulated, requireMode } from "./providers";
 import { DomainError } from "./route";
 import { applyMovement, listMovements, readWallet, sandboxReference, SandboxAccountError, type Movement } from "./sandbox/ledger";
@@ -22,9 +23,9 @@ import { assertMerchantSuccess, MOOV_MERCHANT_SERVICE, moovMerchantClient, toMsi
  *   marchand. Le retrait en agence n'existe pas dans ce contrat.
  */
 
-export type TransactionRequest = { recipient: string; amount: number; idempotencyKey: string; channel: "chat" | "app"; confirmationToken: string };
+export type TransactionRequest = { recipient: string; recipientName?: string; amount: number; idempotencyKey: string; channel: "chat" | "app"; confirmationToken: string };
 export type BillRequest = { provider: string; reference: string; amount: number; confirmationToken: string; idempotencyKey: string };
-export type AirtimeRequest = { recipient: string; amount: number; confirmationToken: string; idempotencyKey: string };
+export type AirtimeRequest = { recipient: string; recipientName?: string; amount: number; product?: "airtime" | "pass-data"; confirmationToken: string; idempotencyKey: string };
 export type CashOutRequest = { agencyId: string; agencyName?: string; amount: number; confirmationToken: string; idempotencyKey: string };
 export type CashInRequest = { amount: number; idempotencyKey: string; remarks?: string };
 
@@ -290,6 +291,11 @@ async function announce(customerId: string, movement: Movement, title: string) {
     link: "/payments",
     severity: "success",
   });
+  // Visible côté conseiller : l'opération rejoint l'historique des dossiers ouverts du client.
+  await recordOperationOnOpenTickets(
+    customerId,
+    `Opération confirmée : ${movement.label} · ${formatXaf(movement.amount)} · réf. ${movement.reference}`,
+  ).catch(() => 0);
 }
 
 function receipt(movement: Movement): Receipt {
@@ -396,10 +402,16 @@ async function debitThenDeliver(
 /* Mutations                                                           */
 /* ------------------------------------------------------------------ */
 
+/** Nom du bénéficiaire dans le répertoire de démonstration du client (« Maman »), sinon le numéro. */
+function recipientLabel(customerId: string, recipient: string, given?: string): string {
+  const row = sandboxAccountSeed(customerId)?.beneficiaries?.find((b) => b.phone === recipient);
+  return row?.displayName || given || recipient;
+}
+
 export async function initiateTransfer(customerId: string, input: TransactionRequest): Promise<Receipt> {
   const mode = requireMode(DOMAIN);
   requireConfirmation(input);
-  const label = `Transfert vers ${input.recipient}`;
+  const label = `Transfert vers ${recipientLabel(customerId, input.recipient, input.recipientName)}`;
 
   if (mode === "live") {
     return debitThenDeliver(
@@ -428,6 +440,28 @@ export async function initiateTransfer(customerId: string, input: TransactionReq
     reference: sandboxReference("MOOV"),
   });
   await announce(customerId, movement, "Transfert envoyé");
+  // Destinataire titulaire d'un compte de démonstration : il est crédité du même montant
+  // (clé d'idempotence dérivée : une relance ne crédite jamais deux fois).
+  const beneficiary = sandboxAccountSeed(input.recipient);
+  if (beneficiary && beneficiary.phone !== customerId) {
+    const sender = sandboxAccountSeed(customerId)?.displayName || customerId;
+    try {
+      const credit = await applyMovement(beneficiary.phone, {
+        type: "TRANSFER",
+        direction: "CREDIT",
+        amount: input.amount,
+        label: `Reçu de ${sender}`,
+        category: "reception",
+        recipient: customerId,
+        idempotencyKey: `${input.idempotencyKey}:credit`,
+        // Référence unique en base : celle de l'envoi, suffixée « R » (réception).
+        reference: `${movement.reference}-R`,
+      });
+      await announce(beneficiary.phone, credit, `Fonds reçus de ${sender}`);
+    } catch {
+      // Le débit du client reste valable ; le crédit du destinataire sera rejoué à la relance.
+    }
+  }
   return receipt(movement);
 }
 
@@ -466,7 +500,8 @@ export async function payBill(customerId: string, input: BillRequest): Promise<R
 export async function purchaseAirtime(customerId: string, input: AirtimeRequest): Promise<Receipt> {
   const mode = requireMode(DOMAIN);
   requireConfirmation(input);
-  const label = `Recharge ${input.recipient}`;
+  const who = recipientLabel(customerId, input.recipient, input.recipientName);
+  const label = input.product === "pass-data" ? `Forfait data ${who}` : `Recharge ${who}`;
 
   if (mode === "live") {
     return debitThenDeliver(

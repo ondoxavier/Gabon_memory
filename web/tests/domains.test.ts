@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getPersonalizedOffers, subscribeToOffer } from "../lib/server/crm";
 import { getKycApplication } from "../lib/server/kyc";
 import { listNotifications, unreadCount } from "../lib/server/notifications";
@@ -8,7 +8,20 @@ import { runDiagnostic } from "../lib/server/diagnostics";
 import { financialInsights } from "../lib/server/insights";
 
 const PREMIUM = "06123456";
+// Le jeu de démonstration n'a plus de PIN verrouillé (compte de Christian ouvert aux
+// opérations le 14 oct. 2026) : le verrouillage est simulé ici pour ce numéro.
 const PIN_LOCKED = "06123457";
+const { lockedPins } = vi.hoisted(() => ({ lockedPins: new Set<string>(["06123457"]) }));
+vi.mock("../lib/server/sandbox/ledger", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/server/sandbox/ledger")>();
+  return {
+    ...actual,
+    readWallet: async (customerId: string) => {
+      const wallet = await actual.readWallet(customerId);
+      return lockedPins.has(customerId) ? { ...wallet, pinStatus: "locked" } : wallet;
+    },
+  };
+});
 const PUK_LOCKED = "06123458";
 
 function customer(phone: string, role: "CUSTOMER" | "ADMIN" = "CUSTOMER") {

@@ -4,6 +4,8 @@ import { confirmationToken, customerId, gabonPhone, idempotencyKey, xafAmount } 
 export const transferSchema = z.object({
   recipient: gabonPhone,
   amount: xafAmount,
+  /** Nom du bénéficiaire choisi dans les contacts du téléphone (libellé seulement). */
+  recipientName: z.string().trim().min(1).max(60).regex(/^[^<>{}]+$/).optional(),
   note: z.string().trim().max(140).optional(),
   idempotencyKey,
   confirmationToken,
@@ -14,6 +16,10 @@ export const transferSchema = z.object({
 export const airtimeSchema = z.object({
   recipient: gabonPhone,
   amount: xafAmount,
+  /** Nom du bénéficiaire choisi dans les contacts du téléphone (libellé seulement). */
+  recipientName: z.string().trim().min(1).max(60).regex(/^[^<>{}]+$/).optional(),
+  /** Recharge de crédit (défaut) ou forfait data, pour le libellé de l'opération. */
+  product: z.enum(["airtime", "pass-data"]).optional(),
   idempotencyKey,
   confirmationToken,
   customerId,

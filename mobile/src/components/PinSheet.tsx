@@ -64,7 +64,9 @@ export default function PinSheet({ operation, onClose, onDone }: Props) {
             </Pressable>
           </View>
 
-          <Text style={styles.title}>{OPERATION_LABELS[operation.type]}</Text>
+          <Text style={styles.title}>
+            {operation.type === "airtime" && operation.product === "pass-data" ? "Forfait data" : OPERATION_LABELS[operation.type]}
+          </Text>
           <Text style={styles.amount}>{formatXaf(operation.amount)}</Text>
           {recap(operation).map((r) => (
             <Text key={r.label} style={styles.recap}>

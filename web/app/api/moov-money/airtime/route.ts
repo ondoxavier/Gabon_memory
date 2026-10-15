@@ -16,6 +16,8 @@ export async function POST(request: NextRequest) {
     const receipt = await purchaseAirtime(user.phone, {
       recipient: input.recipient,
       amount: input.amount,
+      product: input.product,
+      recipientName: input.recipientName,
       confirmationToken: input.confirmationToken as string,
       idempotencyKey: input.idempotencyKey,
     });

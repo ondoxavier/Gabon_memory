@@ -589,6 +589,38 @@ export async function agentTicket(ticketId: string, actor: TicketActor): Promise
 }
 
 /** Nombre de dossiers du client, pour la fiche minimisée du conseiller. */
+/**
+ * Opération Moov Money confirmée par le client : elle s'inscrit dans l'historique de ses
+ * dossiers ouverts (décision de Christian du 14 oct. 2026), pour que le conseiller qui
+ * les traite la voie. Le statut ne change pas et aucun dossier n'est créé.
+ */
+export async function recordOperationOnOpenTickets(customerPhone: string, note: string): Promise<number> {
+  const author = "Moov Assist";
+  if (!hasDatabase()) {
+    const now = new Date();
+    const open = [...memoryStore().values()].filter(
+      (ticket) => ticket.customer.phone === customerPhone && (ACTIVE_STATUSES as readonly string[]).includes(ticket.status),
+    );
+    for (const ticket of open) {
+      ticket.events.push({ status: ticket.status, note, author, createdAt: now });
+      ticket.updatedAt = now;
+    }
+    return open.length;
+  }
+  const user = await db().user.findUnique({ where: { phone: customerPhone }, select: { id: true } });
+  if (!user) return 0;
+  const open = await db().ticket.findMany({
+    where: { userId: user.id, status: { in: [...ACTIVE_STATUSES] } },
+    select: { id: true, status: true },
+  });
+  await Promise.all(
+    open.map((ticket) =>
+      db().ticket.update({ where: { id: ticket.id }, data: { events: { create: [{ status: ticket.status, note, author }] } } }),
+    ),
+  );
+  return open.length;
+}
+
 export async function customerTicketCounts(customerPhone: string): Promise<{ total: number; open: number }> {
   if (!hasDatabase()) {
     const tickets = [...memoryStore().values()].filter((ticket) => ticket.customer.phone === customerPhone);

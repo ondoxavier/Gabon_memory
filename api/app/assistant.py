@@ -35,7 +35,7 @@ from app.language import (
     tts_language,
     vernacular_stub,
 )
-from app.security import DEFAULT_ROLE, Actor, normalize_role
+from app.security import DEFAULT_ROLE, Actor, has_wallet, normalize_role
 from app.stt_repair import repair_spoken_text
 from app.voice import maybe_tts_b64, wav_file_b64
 from app import poc_metrics
@@ -290,8 +290,8 @@ def compose_chat(
     role = normalize_role(role)
     # Portefeuille simulé : celui du client lui-même, aucun pour un conseiller ou
     # un administrateur (aucune donnée nominative hors du compte de l'acteur).
-    wallet_id = user_id if role == DEFAULT_ROLE else None
-    if role != DEFAULT_ROLE:
+    wallet_id = user_id if has_wallet(role) else None
+    if not has_wallet(role):
         balance = None
 
     canned_entry = fang_demo.match_entry(text)
@@ -439,7 +439,7 @@ def compose_chat(
         # son fichier, pas un refus en français encadré). Hors client, aucune
         # intention de compte n'est lancée : aucun portefeuille dans cet espace.
         gate = "allow"
-        if role != DEFAULT_ROLE:
+        if not has_wallet(role):
             intent = None
             analysis.handler = None
     else:
@@ -540,7 +540,7 @@ def compose_chat(
         ))
 
     hist = conv_store.history_prompt(cid, limit=10)
-    if role == DEFAULT_ROLE:
+    if has_wallet(role):
         acct = mock_accounts.knowledge_block(wallet_id)
     else:
         acct = (

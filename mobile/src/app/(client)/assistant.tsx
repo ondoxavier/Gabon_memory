@@ -7,6 +7,7 @@ import PersonaAvatar from "../../components/PersonaAvatar";
 import PinSheet from "../../components/PinSheet";
 import { api } from "../../lib/api";
 import { LiveVoiceSession, ensureMicPermission } from "../../lib/live-voice";
+import { pickContact } from "../../lib/contacts";
 import { formatXaf } from "../../lib/format";
 import { operationFromPending, type Operation } from "../../lib/operations";
 import { AYEM, STAGE, asPersona, personaForLanguage, resolvePersona, type Persona } from "../../lib/personas";
@@ -299,6 +300,21 @@ export default function Assistant() {
           >
             <Ionicons name={live === "idle" ? "mic" : "stop"} size={26} color={colors.white} />
           </Pressable>
+          <Pressable
+            onPress={async () => {
+              // Contact du téléphone : son numéro rejoint la phrase (« Envoie 5000 au 06… (Paul) »).
+              const picked = await pickContact().catch(() => null);
+              if (!picked) return;
+              if ("error" in picked) return push({ role: "notice", text: picked.error });
+              setInput((v) => `${v.trim() ? `${v.trim()} ` : "Envoie "}au ${picked.phone} (${picked.name})`.trim());
+            }}
+            style={styles.contact}
+            accessibilityRole="button"
+            accessibilityLabel="Choisir un contact"
+            hitSlop={6}
+          >
+            <Ionicons name="people-outline" size={24} color={colors.navy} />
+          </Pressable>
           <TextInput
             style={styles.input}
             value={input}
@@ -354,6 +370,7 @@ const styles = StyleSheet.create({
   composer: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12 },
   mic: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.orangeStrong, alignItems: "center", justifyContent: "center" },
   micOn: { backgroundColor: colors.danger },
+  contact: { width: 40, height: 48, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,
     minHeight: 48,

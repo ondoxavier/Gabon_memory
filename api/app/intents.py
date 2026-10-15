@@ -23,7 +23,8 @@ ROLE_INTENTS: dict[str, frozenset[str]] = {
     "CUSTOMER": ALL_ACCOUNT_INTENTS,
     # Le catalogue d'offres est une information générale, sans donnée nominative.
     "AGENT": frozenset({"offers"}),
-    "ADMIN": frozenset({"offers"}),
+    # L'administrateur de démonstration est aussi un client : son propre portefeuille.
+    "ADMIN": ALL_ACCOUNT_INTENTS,
 }
 # Intentions qui, posées comme une question générale (« comment débloquer un
 # PIN ? »), relèvent de la base de connaissances plutôt que d'un refus.
@@ -53,6 +54,11 @@ def role_gate(
     n'exécute rien : jamais de refus de rôle (et les particules fang « ma », « me »
     ne sont pas des possessifs français).
     """
+    if normalize_role(role) != DEFAULT_ROLE and (intent or kind == "transaction") and is_help_request(text):
+        # Brouillon de réponse ou explication d'un membre de l'équipe (même l'administrateur,
+        # qui a aussi son portefeuille) : la base de connaissances, jamais une opération ni
+        # les données de son propre compte.
+        return "inform"
     if intent_allowed(role, intent) and not (
         kind == "transaction" and not intent_allowed(role, "money")
     ):
