@@ -14,5 +14,7 @@ export const SOURCES: Partial<Record<Cue, number>> = {
   retrait: require("../../assets/express/retrait.wav"),
   annule: require("../../assets/express/annule.wav"),
   repeter: require("../../assets/express/repeter.wav"),
+  echec: require("../../assets/express/echec.wav"),
   connexion: require("../../assets/express/connexion.wav"),
+  reseau: require("../../assets/express/reseau.wav"),
 };
