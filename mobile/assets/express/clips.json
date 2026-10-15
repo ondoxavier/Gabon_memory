@@ -8,17 +8,21 @@
     "retrait": "Présentez la référence au marchand.",
     "annule": "D'accord, j'annule.",
     "repeter": "Je n'ai pas bien entendu. Pouvez-vous répéter ?",
-    "connexion": "Connectez-vous d'abord dans l'application Moov Assist."
+    "connexion": "Connectez-vous d'abord dans l'application Moov Assist.",
+    "echec": "Désolée, l'opération n'a pas abouti.",
+    "reseau": "Je n'arrive pas à joindre le service. Réessayez dans un instant."
   },
   "engines": {
-    "ecoute": "gemini_native_tts",
-    "verification": "gemini_native_tts",
-    "deverrouiller": "gemini_native_tts",
-    "code": "gemini_native_tts",
-    "confirme": "gemini_native_tts",
-    "retrait": "gemini_native_tts",
-    "annule": "gemini_native_tts",
-    "repeter": "gemini_native_tts",
-    "connexion": "gemini_native_tts"
+    "ecoute": "gemini_custom_voice",
+    "verification": "gemini_custom_voice",
+    "deverrouiller": "gemini_custom_voice",
+    "code": "gemini_custom_voice",
+    "confirme": "gemini_custom_voice",
+    "retrait": "gemini_custom_voice",
+    "annule": "gemini_custom_voice",
+    "repeter": "gemini_custom_voice",
+    "connexion": "gemini_custom_voice",
+    "echec": "gemini_custom_voice",
+    "reseau": "gemini_custom_voice"
   }
 }
