@@ -10,6 +10,8 @@ Application client Android (iOS plus tard) : page d'accueil, connexion, espace c
 - Règles voix du dépôt (AGENTS.md racine) : l'audio vient toujours de l'API ; aucune synthèse vocale locale (`tests/voice-rules.test.ts`).
 - `src/lib/shared/` est une copie de `web/lib/` : la garder identique (testé).
 - `patches/` : correctif de `react-native-audio-api` (micro en mode communication vocale) ; à reporter à chaque montée de version de ce paquet.
+- `modules/ayem-express/` : module natif local (Kotlin) de la fenêtre Ayem hors de l'application (tuile, widget, raccourcis, assistant du téléphone, mot d'éveil). Point d'entrée `index.ts` : composant « main » (expo-router) et « express » (`src/express/`). Le micro est partagé (`src/lib/mic.ts`) : la fenêtre coupe le Live de l'application.
+- Phrases de la fenêtre : `scripts/build_express_clips.py` (voix d'Ayem, jamais de synthèse locale) régénère `assets/express/` et `src/express/sources.ts`.
 
 ## Commandes
 
@@ -17,4 +19,5 @@ Application client Android (iOS plus tard) : page d'accueil, connexion, espace c
 npm test             # tests hors appareil
 npx tsc --noEmit     # types
 npm run apk          # APK signé → web/public/download/
+cd android && ./gradlew :ayem-express:testDebugUnitTest   # mot d'éveil (après prebuild)
 ```

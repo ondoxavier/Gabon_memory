@@ -6,6 +6,31 @@ import { browserReply, moovApiVoiceTurn } from "../../../lib/server/moov-api";
 import { requireSession } from "../../../lib/server/rbac";
 import { DomainError } from "../../../lib/server/route";
 
+const JSON_AUDIO_TYPES = new Set(["audio/wav", "audio/x-wav", "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg"]);
+
+/**
+ * Formulaire du tour vocal. L'application native, qui ne sait pas fabriquer un
+ * fichier en mémoire, envoie le même contenu en JSON : `audio_base64` et
+ * `audio_mime` à la place de `file` (fenêtre Ayem hors de l'application).
+ */
+async function readVoiceForm(request: NextRequest): Promise<FormData> {
+  if (!(request.headers.get("content-type") || "").includes("application/json")) return request.formData();
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const form = new FormData();
+  const mime = typeof body.audio_mime === "string" && JSON_AUDIO_TYPES.has(body.audio_mime) ? body.audio_mime : "audio/wav";
+  const raw = typeof body.audio_base64 === "string" ? body.audio_base64 : "";
+  // 12 Mo d'audio au plus : la même limite que le fichier, avant même le décodage.
+  if (raw && raw.length <= 16 * 1024 * 1024) {
+    const bytes = Buffer.from(raw, "base64");
+    if (bytes.length) form.append("file", new File([bytes], `audio.${mime.split("/")[1]?.replace("x-", "") || "wav"}`, { type: mime }));
+  }
+  for (const key of ["language", "conversationId", "includeAudio"]) {
+    const value = body[key];
+    if (typeof value === "string" || typeof value === "boolean") form.append(key, String(value));
+  }
+  return form;
+}
+
 /**
  * Tour vocal (Whisper, ReAct, synthèse ou fichier enregistré). Même règle que
  * le tour texte : session obligatoire, acteur signé vers FastAPI, et réponse
@@ -22,7 +47,7 @@ export async function POST(request: NextRequest) {
     }
 
     const actor = await requireSession(request);
-    const incoming = await request.formData();
+    const incoming = await readVoiceForm(request);
     const file = incoming.get("file");
     if (!(file instanceof Blob) || file.size === 0) {
       return NextResponse.json({ error: "Audio manquant" }, { status: 400 });

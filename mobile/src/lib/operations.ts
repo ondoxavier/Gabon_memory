@@ -15,7 +15,7 @@ export const OPERATION_LABELS: Record<Operation["type"], string> = {
   transfer: "Envoi d’argent",
   airtime: "Crédit de communication",
   bill: "Paiement de facture",
-  cash_out: "Retrait en agence",
+  cash_out: "Retrait",
 };
 
 /** Numéro local à huit chiffres, comme le normalise le web (`gabonPhone`). */
@@ -116,7 +116,10 @@ export function recap(op: Operation): { label: string; value: string }[] {
         { label: "Référence", value: op.reference },
       ];
     case "cash_out":
-      return [{ label: "Agence", value: op.agencyName || op.agencyId }];
+      // Code marchand (M0001) : « Marchand : M0001 » ; agence nommée : « Agence : Bessieux ».
+      return /^M\d/i.test(op.agencyId)
+        ? [{ label: "Marchand", value: op.agencyId.toUpperCase() }]
+        : [{ label: "Agence", value: op.agencyName || op.agencyId }];
     default:
       return [{ label: op.type === "airtime" ? "Numéro" : "Bénéficiaire", value: op.recipientName ? `${op.recipientName} · ${op.recipient}` : op.recipient }];
   }

@@ -275,3 +275,45 @@ def test_phone_contact_name_from_the_device_picker():
     assert pending["recipientName"] == "Paul Mba"
     topup = handle_utterance("Recharge 1000 de crédit au 06223344 (Paul Mba)", JEAN)["pendingAction"]
     assert topup["type"] == "airtime" and topup["recipient"] == "06223344" and topup["recipientName"] == "Paul Mba"
+
+
+# ——— Ayem hors de l'application (15 oct. 2026) : oui ou non d'abord, libellés sans redite ———
+
+
+def test_sufficiency_question_answers_yes_before_the_proposal():
+    out = handle_utterance(
+        "Ayem, ai-je suffisamment dans mon solde pour envoyer 20000 francs à maman ? Si oui, initie l'envoi", JEAN
+    )
+    assert out["engine"] == "money-propose"
+    assert out["message"].startswith("Oui, votre solde le permet.")
+    assert out["pendingAction"]["recipient"] == "06555113"
+
+
+def test_sufficiency_question_answers_no_without_proposal():
+    out = handle_utterance("Est-ce que j'ai assez pour envoyer 2 000 000 francs au 06223344 ?", JEAN)
+    assert out["engine"] == "money-insufficient"
+    assert out["message"].startswith("Non.")
+    assert out["pendingAction"] is None
+
+
+def test_plain_request_has_no_yes_lead():
+    out = handle_utterance("Envoie 5000 à maman", JEAN)
+    assert not out["message"].startswith("Oui")
+
+
+def test_proposal_does_not_repeat_the_destination():
+    transfer = handle_utterance("Envoie 20000 à maman", JEAN)["message"]
+    assert transfer.count("Maman") == 1, transfer
+    cash = handle_utterance("Ok Ayem, je suis devant le marchand M0001, initie un retrait de 15000 francs", JEAN)
+    assert cash["pendingAction"]["agencyId"] == "M0001"
+    assert cash["message"].count("Marchand M0001") == 1, cash["message"]
+
+
+def test_phone_is_not_glued_to_the_following_amount():
+    """Régression : « au 06223344 7500 » donnait un envoi de 500 au 062233447."""
+    pending = handle_utterance("Envoie au 06223344 7500", JEAN)["pendingAction"]
+    assert pending["recipient"] == "06223344" and pending["amount"] == 7500
+    spaced = handle_utterance("Envoie au 06 22 33 44 5000 francs", JEAN)["pendingAction"]
+    assert spaced["recipient"] == "06223344" and spaced["amount"] == 5000
+    shared = handle_utterance("Envoie au 06555113 (Maman) 5000 francs", JEAN)["pendingAction"]
+    assert shared["recipient"] == "06555113" and shared["amount"] == 5000 and shared["recipientName"] == "Maman"
